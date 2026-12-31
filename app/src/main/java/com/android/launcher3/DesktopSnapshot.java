@@ -39,6 +39,8 @@ final class DesktopSnapshot {
     private static final int MIXED_WITH_OPTIONS = 0x4d4d4406;
     private static final int LAB_SETTINGS = 0x4d4d4407;
     private static final int MIXED_WITH_LAB = 0x4d4d4408;
+    private static final int WEBP_IMAGE = 0x4d4d440a;
+    private static final int WEBP_MIXED = 0x4d4d440b;
     private static final int IMAGE_FILE = 0x4d4d4403;
     private static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final int FULL = 0x4d4d4401;
@@ -122,14 +124,10 @@ final class DesktopSnapshot {
         this.needsWidgets = needsWidgets;
     }
 
-    static DesktopSnapshot wallpaper(byte[] jpeg) throws IOException {
-        if (jpeg == null || jpeg.length < 4 || jpeg.length > MAX_IMAGE
-                || jpeg[0] != (byte) 0xff || jpeg[1] != (byte) 0xd8
-                || jpeg[jpeg.length - 2] != (byte) 0xff || jpeg[jpeg.length - 1] != (byte) 0xd9) {
-            throw new IOException("Invalid wallpaper copy");
-        }
+    static DesktopSnapshot wallpaper(byte[] pixels) throws IOException {
+        WallpaperImageFormat.of(pixels, MAX_IMAGE);
         DesktopSnapshot file = new DesktopSnapshot(WALLPAPER, 0, false, Options.EMPTY);
-        file.wallpaper = jpeg.clone();
+        file.wallpaper = pixels.clone();
         return file;
     }
 
@@ -187,13 +185,14 @@ final class DesktopSnapshot {
         if (includes(WALLPAPER) && sections != WALLPAPER) {
             byte[] desktop = select(sections & BOTH).encode();
             byte[] image = select(WALLPAPER).encode();
-            int envelope = (options.mask & Options.LAB) != 0 ? MIXED_WITH_LAB
+            int envelope = ByteBuffer.wrap(image).getInt() == WEBP_IMAGE ? WEBP_MIXED
+                    : (options.mask & Options.LAB) != 0 ? MIXED_WITH_LAB
                     : options.mask != 0 ? MIXED_WITH_OPTIONS : MANAGED_MIXED;
             byte[] body = mixedBody(envelope, desktop, image);
             return ByteBuffer.allocate(body.length + DIGEST).put(body).put(hash(body)).array();
         }
         if (sections == WALLPAPER) {
-            byte[] body = imageBody(wallpaper);
+            byte[] body = imageBody(imageVersion(wallpaper), wallpaper);
             return ByteBuffer.allocate(body.length + DIGEST).put(body).put(hash(body)).array();
         }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -228,7 +227,7 @@ final class DesktopSnapshot {
     static int declaredSections(InputStream source, long size) throws IOException {
         DataInputStream in = new DataInputStream(source);
         int signature = in.readInt(), extra = 0;
-        if (signature == IMAGE_FILE) return size >= 12 + DIGEST && size <= 8 + MAX_IMAGE + DIGEST ? WALLPAPER : 0;
+        if (signature == IMAGE_FILE || signature == WEBP_IMAGE) return size >= 12 + DIGEST && size <= 8 + MAX_IMAGE + DIGEST ? WALLPAPER : 0;
         if (isMixed(signature)) {
             int envelope = signature;
             int desktopSize = in.readInt(), imageSize = in.readInt();
@@ -256,7 +255,7 @@ final class DesktopSnapshot {
         // An ordinary/external desktop reader must not consume a private Notes payload.
         if (signature == PRIVATE_NOTES_ENVELOPE) throw new IOException("Private Notes copy");
         if (isMixed(signature)) return readMixed(wire, signature);
-        if (signature == IMAGE_FILE) return readImage(wire);
+        if (signature == IMAGE_FILE || signature == WEBP_IMAGE) return readImage(wire, signature);
         byte[] data = new byte[MAX_BYTES + 1];
         ByteBuffer.wrap(data).putInt(signature);
         int size = Integer.BYTES;
@@ -315,10 +314,12 @@ final class DesktopSnapshot {
     }
 
     private static boolean isMixed(int version) {
-        return version == MANAGED_MIXED || version == MIXED_WITH_OPTIONS || version == MIXED_WITH_LAB;
+        return version == WEBP_MIXED || version == MANAGED_MIXED || version == MIXED_WITH_OPTIONS || version == MIXED_WITH_LAB;
     }
 
     private static boolean matchesEnvelope(int envelope, int desktop) {
+        if (envelope == WEBP_MIXED) return desktop == FULL || desktop == PARTIAL
+                || desktop == LAB_SETTINGS || desktop == PRESENT_SETTINGS;
         if (envelope == MIXED_WITH_LAB) return desktop == LAB_SETTINGS;
         if (envelope == MIXED_WITH_OPTIONS) return desktop == PRESENT_SETTINGS;
         return envelope == MANAGED_MIXED && (desktop == FULL || desktop == PARTIAL);
@@ -340,29 +341,33 @@ final class DesktopSnapshot {
         readExact(source, checksum);
         int version = ByteBuffer.wrap(desktop).getInt();
         if (!matchesEnvelope(envelope, version)
-                || ByteBuffer.wrap(image).getInt() != IMAGE_FILE
+                || ByteBuffer.wrap(image).getInt() != (envelope == WEBP_MIXED ? WEBP_IMAGE : IMAGE_FILE)
                 || source.read() != -1 || !Arrays.equals(checksum, hash(mixedBody(envelope, desktop, image)))) {
             throw new IOException("Invalid mixed backup");
         }
         return combine(read(new ByteArrayInputStream(desktop)), read(new ByteArrayInputStream(image)));
     }
 
-    private static byte[] imageBody(byte[] jpeg) {
-        return ByteBuffer.allocate(2 * Integer.BYTES + jpeg.length)
-                .putInt(IMAGE_FILE).putInt(jpeg.length).put(jpeg).array();
+    private static int imageVersion(byte[] bytes) throws IOException {
+        return WallpaperImageFormat.of(bytes, MAX_IMAGE) == WallpaperImageFormat.WEBP ? WEBP_IMAGE : IMAGE_FILE;
     }
 
-    private static DesktopSnapshot readImage(DataInputStream source) throws IOException {
+    private static byte[] imageBody(int version, byte[] pixels) {
+        return ByteBuffer.allocate(2 * Integer.BYTES + pixels.length)
+                .putInt(version).putInt(pixels.length).put(pixels).array();
+    }
+
+    private static DesktopSnapshot readImage(DataInputStream source, int version) throws IOException {
         int length = source.readInt();
         if (length < 4 || length > MAX_IMAGE) throw new IOException("Invalid wallpaper size");
-        byte[] jpeg = new byte[length];
+        byte[] pixels = new byte[length];
         byte[] digest = new byte[DIGEST];
-        readExact(source, jpeg);
+        readExact(source, pixels);
         readExact(source, digest);
-        if (source.read() != -1 || !Arrays.equals(hash(imageBody(jpeg)), digest)) {
+        if (source.read() != -1 || version != imageVersion(pixels) || !Arrays.equals(hash(imageBody(version, pixels)), digest)) {
             throw new IOException("Damaged wallpaper copy");
         }
-        return wallpaper(jpeg);
+        return wallpaper(pixels);
     }
 
     private static void readExact(InputStream source, byte[] bytes) throws IOException {

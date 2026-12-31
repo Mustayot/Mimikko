@@ -38,11 +38,11 @@ final class WallpaperSlotStore {
     }
 
     interface HomeEffect {
-        int apply(byte[] checkedJpeg) throws IOException;
+        int apply(byte[] checkedImage) throws IOException;
     }
 
     interface ScheduledHomeEffect {
-        int apply(byte[] checkedJpeg, MutationFence fence) throws IOException;
+        int apply(byte[] checkedImage, MutationFence fence) throws IOException;
     }
 
     static final class Stale extends IOException { }
@@ -120,22 +120,22 @@ final class WallpaperSlotStore {
         }
     }
 
-    WallpaperSlots save(long expected, WallpaperSlots.Mode deck, int slot, byte[] jpeg,
+    WallpaperSlots save(long expected, WallpaperSlots.Mode deck, int slot, byte[] imageBytes,
             MutationFence fence) throws IOException {
-        checkJpeg(jpeg);
+        WallpaperImageFormat format = WallpaperImageFormat.of(imageBytes, MAX_IMAGE);
         synchronized (LOCK) {
             WallpaperSlots previous = current(expected);
             String id = UUID.randomUUID().toString().replace("-", "");
             WallpaperSlots changed = previous.replace(deck, slot, id);
             fence.check();
             directory();
-            Path asset = root.resolve(id + ".jpg");
+            Path asset = root.resolve(id + format.extension);
             boolean added = false;
             try {
                 fence.check();
                 try (FileChannel output = FileChannel.open(asset, CREATE_NEW, WRITE, NOFOLLOW_LINKS)) {
                     added = true;
-                    write(output, jpeg);
+                    write(output, imageBytes);
                 }
                 return publish(previous, changed, fence);
             } catch (IOException | RuntimeException unavailable) {
@@ -182,13 +182,13 @@ final class WallpaperSlotStore {
             WallpaperSlots state = current(offer.generation);
             if (offer.taken || (offer.fromNext && state.next(now, this::readable) != offer.slot)) throw new Stale();
             offer.taken = true;
-            byte[] jpeg = image(offer.id);
+            byte[] imageBytes = image(offer.id);
             // An OS ID > 0 is its acceptance receipt; never guess success or retry.
             fence.check();
-            int receipt = ownedAndroid.apply(jpeg);
+            int receipt = ownedAndroid.apply(imageBytes);
             if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
             rememberApplied(offer.id);
-            rememberBackupSource(receipt, jpeg);
+            rememberBackupSource(receipt, imageBytes);
             if (offer.fromNext && offer.deck == WallpaperSlots.Mode.ROTATING) {
                 try {
                     return new Applied(true, publish(state, state.rotated(offer.slot), fence));
@@ -211,16 +211,16 @@ final class WallpaperSlotStore {
             if (slot < 0) return false;
             String id = state.get(WallpaperSlots.Mode.WEEKLY, slot);
             if (id.equals(acceptedId())) return false;
-            byte[] jpeg = image(id);
+            byte[] imageBytes = image(id);
             MutationFence currentDay = () -> {
                 live.check();
                 if (WallpaperSlots.weekday(now.get()) != slot) throw new Stale();
             };
             currentDay.check();
-            int receipt = effect.apply(jpeg, currentDay);
+            int receipt = effect.apply(imageBytes, currentDay);
             if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
             rememberApplied(id);
-            rememberBackupSource(receipt, jpeg);
+            rememberBackupSource(receipt, imageBytes);
             return true;
         }
     }
@@ -240,12 +240,12 @@ final class WallpaperSlotStore {
                 publish(state, state.rotated(slot), live);
                 return false;
             }
-            byte[] jpeg = image(id);
+            byte[] imageBytes = image(id);
             live.check();
-            int receipt = effect.apply(jpeg, live);
+            int receipt = effect.apply(imageBytes, live);
             if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
             rememberApplied(id);
-            rememberBackupSource(receipt, jpeg);
+            rememberBackupSource(receipt, imageBytes);
             try {
                 publish(state, state.rotated(slot), live);
             } catch (IOException | RuntimeException notRecorded) {
@@ -266,28 +266,28 @@ final class WallpaperSlotStore {
             if (receipt.length < Integer.BYTES + 4) throw new IOException("Invalid wallpaper receipt");
             ByteBuffer data = ByteBuffer.wrap(receipt);
             if (current != data.getInt() || current != systemId.getAsInt()) throw new Stale();
-            byte[] jpeg = new byte[data.remaining()];
-            data.get(jpeg);
-            checkJpeg(jpeg);
-            return jpeg;
+            byte[] imageBytes = new byte[data.remaining()];
+            data.get(imageBytes);
+            WallpaperImageFormat.of(imageBytes, MAX_IMAGE);
+            return imageBytes;
         }
     }
 
     /** Applies only the reviewed still image. No slot, cursor or schedule preference is restored. */
-    void applyBackup(byte[] jpeg, int reviewedId, IntSupplier systemId, MutationFence owner,
+    void applyBackup(byte[] imageBytes, int reviewedId, IntSupplier systemId, MutationFence owner,
             ScheduledHomeEffect effect) throws IOException {
-        checkJpeg(jpeg);
+        WallpaperImageFormat.of(imageBytes, MAX_IMAGE);
         synchronized (LOCK) {
             MutationFence edge = () -> {
                 if (systemId.getAsInt() != reviewedId) throw new Stale();
                 owner.check();
             };
             edge.check();
-            int receipt = effect.apply(jpeg, edge);
+            int receipt = effect.apply(imageBytes, edge);
             if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
             // The restored image is not a scheduler slot, even if its bytes match one.
             retireAcceptedSlot();
-            rememberBackupSource(receipt, jpeg);
+            rememberBackupSource(receipt, imageBytes);
         }
     }
 
@@ -303,13 +303,13 @@ final class WallpaperSlotStore {
         }
     }
 
-    private void rememberBackupSource(int receipt, byte[] jpeg) {
+    private void rememberBackupSource(int receipt, byte[] imageBytes) {
         try {
             directory();
             Path pending = Files.createTempFile(root, "state-", ".pending");
             try {
-                byte[] record = ByteBuffer.allocate(Integer.BYTES + jpeg.length)
-                        .putInt(receipt).put(jpeg).array();
+                byte[] record = ByteBuffer.allocate(Integer.BYTES + imageBytes.length)
+                        .putInt(receipt).put(imageBytes).array();
                 try (FileChannel output = FileChannel.open(pending, WRITE, NOFOLLOW_LINKS)) {
                     write(output, record);
                 }
@@ -390,7 +390,7 @@ final class WallpaperSlotStore {
                 String name = path.getFileName().toString();
                 if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) continue;
                 if (name.matches("state-[A-Za-z0-9_-]+\\.pending")
-                        || (name.matches("[a-f0-9]{32}\\.jpg") && !kept.references(name.substring(0, 32)))) {
+                        || (name.matches("[a-f0-9]{32}\\.(jpg|webp)") && !kept.references(name.substring(0, 32)))) {
                     fence.check();
                     removePrivate(path);
                 }
@@ -401,22 +401,27 @@ final class WallpaperSlotStore {
     }
 
     private boolean readable(String id) {
-        return WallpaperSlots.validId(id) && Files.isRegularFile(root.resolve(id + ".jpg"), NOFOLLOW_LINKS);
+        return asset(id) != null;
+    }
+
+    // Existing MWS records name immutable opaque IDs. Discover their file format without migration.
+    private Path asset(String id) {
+        if (!WallpaperSlots.validId(id)) return null;
+        Path jpg = root.resolve(id + ".jpg"), webp = root.resolve(id + ".webp");
+        boolean old = Files.exists(jpg, NOFOLLOW_LINKS), fresh = Files.exists(webp, NOFOLLOW_LINKS);
+        if (old == fresh) return null;
+        Path file = old ? jpg : webp;
+        return Files.isRegularFile(file, NOFOLLOW_LINKS) ? file : null;
     }
 
     private byte[] image(String id) throws IOException {
-        if (!readable(id)) throw new IOException("Wallpaper image unavailable");
-        byte[] bytes = read(root.resolve(id + ".jpg"), MAX_IMAGE);
-        checkJpeg(bytes);
-        return bytes;
-    }
-
-    static void checkJpeg(byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length < 4 || bytes.length > MAX_IMAGE
-                || bytes[0] != (byte) 0xff || bytes[1] != (byte) 0xd8
-                || bytes[bytes.length - 2] != (byte) 0xff || bytes[bytes.length - 1] != (byte) 0xd9) {
-            throw new IOException("Unsupported wallpaper image");
+        Path file = asset(id);
+        if (file == null) throw new IOException("Wallpaper image unavailable");
+        byte[] bytes = read(file, MAX_IMAGE);
+        if (!file.getFileName().toString().equals(id + WallpaperImageFormat.of(bytes, MAX_IMAGE).extension)) {
+            throw new IOException("Wallpaper format mismatch");
         }
+        return bytes;
     }
 
     private static byte[] read(Path file, int max) throws IOException {

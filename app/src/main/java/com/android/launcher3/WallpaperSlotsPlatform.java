@@ -61,7 +61,7 @@ final class WallpaperSlotsPlatform {
 
     static byte[] normalize(Bitmap image) throws IOException {
         CappedOutput output = new CappedOutput();
-        boolean encoded = image.compress(Bitmap.CompressFormat.JPEG, 90, output);
+        boolean encoded = image.compress(Bitmap.CompressFormat.WEBP, 100, output);
         if (output.overflow) throw new TooLarge();
         if (!encoded || output.used == 0) throw new IOException("Wallpaper encoding failed");
         return Arrays.copyOf(output.bytes, output.used);

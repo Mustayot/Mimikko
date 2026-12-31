@@ -333,7 +333,7 @@ class BackupShelfActions(unittest.TestCase):
         inputs = {**DOUBLES,
                   **{name: (APP / name).read_text(encoding="utf-8")
                      for name in ("BackupShelfView.java", "LocalBackupShelf.java",
-                                  "LocalBackupRequest.java", "DesktopSnapshot.java",
+                                  "LocalBackupRequest.java", "WallpaperImageFormat.java", "DesktopSnapshot.java",
                                   "BackupShare.java", "BackupShareProvider.java",
                                   "ManagedBackupShelf.java", "ManagedBackupCopy.java")},
                   "BackupShelfActionsProbe.java": (ROOT / "tests/analysis/BackupShelfActionsProbe.java.in"

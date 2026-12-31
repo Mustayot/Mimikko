@@ -144,7 +144,7 @@ opens selection for that position; the separate clear action is not a picture ta
 The [original portrait tile](../../archived/decoded/res/layout/hq.xml) is 140 × 249 dp.
 
 [Provisional] Both active decks now show reduced images of their own saved
-private JPEGs. Tap the image to choose a replacement for precisely that slot;
+private still images. Tap the image to choose a replacement for precisely that slot;
 cancel keeps the saved picture. The separate Preview and Clear controls retain
 their existing confirmations and scope. Selecting another deck, rerendering,
 pausing or retiring the Activity discards obsolete image deliveries. Thumbnail
@@ -239,18 +239,17 @@ picture uses the previous 1024-edge framing (if distinct); the preview labels
 the smaller copy. If even that copy is too large, the import fails without
 replacing a saved slot. Native encoder workspace and device peak memory are
 not measured by these source bounds.
-The secure preview decodes the exact staged JPEG bytes that **Save** writes;
+The secure preview decodes the exact staged WebP bytes that **Save** writes;
 Cancel leaves both decks unchanged, and Save itself does not apply the
 wallpaper. Opening a saved slot retains its original bytes and uses the
-separate **Set Home wallpaper** confirmation. The bounded fallback, JPEG instead of the original WebP at quality 100,
+separate **Set Home wallpaper** confirmation. The bounded fallback,
 possible source sampling, Android document grant, and explicit private Save
 preview are maintained adaptations, not original media parity. Existing
 JPEG slot files, IDs, scheduled state, and the v3 JPEG-only backup contract
 remain unchanged; browsing and reopening never reencode an old file. The
 ordinary preview and backup review still decode bounded display previews;
-saved and acknowledged bytes remain the original staged private JPEG.
-Alpha preservation, original WebP encoding, native codec behavior and
-installed output parity are NOT_RUN or unmatched. No source URI
+saved and acknowledged bytes remain the original staged private bytes.
+A host codec round trip is not evidence of installed alpha compositing or paired parity. No source URI
 is retained or reopened after the draft,
 and the source is never changed or removed. Committed copies live in private
 no-backup storage and survive ordinary reopen. Clearing a slot asks
@@ -284,10 +283,20 @@ The independent scene preview setting may still cover the system wallpaper in Mi
 (real display width/height) and the center-fill `bgq.b` method; `bgw.a`
 passes quality 100 with the selected WebP encoder. These statements are
 from the archived Smali; no L1 installed-pixel equivalence is inferred.
-The maintained M234-only path instead retains JPEG quality 90 to preserve
-the existing private image and backup version contracts. The parent
-1024-edge result for 1080×1920 is 576×1024; the new bounded target is
-1080×1920. The existing generic PhotoActivity decoder remains unchanged.
+New imports request the same Android `Bitmap.CompressFormat.WEBP` quality 100.
+[Android documents](https://developer.android.com/reference/android/graphics/Bitmap.CompressFormat#WEBP)
+that the encoder is lossless at 100 from API 29 onward; on earlier supported
+versions it is lossy. The existing bounded center crop, preview before Save,
+and deliberate smaller fallback are unchanged.
+
+The opaque slot ID resolves to one private file: historical `.jpg` or new
+`.webp`. Opening a deck does not convert files. New WebP wallpaper snapshots
+use MMD10; mixed snapshots containing one use MMD11. Historical JPEG MMD3
+and its MMD4/6/8 mixed envelopes retain both their byte layout and their JPEG
+restriction. MMD9 can wrap either generation without re-encoding media.
+The reader checks the bounded still container and intrinsic dimensions;
+Android preview decoding is separately required before a user applies it.
+No wallpaper grants, Home receipts, or lock-screen behavior changed.
 
 The synthetic host probes cover both display orientations, unchanged fallback
 dimensions, source-header sampling bounds, encoder overflow even when the
@@ -300,9 +309,7 @@ on `d7ce4ebc` passed 629 tests with one skip, including the M234 synthetic
 framing, bounded import, owner and HD-byte backup controls. These are host
 checks, not codec or device evidence. Native Android JPEG/WebP encoding,
 allocation peaks, current-device wallpaper rendering and paired 2.7.6
-remain NOT_RUN. A future codec change must version
-the still-image child and preserve existing JPEG/mixed/Notes envelope bytes,
-rather than silently admitting WebP as a legacy JPEG record.
+remain NOT_RUN. The new-format probes additionally use generated opaque and alpha WebP files, mixed records with three desktop configurations, malformed records and version mismatches with valid checksums.
 
 ## Weekly wallpaper on Home
 

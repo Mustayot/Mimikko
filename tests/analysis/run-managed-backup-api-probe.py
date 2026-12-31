@@ -15,7 +15,7 @@ args = parser.parse_args()
 sdk = args.android_jar.resolve(strict=True)
 
 desktop_names = ("NewBackupForm", "BackupShelfView", "DesktopRestoreRead", "DesktopRestorePanel",
-                 "DesktopRestoreSession", "DesktopSnapshot", "ManagedBackupCopy", "ManagedBackupShelf",
+                 "DesktopRestoreSession", "WallpaperImageFormat", "DesktopSnapshot", "ManagedBackupCopy", "ManagedBackupShelf",
                  "ManagedBackupCreate", "LocalBackupRequest", "LocalBackupShelf", "BackupShare")
 planner_names = ("ManagedNotesBackup", "ManagedNotesArchive", "NotebookBackupFiles", "NotebookLockIndex",
                  "NotebookArchive", "Notebook", "FolderIndex", "NoteDocument", "TodoDocument", "Reminder",

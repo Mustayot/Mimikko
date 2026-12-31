@@ -121,7 +121,7 @@ class SettingsThemeTest(unittest.TestCase):
         self.assertIn("new ManagedBackupShelf(getFilesDir(), getNoBackupFilesDir())", tools)
         view = (JAVA / "BackupShelfView.java").read_text(encoding="utf-8")
         self.assertIn("new ManagedBackupShelf(owner.getFilesDir(), owner.getNoBackupFilesDir())", view)
-        for name in ("DesktopSnapshot", "DesktopStore", "LocalBackupRequest", "LocalBackupShelf",
+        for name in ("WallpaperImageFormat", "DesktopSnapshot", "DesktopStore", "LocalBackupRequest", "LocalBackupShelf",
                      "DesktopWallpaperBackup", "BackupShare", "ManagedBackupCopy", "ManagedBackupShelf",
                      "ManagedBackupCreate"):
             backup = (JAVA / (name + ".java")).read_text(encoding="utf-8")

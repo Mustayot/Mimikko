@@ -21,8 +21,13 @@ The 400 × 560 check still runs before presentation. On Home the passive layer
 then occupies the content window behind Launcher, including the dock. The GL
 worker draws at the current EGL size. The page owns retirement and maps its
 touches into window coordinates. An embedded fallback retains the diagnostic
-caption. The portrait view scale and top inset are provisional estimates from
-the [MuMu comparison](../../../docs/research/recovery-status.md#welcome-on-offline-mumu).
+caption. Expansion and rotation change the viewport, not the reviewed manifest's
+model/view placement. This separates [viewport normalization](../../../reference/source/com/mimikko/live2d/view/Live2dView.java#L195-L205)
+from [loading or explicitly resetting a selected view](../../../reference/source/def/ServantManager.java#L215-L238).
+During EGL resize the page's finger coordinates are mapped into the actual drawing
+buffer. A fresh window reads the staged transform again; it does not acquire an
+installed character or read role preferences. These transforms are inputs, not
+evidence of the official outfit's default crop.
 The private local exit can open this view without writing a playback receipt.
 
 If the attached TextureView loses its native texture, it immediately drops
@@ -94,6 +99,12 @@ stationary preview, changing and released gaze, a failed footprint and an in-fli
 retired before it runs. Android display of breathing/hair on this revision and paired
 official comparison are **NOT_RUN**; the earlier installed result is still geometry-only.
 
+
+Two synthetic placements of one model keep distinct landmarks through the
+qualification footprint, expansion, landscape and portrait, including a delayed EGL
+resize and fresh surface. The recovered gaze inverse maps a touch on the displayed
+landmark back to its model-space point (identity model placement in this control).
+This is deterministic host evidence, not an Android image comparison.
 
 The same focused host check also drives actual availability, resize,
 update, destroy and detach methods against the real surface lease. It

@@ -344,19 +344,51 @@ class FirstRun:
                 return button
             return None
 
-        guide = self.native_tap(welcome_exit, HOME_ACTIVITY)
+        proof = self.native_proof(welcome_exit, HOME_ACTIVITY)
+        guide = proof[0]
+        self.native_send(proof, self.ui.tap)
         self.stage = "shortcut-workspace"
 
         def entered(root):
             if (resource(root, "first_run_welcome_title") is not None
                     or resource(root, "first_run_offline_exit") is not None):
                 return None
-            return self.workspace(root)
+            workspace = self.workspace(root)
+            if (workspace is None or self.ui.workspace_page(root) is not workspace
+                    or workspace.get("class") not in ("android.view.ViewGroup",
+                                                       "com.android.launcher3.Workspace")):
+                return None
+            return workspace
 
-        workspace, _, _ = self.native_proof(entered, HOME_ACTIVITY, guide)
+        # FirstRun.dispose dismisses the separately attached Dialog, revealing
+        # the existing Launcher. Do not sample the known retiring Window; its
+        # snapshot can straddle the expected focus handoff. No repeated input.
+        workspace = self.shortcut_workspace(guide, entered)
         require_state(self.resolved_home() == original_home, "Default Home changed at shortcut")
         print("Welcome shortcut: explicit offline exit reached the same Launcher", flush=True)
         self.assistant_offline(original_home, initial_home=workspace)
+
+    def shortcut_workspace(self, guide, query):
+        successor = None
+        for _ in range(5):  # The same read/pause budget as native_proof.
+            before = focused_window(self.device)
+            if before[:3] != guide[:3] or before[4] != guide[4]:
+                raise FixtureObservationBlocked("target-foreground")
+            self.owned_activity(HOME_ACTIVITY, guide[:3])
+            if before != guide:
+                if successor is not None and successor != before:
+                    raise FixtureObservationBlocked("target-foreground")
+                successor = before
+                node = query(self.device.ui())
+                self.owned_activity(HOME_ACTIVITY, guide[:3])
+                if focused_window(self.device) != successor:
+                    raise FixtureObservationBlocked("target-foreground")
+                if node is not None:
+                    return successor
+            elif successor is not None:
+                raise FixtureObservationBlocked("target-foreground")
+            self.device.pause()
+        raise FixtureObservationBlocked("shortcut-workspace-not-observed")
 
     def assistant_offline(self, original_home, *, initial_home=None):
         # M266 → original M128 route (ServantBallProxy and ServantPageActivity).

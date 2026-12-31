@@ -132,8 +132,10 @@ class Fixture:
                 node(maintained_string("guide_offline").upper(), "Button", "offline-exit")
             if self.wrong == "preparation-over-workspace":
                 node("", resource_id=f.PACKAGE + ":id/workspace")
+                root[-1].set("class", "android.view.ViewGroup")
         elif self.page == "workspace":
             node("", resource_id=f.PACKAGE + ":id/workspace")
+            root[-1].set("class", "android.view.ViewGroup")
             if self.floating and self.assistant:
                 node("", "FrameLayout", "floating-assistant", **{"content-desc": "Assistant page"})
         elif self.page == "launcher-settings":
@@ -189,6 +191,7 @@ class Fixture:
         elif self.page == "services":
             # Actual P9 is inside Workspace with the retained outer ServiceScroll.
             node("", resource_id=f.PACKAGE + ":id/workspace")
+            root[-1].set("class", "android.view.ViewGroup")
             node("", "ScrollView", scrollable="true")
             scroll = root[-1]
             scroll.set("bounds", "[0,0][1080,1800]")
@@ -237,7 +240,7 @@ class Fixture:
             record = f"ActivityRecord{{{identity} u0 {component} t{task}}}"
             if args[1] == "activity":
                 return "  mResumedActivity: " + record
-            window = {"profile": "8002", "assistant-settings": "8003"}.get(self.page, identity)
+            window = {f.WELCOME: "8001", "profile": "8002", "assistant-settings": "8003"}.get(self.page, identity)
             return (f"  mCurrentFocus=Window{{{window} u0 {component}}}\n"
                     f"  mFocusedApp=AppWindowToken{{{identity} token=Token{{cc {record}}}}}")
         if args[:2] == ("input", "tap"):
@@ -376,6 +379,93 @@ class FirstRunFixtureTest(unittest.TestCase):
                 with self.assertRaises(ValueError), redirect_stdout(StringIO()):
                     f.FirstRun(device).offline_shortcut()
                 self.assertEqual(device.actions, ["welcome-offline"])
+
+    def test_shortcut_never_samples_the_retiring_dialog_and_proves_its_successor(self):
+        class Dismissing(Fixture):
+            def __init__(self):
+                super().__init__()
+                self.old_samples = 0
+                self.settles = 0
+
+            def shell(self, *args):
+                result = super().shell(*args)
+                if ("welcome-offline" in self.actions and not self.settles
+                        and args[:3] == ("dumpsys", "-t", "1")):
+                    # The accessibility snapshot or the next bounded settle may
+                    # occur after Dialog.dismiss has changed the focused Window.
+                    return result.replace("Window{aaa1 ", "Window{8001 ")
+                return result
+
+            def ui(self):
+                if "welcome-offline" in self.actions and not self.settles:
+                    self.old_samples += 1
+                    self.settles += 1
+                return super().ui()
+
+            def pause(self):
+                if "welcome-offline" in self.actions:
+                    self.settles += 1
+
+        device = Dismissing()
+        with redirect_stdout(StringIO()) as report:
+            f.FirstRun(device).offline_shortcut()
+        self.assertEqual(0, device.old_samples)
+        self.assertEqual(1, device.actions.count("welcome-offline"))
+        self.assertTrue(device.exited)
+        self.assertIn("Candidate-only M128 checkpoint:", report.getvalue())
+
+    def test_shortcut_refuses_unqualified_dialog_successor(self):
+        for wrong in ("changed-app", "changed-activity", "changed-task", "foreign", "null-focus",
+                      "third-window", "old-focus-with-workspace", "stale-dialog-in-new-window",
+                      "null-root", "wrong-workspace-class"):
+            with self.subTest(wrong=wrong):
+                class InvalidHandoff(Fixture):
+                    successor_reads = 0
+
+                    def shell(self, *args):
+                        raw = super().shell(*args)
+                        if "welcome-offline" not in self.actions:
+                            return raw
+                        if args[:3] == ("dumpsys", "-t", "1"):
+                            if wrong == "changed-app":
+                                return raw.replace("AppWindowToken{aaa1 ", "AppWindowToken{eeee ")
+                            if wrong == "changed-activity":
+                                return raw.replace("ActivityRecord{aaa1 ", "ActivityRecord{eeee ")
+                            if wrong == "changed-task":
+                                return raw.replace(" t9}", " t10}")
+                            if wrong == "foreign":
+                                return raw.replace(f.PACKAGE + "/", "foreign/")
+                            if wrong == "null-focus":
+                                return raw.replace(f"Window{{aaa1 u0 {f.PACKAGE}/{f.HOME_ACTIVITY}}}", "null")
+                            if wrong == "old-focus-with-workspace":
+                                return raw.replace("Window{aaa1 ", "Window{8001 ")
+                            if wrong == "third-window" and self.successor_reads > 0:
+                                return raw.replace("Window{aaa1 ", "Window{eeee ")
+                        return raw
+
+                    def ui(self):
+                        root = super().ui()
+                        if "welcome-offline" in self.actions:
+                            self.successor_reads += 1
+                            if wrong == "stale-dialog-in-new-window":
+                                title = ET.SubElement(root, "node", package=f.PACKAGE, text=f.WELCOME)
+                                title.set("resource-id", f.PACKAGE + ":id/first_run_welcome_title")
+                            if wrong == "null-root":
+                                raise f.FixtureEvidenceError(f.Evidence.NULL_ROOT)
+                            if wrong == "wrong-workspace-class" and f.resource(root, "workspace") is not None:
+                                f.resource(root, "workspace").set("class", "android.widget.TextView")
+                        return root
+
+                device = InvalidHandoff()
+                journey = f.FirstRun(device)
+                with self.assertRaises(ValueError), redirect_stdout(StringIO()) as report:
+                    journey.offline_shortcut()
+                self.assertEqual("shortcut-workspace", journey.stage)
+                self.assertEqual(["welcome-offline"], device.actions)
+                self.assertNotIn("Welcome shortcut:", report.getvalue())
+                self.assertNotIn("Candidate-only M128 checkpoint:", report.getvalue())
+                if wrong == "old-focus-with-workspace":
+                    self.assertEqual(0, device.successor_reads)
 
     def test_shortcut_carries_exact_workspace_owner_into_first_assistant_proof(self):
         # A replacement occurs only after the shortcut's Workspace proof, while

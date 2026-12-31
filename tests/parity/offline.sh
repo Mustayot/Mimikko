@@ -198,6 +198,16 @@ for attempt in {1..12}; do
     sleep 2
     if guest_offline; then break; fi
 done
+if ! guest_offline; then
+    if [[ "$name" == companion-fixture && "${4:-}" == native-wallpaper ]]; then
+        source "$(dirname "$0")/m234-api30-offline-revocation.sh"
+        revoke_native_wallpaper_ipv4 "$4" || { report_offline_failure unroot; exit 1; }
+    else
+        report_offline_failure unroot
+        exit 1
+    fi
+fi
+# Independently recheck the unchanged gate after any revocation.
 guest_offline || { report_offline_failure unroot; exit 1; }
 transition_adbd unroot 2000 || { echo "BLOCKED adb unroot transition"; exit 1; }
 profile_phase=display-size

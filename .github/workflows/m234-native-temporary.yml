@@ -29,5 +29,7 @@ jobs:
             experiments/gradle-recovery/scripts
       - name: Prepare the verified nano compiler
         run: python3 -B tools/build/ci_compiler.py
+      - name: Verify scoped offline revocation controls
+        run: bash tests/parity/test-m234-api30-revoke.sh
       - name: Candidate only native crop, save, backup and restore
         run: bash tests/parity/companion-fixture.sh native-wallpaper

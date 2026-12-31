@@ -22,7 +22,7 @@ class SettingsThemeTest(unittest.TestCase):
         surface = (JAVA / "SettingsThemeSurface.java").read_text(encoding="utf-8")
 
         def method(source, name):
-            start = re.search(rf"^    +(?! )(?:@Override )?(?:private |protected |public )?\w+ {name}\(", source, re.M)
+            start = re.search(rf"^    +(?! )(?:@Override )?(?:private |protected |public )?(?!else\b|return\b|throw\b)\w+ {name}\(", source, re.M)
             self.assertIsNotNone(start, name)
             closing = "\n" + " " * (len(start.group()) - len(start.group().lstrip())) + "}"
             end = source.index(closing, start.end()) + len(closing)
@@ -30,7 +30,7 @@ class SettingsThemeTest(unittest.TestCase):
 
         code = (ROOT / "tests/analysis/SettingsThemeProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$PANEL", "\n\n".join(method(panel, n) for n in (
-            "owns", "back", "close", "edit", "canChooseSavedTheme", "retireSavedThemePrompt", "pick", "choosePhoto", "onPhotoResult", "framePhoto", "acceptFrame",
+            "owns", "back", "close", "edit", "canChooseSavedTheme", "retireSavedThemePrompt", "pick", "choosePhoto", "ownsSource", "captureForeground", "takingPhoto", "takePhoto", "onCameraResult", "windowFocusChanged", "prepareCapture", "interruptCaptureDecode", "finishCaptureWithoutImage", "retireCapture", "cancelPhoto", "launchDocument", "onPhotoResult", "framePhoto", "acceptFrame",
             "takeAlbumPhoto", "readAlbumPhoto", "retirePhotoRead", "closeAlbum", "setForeground", "resumeAfterPicker", "applyCustom", "commit", "requestBlur", "canApply", "work")))
         code = code.replace("$SURFACE", "static " + re.sub(r"\bDrawable\b", "Object",
                             surface[surface.index("final class "):]))
@@ -63,6 +63,8 @@ class SettingsThemeTest(unittest.TestCase):
         routed = method(tools, "onActivityResult")
         self.assertIn("if (code == SettingsThemePanel.PHOTO && themePanel != null)", routed)
         self.assertIn("themePanel.onPhotoResult(result, intent);", routed)
+        self.assertIn("if (themePanel != null && themePanel.onCameraResult(code, result)) return;", routed)
+        self.assertIn("themePanel.windowFocusChanged(focused);", method(tools, "onWindowFocusChanged"))
         self.assertIn("themePanel.setForeground(false);", method(tools, "onPause"))
         self.assertIn("themePanel.setForeground(true);", method(tools, "onResume"))
         self.assertIn("themeSurface.resume();", method(tools, "onResume"))
@@ -83,7 +85,7 @@ class SettingsThemeTest(unittest.TestCase):
                          "forget_active", "forget_dormant", "retain_failure", "theme_disk",
                          "covered_remove", "pending_remove", "covered_replace", "pending_replace",
                          "unreadable_remove", "corrupt_remove",
-                         "corrupt_replace", "orphan_remove", "orphan_failure", "album", "retire_read"):
+                         "corrupt_replace", "orphan_remove", "orphan_failure", "album", "retire_read", "camera"):
                 with self.subTest(mode=mode):
                     exercised = subprocess.run(
                         ["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe", mode],

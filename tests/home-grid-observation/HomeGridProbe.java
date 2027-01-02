@@ -6,6 +6,7 @@ import android.content.pm.*;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.*;
+import android.graphics.Rect;
 import android.view.*;
 import android.widget.*;
 import java.lang.reflect.*;

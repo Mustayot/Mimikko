@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.mimikko.observation">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28"/>
+    <application android:label="Disposable Notebook protection observation" android:allowBackup="false"/>
+    <instrumentation android:name="org.mimikko.observation.ProtectionProbe" android:targetPackage="org.mimikko.launcher"/>
+</manifest>

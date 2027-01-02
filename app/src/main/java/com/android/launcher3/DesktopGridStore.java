@@ -214,11 +214,7 @@ final class DesktopGridStore {
             return id;
         }
 
-        List<Long> ordinaryPages(List<Long> reviewed) {
-            List<Long> pages = new ArrayList<>(reviewed);
-            pages.addAll(appended);
-            return pages;
-        }
+        boolean moved;
 
         void finish(boolean selectedChanged) {
             if (!db.inTransaction()) throw new IllegalStateException("Missing grid restore transaction");
@@ -253,7 +249,7 @@ final class DesktopGridStore {
     }
 
     RestoreGrid restoreInCallerTransaction(RestoreState expected, InvariantDeviceProfile source,
-            ClassicGridProfile chosen, java.util.Set<Long> restoredPins) {
+            ClassicGridProfile chosen, List<Item> restoredPins) {
         RestoreState state = reviewRestore();
         if (expected == null || !expected.same(state) || chosen == null || source.desktopGridId != state.selected
                 || source.numHotseatIcons != 5
@@ -272,13 +268,33 @@ final class DesktopGridStore {
                 source.numHotseatIcons, source.getAllAppsButtonRank(), state.pages, state.items,
                 transaction::append, reserved, restoredPins);
         if (next == null) throw new SQLiteException("Grid cannot preserve existing layout");
+        java.util.Map<Long, Item> before = new java.util.HashMap<>();
+        for (Item item : state.items) before.put(item.id, item);
+        java.util.Set<Long> matches = new java.util.HashSet<>();
+        for (Item item : restoredPins) matches.add(item.id);
         for (Item item : next) {
             transaction.expect(item);
             if (!item.moved) continue;
-            if (item.dock || item.page <= 0 || item.page == reserved) {
+            if ((!item.dock && (item.page < 0 || item.page == reserved))
+                    || (!matches.contains(item.id) && (item.dock || item.page <= 0))) {
                 throw new SQLiteException("Invalid desktop restore move");
             }
-            move(item);
+            if (matches.contains(item.id)) {
+                ContentValues values = new ContentValues();
+                values.put(Favorites.CONTAINER, item.dock ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP);
+                values.put(Favorites.SCREEN, item.page);
+                values.put(Favorites.CELLX, item.x);
+                values.put(Favorites.CELLY, item.y);
+                values.put(Favorites.MODIFIED, System.currentTimeMillis());
+                if (db.update(Favorites.TABLE_NAME, values, "_id=? AND container=?",
+                        new String[]{String.valueOf(item.id), String.valueOf(before.get(item.id).dock
+                                ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP)}) != 1) {
+                    throw new SQLiteException("Missing reviewed desktop pin");
+                }
+            } else {
+                move(item);
+            }
+            transaction.moved = true;
         }
         return transaction;
     }

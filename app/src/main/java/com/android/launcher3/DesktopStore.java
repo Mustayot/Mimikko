@@ -544,13 +544,8 @@ public final class DesktopStore {
             if (sections == 0) throw new IOException("No matching pins");
             DesktopGridStore.RestoreGrid grid = null;
             if (gridRequested) {
-                java.util.Set<Long> restored = new HashSet<>();
-                if ((sections & DesktopSnapshot.HOME) != 0) {
-                    for (String key : desired.spots.keySet()) {
-                        Long id = now.matches.get(key);
-                        if (id != null) restored.add(id);
-                    }
-                }
+                List<Item> restored = (sections & DesktopSnapshot.HOME) == 0
+                        ? Collections.emptyList() : DesktopLayout.destinations(desired, now.matches, now.pages);
                 try {
                     grid = new DesktopGridStore(context, helper).restoreInCallerTransaction(
                             prior.gridState, profile, chosen, restored);
@@ -559,8 +554,12 @@ public final class DesktopStore {
                 }
             }
             if ((sections & DesktopSnapshot.HOME) != 0) {
-                boolean moved = movePins(desired, now, gridRequested ? gridTarget : profile, grid);
-                reload = !gridRequested || moved;
+                if (grid != null) {
+                    reload = grid.moved;
+                } else {
+                    movePins(desired, now, profile);
+                    reload = true;
+                }
             }
             if (desired.includes(DesktopSnapshot.SETTINGS)) {
                 if (now.local.flags != desired.flags) {
@@ -588,8 +587,7 @@ public final class DesktopStore {
         return reload || optionsWritten != 0 ? RestoreChange.REBIND : RestoreChange.NO_CHANGE;
     }
 
-    private boolean movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile,
-            DesktopGridStore.RestoreGrid grid) throws IOException {
+    private void movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile) throws IOException {
         WorkspaceStore workspace = new WorkspaceStore(context, helper);
         List<Item> occupied = workspace.readItems();
         if (now.topology != null) {
@@ -597,10 +595,9 @@ public final class DesktopStore {
             occupied.removeIf(item -> !item.dock && item.page == now.topology.rolePage);
         }
         List<Item> moves = DesktopLayout.plan(desired, occupied, now.matches,
-                now.pages, grid == null ? now.pages : grid.ordinaryPages(now.pages),
+                now.pages,
                 profile.numColumns, profile.numRows, profile.numHotseatIcons,
                 profile.getAllAppsButtonRank(), () -> {
-                    if (grid != null) return grid.append();
                     long page = helper.generateNewScreenId();
                     if (now.topology != null && page == now.topology.rolePage) {
                         throw new IllegalStateException("Not an ordinary screen");
@@ -613,12 +610,7 @@ public final class DesktopStore {
                     db.insertOrThrow(WorkspaceScreens.TABLE_NAME, null, values);
                     return page;
                 });
-        boolean changed = false;
         for (Item item : moves) {
-            if (grid != null) grid.expect(item);
-            if (grid != null && occupied.stream().anyMatch(previous -> previous.id == item.id
-                    && previous.page == item.page && previous.x == item.x && previous.y == item.y
-                    && previous.dock == item.dock)) continue;
             ContentValues values = new ContentValues();
             values.put(CONTAINER, item.dock ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP);
             values.put(SCREEN, item.page);
@@ -628,8 +620,6 @@ public final class DesktopStore {
             if (db.update(TABLE_NAME, values, "_id=?", new String[]{String.valueOf(item.id)}) != 1) {
                 throw new IOException("Layout changed");
             }
-            changed = true;
         }
-        return changed;
     }
 }

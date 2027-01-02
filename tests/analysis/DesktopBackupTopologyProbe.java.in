@@ -101,6 +101,59 @@ public final class DesktopBackupTopologyProbe {
                     companion = DesktopSnapshot.Options.COMPANION_SCROLL;
             DesktopSnapshot.Options empty = DesktopSnapshot.Options.EMPTY;
             switch (args[0]) {
+                case "grid-claim-priority":
+                case "grid-claim-fixed":
+                case "grid-claim-multi":
+                case "grid-claim-dock":
+                case "grid-claim-append": {
+                    boolean fixed = args[0].equals("grid-claim-fixed");
+                    boolean multi = args[0].equals("grid-claim-multi");
+                    boolean dockMove = args[0].equals("grid-claim-dock");
+                    boolean append = args[0].equals("grid-claim-append");
+                    db.execSQL("CREATE TABLE desktop_grid_v1 (id INTEGER PRIMARY KEY, profile INTEGER NOT NULL)");
+                    db.execSQL("INSERT INTO desktop_grid_v1 VALUES(1,1)");
+                    LauncherAppState.profile=new InvariantDeviceProfile(1,4,4);
+                    if(multi)db.execSQL("UPDATE favorites SET screen=8,cellX=1,cellY=0 WHERE _id=2");
+                    DesktopSnapshot desired=DesktopSnapshot.read(new ByteArrayInputStream(store.scan(BOTH).local.encode()));
+                    db.execSQL("UPDATE desktop_grid_v1 SET profile=2 WHERE id=1");
+                    LauncherAppState.profile=new InvariantDeviceProfile(2,5,4);
+                    db.execSQL("UPDATE favorites SET cellX=2,cellY=3 WHERE _id=1");
+                    db.execSQL("UPDATE favorites SET cellX=0,cellY=4 WHERE _id=21");
+                    db.execSQL("UPDATE favorites SET cellX=3,cellY=4 WHERE _id=2");
+                    // Exact saved alpha/beta cells have priority over forced overflow, not fixed current rows.
+                    if(fixed){
+                        db.execSQL("UPDATE favorites SET screen=8,cellX=0,cellY=0,spanY=2 WHERE _id=20");
+                        db.execSQL("INSERT INTO favorites VALUES(25,2,-100,13,2,1,1,1,7,NULL,-1,0)");
+                    }
+                    if(dockMove) {
+                        db.execSQL("UPDATE favorites SET container=-100,screen=8,cellX=3,cellY=3 WHERE _id=3");
+                        db.execSQL("UPDATE favorites SET container=-101,screen=2,cellX=2,cellY=0 WHERE _id=1");
+                    }
+                    if(append) {
+                        long nextId=200;
+                        for(long page:new long[]{8L,13L})for(int y=0;y<5;y++)for(int x=0;x<4;x++){
+                            if((page==8&&x==0&&y==0)||(page==13&&x==2&&y==1))continue;
+                            if(android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites WHERE container=-100 AND screen=?"
+                                    +" AND cellX<=? AND cellX+spanX>CAST(? AS INTEGER) AND cellY<=? AND cellY+spanY>CAST(? AS INTEGER)",
+                                    new String[]{String.valueOf(page),String.valueOf(x),String.valueOf(x),String.valueOf(y),String.valueOf(y)})>0)continue;
+                            db.execSQL("INSERT INTO favorites VALUES(?,1,-100,?,?,?,1,1,7,'filler/Main',-1,0)",
+                                    new Object[]{nextId++,page,x,y});
+                        }
+                    }
+                    DesktopStore.Preview preview=store.previewRestore(desired);
+                    check(store.apply(desired,preview,new InvariantDeviceProfile(1,4,4))==DesktopStore.RestoreChange.REINFLATE,
+                            "reviewed grid restore did not commit");
+                    LauncherAppState.profile=new InvariantDeviceProfile(1,4,4);
+                    DesktopSnapshot current=store.scan(BOTH).local;
+                    check(store.apply(current,store.previewRestore(current),LauncherAppState.profile)==DesktopStore.RestoreChange.NO_CHANGE,
+                            "same-grid combined snapshot moved or wrote already exact rows");
+                    break;
+                }
+                case "grid-claim-cold":
+                    LauncherAppState.profile=new InvariantDeviceProfile(1,4,4);
+                    check(DesktopGridStore.startupProfile(context)==1 && store.scan(BOTH).local.gridId==1,
+                            "cold combined restore profile lost");
+                    break;
                 case "grid-settings":
                 case "grid-both":
                 case "grid-typed":

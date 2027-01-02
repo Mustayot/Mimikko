@@ -335,6 +335,33 @@ class DesktopBackupTopologyTest(unittest.TestCase):
             case("grid-both", grid_both)
             case("grid-cold-settings", grid_settings)
             case("grid-cold-both", grid_both)
+            for fixed in (False, True):
+                name = "grid-claim-fixed" if fixed else "grid-claim-priority"
+                claim = opened(name)
+                case(name, claim)
+                case("grid-claim-cold", claim)
+                with sqlite3.connect(claim) as db:
+                    placed = db.execute("SELECT _id,screen,cellX,cellY FROM favorites WHERE _id IN(1,2,21) ORDER BY _id").fetchall()
+                    self.assertEqual(placed, ([(1,8,3,0),(2,8,2,1),(21,8,2,0)] if fixed else
+                                              [(1,8,0,0),(2,13,2,1),(21,8,1,0)]))
+                    if fixed:
+                        self.assertEqual(db.execute("SELECT screen,cellX,cellY,spanX,spanY,appWidgetId FROM favorites WHERE _id=20").fetchone(),(8,0,0,2,2,703))
+                        self.assertEqual(db.execute("SELECT screen,cellX,cellY FROM favorites WHERE _id=25").fetchone(),(13,2,1))
+            for extra in ("multi", "dock", "append"):
+                name = "grid-claim-" + extra
+                claim = opened(name)
+                case(name, claim)
+                case("grid-claim-cold", claim)
+                with sqlite3.connect(claim) as db:
+                    placed = db.execute("SELECT _id,screen,cellX,cellY FROM favorites WHERE _id IN(1,2) ORDER BY _id").fetchall()
+                    self.assertEqual(placed, [(1,8,0,0),(2,8,1,0)] if extra == "multi" else [(1,8,0,0),(2,13,2,1)])
+                    if extra == "multi":
+                        self.assertEqual(db.execute("SELECT screen,cellX,cellY FROM favorites WHERE _id=21").fetchone(),(8,2,0))
+                    elif extra == "dock":
+                        self.assertEqual(db.execute("SELECT container,screen FROM favorites WHERE _id IN(1,3) ORDER BY _id").fetchall(),[(-100,8),(-101,2)])
+                    else:
+                        self.assertEqual(db.execute("SELECT _id,screenRank FROM workspaceScreens ORDER BY screenRank").fetchall(),[(0,0),(8,1),(13,2),(14,3)])
+                        self.assertGreater(db.execute("SELECT count(*) FROM favorites WHERE screen=14").fetchone()[0],0)
             case("grid-shrink-append", opened("grid-shrink-append"))
             case("grid-shrink-rollback-append", opened("grid-shrink-rollback-append"))
             case("grid-stale-layout", opened("grid-stale-layout"))

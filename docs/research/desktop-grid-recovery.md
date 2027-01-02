@@ -82,7 +82,11 @@ The named Settings copy now includes only the actual persisted canonical ID from
 dimensions and the existing reflow warning. Settings-only restore retains all
 current placements that fit, reflowing overflow without inventing any apps.
 Home+Settings uses the reviewed source ordinal and selected target geometry for
-still-pinned matches, preserving other occupants first. The ID, ordinary
+still-pinned matches. The fixed current occupants claim valid target rectangles
+first, followed by still-free saved pin rectangles; only then does the existing
+allocator move forced overflow and fall back for conflicts. This prevents a
+necessary shrink relocation from stealing an exact saved pin destination.
+The ID, ordinary
 reflow, new ranks, restored pins, options and typed revision live in one native
 SQLite transaction, including exact rank, identity, widget ID/span and placement
 readback before commit. Old copies and Home-only projection carry no grid.
@@ -101,7 +105,9 @@ reproduced the parent `restoring reviewed Settings did not restore selected
 5x4 grid` failure. Forward checks restore 5×4 after changing to 4×4, retain an
 unmatched fitting item in Settings-only, recover the combined fifth-row app,
 and reread the persisted profile/cells on a cold database access. They also
-cover old absence, same-grid no-op, stale profile/layout/widget identity,
+cover empty saved cells competing with overflow, multiple saved cells, fixed
+folder/widget collision fallback, dock transfers, combined append and cold
+reopen, old absence, same-grid no-op, stale profile/layout/widget identity,
 incompatible widget, late write and readback rollback, typed role and legacy
 1000. [Native coordinator probe](../../tests/ci/test_desktop_grid_restore_coordinator.py)
 executes actual Java8 model/relative UI scheduling with 53 pending, delayed

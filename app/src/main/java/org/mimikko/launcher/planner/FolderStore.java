@@ -89,6 +89,32 @@ final class FolderStore {
         return title(parent, requested, 0, old == null ? 0 : old.id);
     }
 
+    // NoteDbManager title LIKE '' OR '(%)', ordered COLLATE NOCASE DESC.
+    // An empty request is special only for a previously admitted typed Memo.
+    String clearedMemoTitle(int parent, Reminder file) {
+        if (file == null || file.kind != Reminder.Kind.NOTE || !hasNote(file)) {
+            throw new IllegalArgumentException();
+        }
+        String key = Integer.toString(parent);
+        String sql = "SELECT title FROM (SELECT title FROM note_folders WHERE parent=? UNION ALL "
+                + "SELECT body AS title FROM entries WHERE " + FILE_PARENT + "=? AND id<>?) "
+                + "WHERE title LIKE ? OR title LIKE ? ORDER BY title COLLATE NOCASE DESC LIMIT 1";
+        try (Cursor rows = db.rawQuery(sql, new String[]{key, key, Long.toString(file.id), "", "(%)"})) {
+            if (!rows.moveToNext()) return "";
+            String highest = rows.getString(0);
+            int open = highest.lastIndexOf('('), close = highest.lastIndexOf(')');
+            // The original does not scan lower matches, or increment a bare '(1)'.
+            if (open <= 0 || open >= close) return "";
+            int number = 0;
+            try {
+                number = Integer.parseInt(highest.substring(open + 1, close));
+            } catch (NumberFormatException ignored) {
+                // Original gQ returns zero on a nonnumeric or out-of-range suffix.
+            }
+            return "(" + (number + 1) + ")";
+        }
+    }
+
     private ContentValues folderValues(int parent, String requested, FolderIndex.Folder existing) {
         ContentValues values = new ContentValues();
         values.put("title", title(parent, requested.trim(), existing == null ? 0 : existing.id, 0));
@@ -196,7 +222,9 @@ final class FolderStore {
             throw new IllegalArgumentException();
         }
         ContentValues values = new ContentValues();
-        values.put("body", fileTitle(destination, file.text, file));
+        // The move requests the stored list title, not the document's first line.
+        values.put("body", file.kind == Reminder.Kind.NOTE && file.text.isEmpty()
+                ? clearedMemoTitle(destination, file) : fileTitle(destination, file.text, file));
         values.put("note_parent", destination);
         values.put("note_updated", System.currentTimeMillis());
         values.put("version", Math.addExact(file.version, 1L));

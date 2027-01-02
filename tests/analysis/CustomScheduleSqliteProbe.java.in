@@ -21,7 +21,7 @@ final class CustomScheduleSqliteProbe {
         SQLiteDatabase getReadableDatabase(){return db;}
         SQLiteDatabase getWritableDatabase(){return db;}
         final Planner.Protection noteProtection=new Planner.Protection();
-        FolderIndex folderIndex(){throw new AssertionError("unexpected locked folder");}
+        FolderIndex folderIndex(){return new FolderStore(db).index();}
         // The selected unchanged signal has no document grant. Real platform grant ownership
         // is covered separately; attempts to retain a new URI must not occur in this fixture.
         static final class AlarmToneGrants {

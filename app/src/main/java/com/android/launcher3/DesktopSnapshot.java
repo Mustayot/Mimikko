@@ -184,8 +184,8 @@ final class DesktopSnapshot {
     }
 
     // A widget reminder is advice, not transferable state.
-    int restorableSections(Set<String> localPins) {
-        return Collections.disjoint(spots.keySet(), localPins) ? sections & ~HOME : sections;
+    int restorableSections(Set<String> matchedPositions) {
+        return Collections.disjoint(spots.keySet(), matchedPositions) ? sections & ~HOME : sections;
     }
 
     DesktopSnapshot select(int selected) throws IOException {
@@ -225,7 +225,7 @@ final class DesktopSnapshot {
         spots.put(spot.key(), spot);
     }
 
-    private boolean repeatedPins() {
+    boolean repeatedPins() {
         Set<String> seen = new HashSet<>();
         for (Spot spot : spots.values()) if (!seen.add(spot.fingerprint)) return true;
         return false;

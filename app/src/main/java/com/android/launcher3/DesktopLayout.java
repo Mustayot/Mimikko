@@ -37,9 +37,11 @@ final class DesktopLayout {
     static List<Item> destinations(DesktopSnapshot desired, Map<String, Long> matches,
             List<Long> reviewedPages) {
         List<Item> changes = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
         for (Spot spot : desired.spots.values()) {
             Long id = matches.get(spot.key());
             if (id == null) continue;
+            if (!seen.add(id)) throw new IllegalStateException("Repeated native pin match");
             boolean inDock = spot.page == DesktopSnapshot.DOCK;
             long page = inDock ? spot.x : spot.page < reviewedPages.size() ? reviewedPages.get(spot.page) : -1;
             changes.add(new Item(id, page, spot.x, spot.y, 1, 1, inDock));

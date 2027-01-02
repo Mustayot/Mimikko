@@ -689,16 +689,16 @@ public final class DesktopStore {
         boolean gridChanged = gridRequested && profile.desktopGridId != chosen.id;
         db.beginTransaction();
         try {
-            Preview now = assign(desired, scanInside(desired.sections, desired.options.mask,
-                    gridRequested, gridRequested));
-            if (prior == null || !Arrays.equals(prior.reviewedWire, now.reviewedWire)
-                    || !prior.sameTopology(now) || !Arrays.equals(prior.local.encode(), now.local.encode())
-                    || !prior.matches.equals(now.matches) || !prior.pins.equals(now.pins)
-                    || !prior.pages.equals(now.pages)
-                    || (gridRequested && (prior.gridState == null || now.gridSource != profile
-                            || !prior.gridState.same(now.gridState)))) {
+            Preview current = scanInside(desired.sections, desired.options.mask, gridRequested, gridRequested);
+            if (prior == null || !Arrays.equals(prior.reviewedWire, desired.encode())
+                    || !prior.sameTopology(current) || !Arrays.equals(prior.local.encode(), current.local.encode())
+                    || !prior.pins.equals(current.pins) || !prior.pages.equals(current.pages)
+                    || (gridRequested && (prior.gridState == null || current.gridSource != profile
+                            || !prior.gridState.same(current.gridState)))) {
                 throw new IOException("Reopen preview");
             }
+            Preview now = assign(desired, current);
+            if (!prior.matches.equals(now.matches)) throw new IOException("Reopen preview");
             now.checkDestinations(desired);
             if (gridRequested) checkGridSpots(desired, profile);
             int sections = desired.restorableSections(now.matches.keySet());
@@ -730,6 +730,7 @@ public final class DesktopStore {
             }
             if (grid != null) {
                 grid.finish(gridChanged);
+                if (desired.repeatedPins() || now.local.repeatedPins()) verifyRepeatedPins(now, null);
                 if (LauncherAppState.getIDP(context) != profile) throw new IOException("Reopen desktop grid preview");
             }
             db.setTransactionSuccessful();
@@ -770,9 +771,14 @@ public final class DesktopStore {
                     db.insertOrThrow(WorkspaceScreens.TABLE_NAME, null, values);
                     return page;
                 });
+        boolean repeated = desired.repeatedPins() || now.local.repeatedPins();
         boolean changed = false;
+        Map<Long, Item> expected = new LinkedHashMap<>();
         for (Item item : moves) {
-            if (occupied.stream().anyMatch(previous -> previous.id == item.id
+            if (expected.put(item.id, item) != null) throw new IOException("Invalid reviewed pin identity");
+            // Repeated copies may have distinct customization, so exact positions
+            // remain fixed without rewriting them. Keep the legacy unique-wire path.
+            if (repeated && occupied.stream().anyMatch(previous -> previous.id == item.id
                     && previous.page == item.page && previous.x == item.x && previous.y == item.y
                     && previous.dock == item.dock)) continue;
             ContentValues values = new ContentValues();
@@ -786,6 +792,31 @@ public final class DesktopStore {
             }
             changed = true;
         }
+        if (repeated) verifyRepeatedPins(now, expected);
         return changed;
+    }
+
+    /** Verify all ordinary reviewed identities and metadata before the caller commits.
+     * A grid restore already verifies every native rectangle/rank in RestoreGrid.finish. */
+    private void verifyRepeatedPins(Preview prior, Map<Long, Item> expected) throws IOException {
+        Preview stored = scanInside(DesktopSnapshot.HOME, 0, false, false);
+        Map<Long, LocalPin> rows = new LinkedHashMap<>();
+        for (LocalPin pin : stored.pins.values()) {
+            if (rows.put(pin.id, pin) != null) throw new IOException("Repeated pin readback changed");
+        }
+        if (rows.size() != prior.pins.size()) throw new IOException("Repeated pin count changed");
+        for (LocalPin before : prior.pins.values()) {
+            LocalPin after = rows.get(before.id);
+            if (after == null || !before.interchangeable(after)) throw new IOException("Repeated pin identity changed");
+            if (expected == null) continue;
+            Item move = expected.get(before.id);
+            long page = move == null ? before.screen : move.page;
+            int container = move == null ? before.container : move.dock ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP;
+            int x = move == null ? before.cellX : move.x;
+            int y = move == null ? before.cellY : move.y;
+            if (after.screen != page || after.container != container || after.cellX != x || after.cellY != y) {
+                throw new IOException("Repeated pin placement changed");
+            }
+        }
     }
 }

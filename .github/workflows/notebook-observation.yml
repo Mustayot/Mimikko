@@ -1,0 +1,37 @@
+name: Installed candidate Notebook observation
+on:
+  push:
+    branches: [probe/notebook-installed-0eff96f]
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.ref == 'refs/heads/probe/notebook-installed-0eff96f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            app
+            gradle
+            tests/notebook-observation
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Verify exact source and isolate synthetic probe
+        run: |
+          test "$(git rev-parse HEAD:app)" = "$(git rev-parse 0eff96f0332315e5f477a727d4a2e4de324e0622:app)"
+          git diff --exit-code --quiet 0eff96f0332315e5f477a727d4a2e4de324e0622 HEAD -- . ':!tests/notebook-observation' ':!.github/workflows/notebook-observation.yml'
+          git archive HEAD -- archived/decoded/assets/china_cities.db $(cat app/guide-inputs.txt) | tar -x
+          python3 -B tools/build/ci_compiler.py
+      - name: Build and run candidate-only Notebook on a clean offline API 28 AVD
+        run: bash tests/notebook-observation/run.sh

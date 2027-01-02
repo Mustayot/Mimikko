@@ -89,12 +89,61 @@ The active theme paints the settings shell backdrop and toolbar accent. The
 picker preview/editor and a shell showing a private background opt out of
 Android window capture. The preview fits the entire confirmed frame; the
 actual shell fills its bounds. The shared framing controls, local 640-pixel
-long-edge cap, JPEG encoding and software box blur are provisional, not an
-exact Durban export or the original preview art. Shell labels have a
-fixed contrast overlay. Default leaves the previous shell paints unchanged.
+long-edge cap, JPEG encoding and CPU fallback blur are provisional, not an
+exact Durban export or RenderScript pixel comparison. Shell labels retain their
+reviewed fixed contrast overlay. Default leaves the previous shell paints unchanged.
 No global wallpaper, broader gallery/storage permission, remote account write,
 new provider, wardrobe or snapshot category. Local images are not
 included in the existing settings backup.
+
+### Editable M202 shader and radius-dependent CPU filter
+
+**PROVISIONAL #13/#14/#33, L3 static M202.** The source
+[CustomSkinActivity.pj](../../reference/source/com/mimikko/user/function/skin/CustomSkinActivity.java)
+passes progress + 51 to DiyImageView's background shader. The original
+[DiyImageView](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/DiyImageView.java)
+draws the charcoal shader over its bitmap background; the archived toolkit
+color ID for skin_bg_shader_color is 0x7f060189, decoded jw (#ff191919).
+[SkinProcessHelper](../../reference/source/def/SkinProcessHelper.java) likewise
+draws the bitmap first and the shader second. Higher progress darkens a bright
+pixel, rather than making the photo more opaque over white. The maintained
+editable preview now paints the full confirmed frame and overlays the exact
+source shader alpha, including the already-bounded fit area. This intentionally
+does not change the existing readable native shell's light contrast policy.
+
+The original presenter quantizes blur progress into radius 0–25.
+[SkinManager.oh](../../reference/source/def/SkinManager.java) uses radius buckets
+1–6 at full sampled dimensions, 7–12 at .8, 13–18 at .6, 19–21 at .4,
+and 22–25 at .2. BlurUtil's archived bhx raster uses floored width/height
+and filtered, uniform centered source scaling. The maintained processor
+uses these buckets, preserving the same zero-radius object and the bounded
+private 640-pixel source; degenerate scaled dimensions are clamped to one
+pixel rather than allocating an invalid bitmap. The source bhx first attempts
+the API-18+ RenderScript blur (bhz) and falls back to FastBlur (bhy).
+The maintained CPU implementation recovers this fallback's separable triangular
+weights, clamped edges, per-axis integer division by (radius+1)^2 and unchanged
+source-raster alpha. The moving weighted and left/right sums are linear in
+sampled pixels. No deprecated RenderScript invocation or claim of its device
+Gaussian pixels is made.
+
+On pinned parent 749589b the actual image probe failed both the full-opacity
+bitmap-before-charcoal-shader assertion and the source radius-1 640×319
+floor-raster assertion (actual 320×159). Forward tests execute actual
+SettingsThemeImage against deterministic drawing signatures: exact draw order,
+shader alpha/monotonic direction, fit and readable-shell preservation; ten
+bucket boundaries, actual center transform, zero identity, immutable source,
+and independent direct weighted convolution of impulse, step, checkerboard and
+photo-like RGB/alpha patterns across every bucket and tiny dimensions. A
+disposable uniform-box mutation with the corrected scale fails the radius-1
+impulse kernel assertion, independently of the parent raster-size failure.
+The connected pixel probe executes the actual panel requestBlur, drawPreview,
+canApply, applyCustom, commit and worker methods with the real SettingsTheme
+private record and actual image processor: stale radius callback rejection,
+unchanged progress values on Apply, cold reopen, canceled replacement and
+independent committed replacement. Its decoder and Canvas samples are
+synthetic; existing camera/URI and compare-and-swap controls remain intact.
+Skia interpolation, installed editor pixels, RenderScript comparison and
+paired official 2.7.6 are NOT_RUN.
 
 ### Release a drag and zoom the display-aspect crop
 

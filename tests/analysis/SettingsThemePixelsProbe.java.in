@@ -1,0 +1,242 @@
+package com.android.launcher3;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import java.util.Arrays;
+import java.util.ArrayDeque;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.concurrent.Executor;
+
+final class SettingsThemePixelsProbe {
+    private static int controls;
+    private static void check(boolean value, String note) {
+        controls++;
+        if (!value) throw new AssertionError(note);
+    }
+
+    private static int blended(int original,int dark,int alpha) {
+        return (original*(255-alpha)+dark*alpha+127)/255;
+    }
+
+    private static void shader() {
+        Bitmap b=new Bitmap(4,8,new int[32]);
+        int prior=256;
+        for(int opacity:new int[]{0,51,101,151,201}) {
+            Drawable image=SettingsThemeImage.paper(b,opacity,false);
+            image.setBounds(10,20,110,120);
+            Canvas view=new Canvas();
+            image.draw(view);
+            check(view.draws.size()==3 && "bitmap".equals(view.draws.get(1).kind)
+                    && (view.draws.get(1).color>>>24)==255 && "rect".equals(view.draws.get(2).kind),
+                    "editable M202 must draw the full photo before its dark shader, not fade the image over white");
+            Canvas.Draw photo=view.draws.get(1), shade=view.draws.get(2);
+            check(Arrays.equals(photo.bounds,new float[]{35,20,85,120}),"preview cropped confirmed photo twice");
+            check(shade.color==((opacity+51)<<24|0x00191919)
+                    && Arrays.equals(shade.bounds,new float[]{10,20,110,120}),"wrong source shader color, alpha or bounds");
+            int white=blended(255,25,shade.color>>>24);
+            check(white<prior,"higher source progress did not darken a bright pixel");
+            prior=white;
+        }
+        // Preserve the already reviewed distinct readable-shell contrast projection.
+        Drawable shell=SettingsThemeImage.paper(b,151,true);
+        shell.setBounds(0,0,100,100);
+        Canvas drawn=new Canvas(); shell.draw(drawn);
+        check(drawn.draws.size()==3 && drawn.draws.get(1).color>>>24==202
+                && drawn.draws.get(2).color==0xb8ffffff,"changed existing readable shell policy");
+    }
+
+    private static int clamp(int p,int len){return Math.max(0,Math.min(len-1,p));}
+    // Straight weighted convolution, independent of the optimized production recurrence.
+    private static int[] reference(int[] original,int w,int h,int r) {
+        int[] read=original.clone(), output=new int[read.length];
+        int divisor=(r+1)*(r+1);
+        for(int axis=0;axis<2;axis++){
+            for(int y=0;y<h;y++) for(int x=0;x<w;x++){
+                int rgb=original[y*w+x]&0xff000000;
+                for(int shift=16;shift>=0;shift-=8){
+                    int sum=0;
+                    for(int offset=-r;offset<=r;offset++){
+                        int xx=axis==0?clamp(x+offset,w):x, yy=axis==1?clamp(y+offset,h):y;
+                        sum+=((read[yy*w+xx]>>>shift)&255)*(r+1-Math.abs(offset));
+                    }
+                    rgb|=(sum/divisor)<<shift;
+                }
+                output[y*w+x]=rgb;
+            }
+            read=output.clone();
+        }
+        return read;
+    }
+
+    private static Bitmap pattern(int w,int h,int mode) {
+        int[] data=new int[w*h];
+        for(int y=0;y<h;y++) for(int x=0;x<w;x++){
+            int v=mode==0?(x==w/2&&y==h/2?255:0):mode==1?(x<w/2?0:255):
+                    mode==2?((x+y)%2==0?255:0):(x*37+y*19+13)%256;
+            int alpha=mode==3?128+(x*9+y*7)%128:255;
+            data[y*w+x]=(alpha<<24)|(v<<16)|((mode==3?(x*5+y*29)%256:v)<<8)|
+                    (mode==3?(x*53+y*3)%256:v);
+        }
+        return new Bitmap(w,h,data);
+    }
+
+    private static float donorScale(int r) {
+        return r<=6?1f:r<=12?0.8f:r<=18?0.6f:r<=21?0.4f:0.2f;
+    }
+
+    private static void blur() {
+        Bitmap original=pattern(640,319,3);
+        int[] before=original.pixels.clone();
+        check(SettingsThemeImage.blur(original,0)==original && SettingsThemeImage.blur(null,5)==null,
+                "zero radius must preserve identical image or null");
+        for(int r:new int[]{1,6,7,12,13,18,19,21,22,25}) {
+            Bitmap result=SettingsThemeImage.blur(original,r);
+            float s=donorScale(r);
+            check(result.w==(int)(640*s)&&result.h==(int)(319*s),
+                    "donor radius bucket floor-raster mismatch: radius "+r+" actual "+result.w+"x"+result.h);
+            check(Arrays.equals(original.pixels,before),"blur mutated the original stored frame");
+            check(result!=original,"positive radius did not return a separate bitmap");
+            if(s<1f){
+                int cw=640*result.h/319, ch=319*result.w/640;
+                if(cw<=result.w)cw=result.w;else ch=result.h;
+                check(Bitmap.lastScale==(float)cw/640
+                        && Bitmap.lastX==-Math.max(0,(cw-result.w)/2)
+                        && Bitmap.lastY==-Math.max(0,(ch-result.h)/2),
+                        "filtered floor raster used the wrong source center transform");
+            }
+        }
+        for(int mode=0;mode<4;mode++) for(int r:new int[]{1,3,6,7,12,13,18,19,21,22,25}){
+            Bitmap input=pattern(17,11,mode);
+            Bitmap.lastRaster=null;
+            Bitmap result=SettingsThemeImage.blur(input,r);
+            int[] raster=Bitmap.lastRaster;
+            if(raster==null)raster=input.pixels;
+            check(Arrays.equals(result.pixels,reference(raster,result.w,result.h,r)),
+                    "stack fallback differs from donor weighted/clamped integer RGB kernel: mode="+mode+",radius="+r);
+        }
+        Bitmap impulse=SettingsThemeImage.blur(pattern(17,11,0),1);
+        check((impulse.pixels[5*17+8]&255)==63 && (impulse.pixels[5*17+9]&255)==31,
+                "one-radius impulse not donor triangular distribution");
+        Bitmap tiny=SettingsThemeImage.blur(pattern(3,1,3),25);
+        check(tiny.w==1&&tiny.h==1,"degenerate floor bucket must keep a valid raster");
+    }
+
+    // Exact production panel effect/publication methods are injected. Only
+    // Android widgets, admitted synthetic image decode and scheduling are peers.
+    static final class ForkJoinPool {
+        static final ArrayDeque<Runnable> jobs=new ArrayDeque<>();
+        static Executor commonPool(){return jobs::add;}
+    }
+    static final class Main {
+        final ArrayDeque<Runnable> jobs=new ArrayDeque<>();
+        void post(Runnable task){jobs.add(task);}
+        void drain(){while(!jobs.isEmpty())jobs.remove().run();}
+    }
+    static final class Target {
+        Drawable background; boolean enabled; int color;
+        void setBackground(Drawable paper){background=paper;}
+        void setEnabled(boolean value){enabled=value;}
+        void setBackgroundColor(int value){color=value;}
+    }
+    static final class Editor {
+        enum Phase { READY, APPLYING, UNAVAILABLE }
+        interface Operation { Runnable run() throws IOException; }
+        final SettingsTheme store;
+        SettingsTheme.Read record;
+        final Main main=new Main();
+        final Target preview=new Target(), apply=new Target(), accent=new Target();
+        Bitmap original,rendered; byte[] photo;
+        int color=3,opacity,blur,previewedRadius,action,previewVersion,acks;
+        boolean editing=true,alive=true;
+        Phase phase=Phase.READY;
+        final Runnable repaintShell=()->acks++;
+        Editor(Path dir) throws IOException {store=new SettingsTheme(dir.toFile());record=store.inspect();}
+        // This peer receives an already admitted image, analogously to acceptFrame's
+        // successful import/decoder callback. Actual import and URI ownership are
+        // covered by the existing exact SettingsThemeProbe.
+        void frame(byte[] bytes, int opacity, int blur) throws IOException {
+            ++action; ++previewVersion; editing=true; phase=Phase.READY;
+            photo=bytes.clone();original=rendered=SettingsThemeImage.open(photo);
+            previewedRadius=0;this.opacity=opacity;this.blur=blur;render();requestBlur();
+        }
+        void adjust(int opacity,int blur){
+            this.opacity=opacity;this.blur=blur;++previewVersion;
+            drawPreview();updateApply();requestBlur();
+        }
+        void render(){drawPreview();updateApply();}
+        boolean owns(int ticket){return alive&&ticket==action;}
+        boolean reloadIfStale(){
+            if(!store.current(record)){retireDraftAndReload();return true;}
+            return false;
+        }
+        void retireDraftAndReload(){editing=false;photo=null;original=rendered=null;++action;}
+        void showRecord(SettingsTheme.Read written){record=written;phase=Phase.READY;render();}
+        void reloadAfterFailedSave(int error){retireDraftAndReload();toast(error);}
+        void toast(int error){throw new AssertionError("unexpected theme error "+error);}
+        void drain(){while(!ForkJoinPool.jobs.isEmpty()){ForkJoinPool.jobs.remove().run();main.drain();}}
+        void close(){alive=false;editing=false;++action;++previewVersion;}
+$PANEL_PIXEL_METHODS
+    }
+
+    private static Canvas preview(Editor editor) {
+        Canvas canvas=new Canvas();
+        editor.preview.background.setBounds(0,0,100,100);
+        editor.preview.background.draw(canvas);
+        return canvas;
+    }
+
+    private static void journey(Path folder) throws IOException {
+        BitmapFactory.samples.put(1,pattern(17,11,3));
+        BitmapFactory.samples.put(2,pattern(23,13,2));
+        Editor e=new Editor(folder);
+        e.frame(new byte[]{1},0,0);
+        check(e.apply.enabled && e.rendered==e.original,"zero-radius admitted draft not immediately applicable");
+        e.adjust(201,70);e.adjust(51,190);
+        check(!e.apply.enabled,"unseen blur became applicable");
+        e.applyCustom();
+        check(!e.store.read().hasPhoto(),"apply bypassed unseen radius");
+        Bitmap old=e.rendered;
+        ForkJoinPool.jobs.remove().run();e.main.drain();
+        check(e.rendered==old&&!e.apply.enabled,"stale radius worker replaced the current visible draft");
+        e.drain();
+        check(e.apply.enabled && e.rendered.w==6 && e.rendered.h==4,
+                "latest radius bucket not visibly ready");
+        Canvas first=preview(e);
+        check(first.draws.get(2).color==(102<<24|0x191919),"latest opacity not on actual preview shader");
+        int[] chosen=e.rendered.pixels.clone();
+        e.applyCustom();e.drain();
+        SettingsTheme.Snapshot saved=e.store.read();
+        check(saved.custom()&&saved.opacity==51&&saved.blur==190&&Arrays.equals(saved.photo(),new byte[]{1})
+                && e.acks==1,"Apply did not persist exact original frame and selected values");
+        Editor reopened=new Editor(folder);
+        reopened.frame(saved.photo(),saved.opacity,saved.blur);reopened.drain();
+        check(Arrays.equals(chosen,reopened.rendered.pixels)&&reopened.apply.enabled,
+                "cold reopen changed the actual selected effect");
+        check(preview(reopened).draws.get(2).color==first.draws.get(2).color,
+                "reopen changed committed shader opacity");
+
+        reopened.frame(new byte[]{2},201,250);
+        Drawable provisional=reopened.preview.background;
+        reopened.close();reopened.drain();
+        check(reopened.preview.background==provisional
+                && Arrays.equals(reopened.store.read().photo(),new byte[]{1}),
+                "retired replacement worker painted or committed after cancel");
+        Editor replacement=new Editor(folder);
+        replacement.frame(new byte[]{2},201,250);replacement.drain();
+        check(replacement.rendered.w==4&&replacement.rendered.h==2&&replacement.apply.enabled,
+                "replacement did not load its own bounded raster");
+        replacement.applyCustom();replacement.drain();
+        SettingsTheme.Snapshot after=replacement.store.read();
+        check(after.custom()&&after.blur==250&&after.opacity==201
+                && Arrays.equals(after.photo(),new byte[]{2}),"replacement altered committed source or values");
+    }
+
+    public static void main(String[] args) throws IOException {
+        if("shader".equals(args[0]))shader();else if("blur".equals(args[0]))blur();
+        else journey(Paths.get(args[1]));
+        System.out.println("M202 "+args[0]+": "+controls+" controls passed");
+    }
+}

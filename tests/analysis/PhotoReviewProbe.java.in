@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.support.v4.view.ViewPager;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.WindowManager;
@@ -126,7 +127,9 @@ public final class PhotoReviewProbe {
             preview.show();
             Dialog window = Dialog.latest;
             AlbumStage stage = (AlbumStage) window.root;
-            ImageView image = (ImageView) stage.viewport.children.get(0);
+            require(stage.viewport.children.get(0).getClass().getName().endsWith("PhotoAlbumPager"),
+                    "M301 full-window preview mounts a single image, not a native moving pager");
+            ImageView image = (ImageView) ((ViewPager) stage.viewport.children.get(0)).selectedView();
             if (!mode.equals("loading")) editor.drain();
             if (mode.equals("tiny") || mode.equals("normal")) {
                 require(image.image != null, "decoded measurement fixture did not load");
@@ -673,6 +676,12 @@ public final class PhotoReviewProbe {
         require(!broken.exists() && session(corrupt).shown()==null,"decode failure retained file or editor state");
     }
 
+    private static void awaitSelected(PhotoActivity editor, Dialog window) throws Exception {
+        TextView status=window.root.findViewById(R.id.photo_album_review_status);
+        editor.drainUntil(() -> status.visibility != View.VISIBLE || status.text == null
+                || !status.text.toString().startsWith(editor.getString(R.string.photo_review_loading)));
+    }
+
     private static void selectedAlbumPreview() throws Exception {
         PhotoActivity editor = editor();
         commitSingleAndEdit(editor);
@@ -711,7 +720,7 @@ public final class PhotoReviewProbe {
         require(!checkbox.checked && album.count() == 1 && album.order(B) == 0,
                 "checkbox did not update the shared album selection");
         button(window.root, R.string.photo_review_next).tap();
-        editor.drain();
+        awaitSelected(editor, window);
         require(checkbox.checked
                 && pageCount.text.equals(editor.getString(R.string.photo_album_review_position, 2, 2))
                 && finish(window).text.equals(editor.getString(R.string.photo_album_review_done, 1, 3)),
@@ -730,7 +739,7 @@ public final class PhotoReviewProbe {
                 "unfocused callback edited, closed or finished");
         decor.focused = true;
         decor.tree.focus.accept(true);
-        editor.drain();
+        awaitSelected(editor, window);
         require(checkbox.checked, "focused preview did not restore the current checkbox");
         back.attached = false;
         back.click.accept(back);
@@ -790,7 +799,7 @@ public final class PhotoReviewProbe {
         checked.tap();
         require(album.finish(x -> true).equals(Arrays.asList(C, B)), "checkbox lost the other folder's order");
         button(window.root, R.string.photo_review_previous).tap();
-        editor.drain();
+        awaitSelected(editor, window);
         require(!checked.checked, "previous photo showed stale selected state");
         window.onBackPressed();
         require(returned[0] == 1 && Arrays.equals(prior, snapshot(editor)) && editor.resolver.writes.isEmpty(),
@@ -971,11 +980,277 @@ public final class PhotoReviewProbe {
         }
     }
 
+    private static PhotoAlbumPager pager(Dialog window) {
+        return (PhotoAlbumPager)((AlbumStage)window.root).viewport.children.get(0);
+    }
+
+    // The host executes the actual page adapter, child input gate and owner callbacks.
+    // The ViewPager double supplies event dispatch/offset/selection, not Android physics.
+    private static void dragAlbum(PhotoAlbumPager pager, boolean cancel, boolean secondFinger)
+            throws Exception {
+        PhotoReviewImage image=(PhotoReviewImage)pager.selectedView();
+        int before=pager.getCurrentItem();
+        MotionEvent down=new MotionEvent(MotionEvent.ACTION_DOWN, 245, 100, 1);
+        require(!pager.onInterceptTouchEvent(down) && image.onTouchEvent(down)
+                && pager.disallowed, "photo did not initially own the touch");
+        MotionEvent edge=new MotionEvent(MotionEvent.ACTION_MOVE, 215, 100, 1);
+        require(!pager.onInterceptTouchEvent(edge) && image.onTouchEvent(edge)
+                && !pager.disallowed, "fit photo did not relinquish horizontal edge");
+        MotionEvent drag=new MotionEvent(MotionEvent.ACTION_MOVE, 95, 100, 1);
+        require(pager.onInterceptTouchEvent(drag), "forward movement did not admit native pager");
+        image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL,215,100,1));
+        pager.onTouchEvent(drag);
+        require(pager.offset>50 && pager.getCurrentItem()==before,
+                "M301 page movement was deferred until ACTION_UP");
+        if(secondFinger) {
+            pager.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN,95,100,2,1,190,150));
+            require(pager.offset==0 && pager.getCurrentItem()==before, "second pointer committed page drag");
+        }
+        pager.onTouchEvent(new MotionEvent(cancel ? MotionEvent.ACTION_CANCEL : MotionEvent.ACTION_UP,
+                95,100,1));
+        require(pager.offset==0 && pager.getCurrentItem()==(cancel||secondFinger ? before:before+1),
+                "native settle/cancel did not select exactly one expected page");
+    }
+
+    private static void albumNativePagerJourney() throws Exception {
+        PhotoActivity editor=editor();
+        Object[] prior=snapshot(editor);
+        PhotoAlbumSelection<Uri> album=new PhotoAlbumSelection<>(Arrays.asList(A,B,C));
+        album.toggle(A);
+        Set<Uri> grants=new HashSet<>(Arrays.asList(A,B,C));
+        int[] returns={0};
+        PhotoReviewDialog review=new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(A,B),A,grants::contains),
+                closed->{require(!closed.accepted(),"cancelled inspection confirmed pixels"); returns[0]++;});
+        review.show();
+        Dialog window=Dialog.latest;
+        PhotoAlbumPager pager=pager(window);
+        PhotoReviewImage first=(PhotoReviewImage)pager.viewAt(0);
+        PhotoReviewImage beside=(PhotoReviewImage)pager.viewAt(1);
+        editor.drainUntil(()->first.image!=null && beside.image!=null);
+        require(first!=beside && first.image!=beside.image
+                && (first.image.pixel&255)==(A.hashCode()&255)
+                && (beside.image.pixel&255)==(B.hashCode()&255)
+                && editor.resolver.reads.equals(Arrays.asList(A,B)),
+                "adjacent pages were not independent, ordered, granted frames");
+        CheckBox mark=window.root.findViewById(R.id.photo_album_review_checked);
+        TextView ordinal=window.root.findViewById(R.id.photo_album_review_position);
+        String firstOrdinal=editor.getString(R.string.photo_album_review_position,1,2);
+        String secondOrdinal=editor.getString(R.string.photo_album_review_position,2,2);
+        require(mark.checked && ordinal.text.equals(firstOrdinal),"initial checked page not synchronized");
+        dragAlbum(pager,true,false);
+        require(mark.checked && ordinal.text.equals(firstOrdinal),"canceled native drag changed controls");
+        dragAlbum(pager,false,true);
+        require(mark.checked && ordinal.text.equals(firstOrdinal),"pinch takeover changed controls");
+
+        // Fit image's existing zoom remains owned by the child. A two-finger
+        // sample and its surviving finger cannot turn; a later pan to an edge
+        // rebases before admitting the pager, not at the prior DOWN.
+        MotionEvent down=new MotionEvent(MotionEvent.ACTION_DOWN,150,100,1);
+        pager.onInterceptTouchEvent(down);first.onTouchEvent(down);
+        first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN,150,100,2,1,220,160));
+        scale(first,2);
+        first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP,150,100,2,1,220,160));
+        MotionEvent pan=new MotionEvent(MotionEvent.ACTION_MOVE,140,100,1);
+        require(pager.disallowed && !pager.onInterceptTouchEvent(pan) && first.onTouchEvent(pan),
+                "pinch tail escaped to native pager");
+        first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,140,100,1));
+        require(pager.getCurrentItem()==0 && album.count()==1,"pinch changed page or selection");
+        PhotoReviewViewport transform=(PhotoReviewViewport)field(first,"viewport");
+        require(transform.zoom()==2,"pinch did not zoom underlying frame");
+        down=new MotionEvent(MotionEvent.ACTION_DOWN,270,100,1);
+        pager.onInterceptTouchEvent(down); first.onTouchEvent(down);
+        MotionEvent edge=new MotionEvent(MotionEvent.ACTION_MOVE,30,100,1);
+        require(!pager.onInterceptTouchEvent(edge) && first.onTouchEvent(edge)
+                && !pager.disallowed, "zoom edge did not retire consumed pan");
+        MotionEvent tiny=new MotionEvent(MotionEvent.ACTION_MOVE,27,100,1);
+        require(!pager.onInterceptTouchEvent(tiny), "consumed zoom pan was counted as a page swipe");
+        first.onTouchEvent(tiny);
+        first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,27,100,1));
+        require(pager.getCurrentItem()==0,"edge pan selected the adjacent photo without a qualifying drag");
+
+        // Reset the image by a full zoom cycle, preserving the actual held page.
+        first.display(first.image);
+        mark.postTap();
+        dragAlbum(pager,false,false);
+        mark.deliverPostedTap();
+        require(!mark.checked && ordinal.text.equals(secondOrdinal) && album.order(A)==1 && album.order(B)==0,
+                "native page change left stale checkbox/ordinal membership");
+        mark.tap();
+        require(album.order(B)==2 && album.count()==2, "explicit check edited wrong native page");
+        // Native keyboard/accessibility changes use the same selected callback.
+        pager.setCurrentItem(0,true);
+        pager.setCurrentItem(1,true);
+        pager.setCurrentItem(0,true);
+        require(mark.checked && ordinal.text.equals(firstOrdinal) && editor.resolver.reads.equals(Arrays.asList(A,B)),
+                "rapid reversal restarted or confused already qualified frames");
+
+        grants.remove(B);
+        pager.redraw();
+        require(beside.image==null && first.image!=null && album.count()==2,
+                "revoked adjacent pixels survived drawing or silently changed membership");
+        pager.setCurrentItem(1,true);
+        require(!mark.enabled && ordinal.text.equals(secondOrdinal),"revoked current page was actionable");
+        pager.setCurrentItem(0,true);
+        View decor=window.window.getDecorView();
+        decor.focused=false; decor.tree.focus.accept(false);
+        require(first.image==null && beside.image==null && pager.children.isEmpty()
+                && !mark.enabled && !finish(window).enabled,
+                "covered pager retained page art or actionable controls");
+        decor.focused=true; decor.tree.focus.accept(true);
+        PhotoAlbumPager replacement=pager(window);
+        require(replacement!=pager && replacement.getCurrentItem()==0,"cover did not renew exact pager ownership");
+        awaitSelected(editor,window);
+        pager.setCurrentItem(1,true); // retired native listener cannot change replacement page
+        require(ordinal.text.equals(firstOrdinal) && !editor.resolver.reads.contains(C),
+                "retired pager or off-folder URI entered the new visit");
+        window.onBackPressed();
+        require(returns[0]==1 && Arrays.equals(prior,snapshot(editor)) && editor.resolver.writes.isEmpty(),
+                "Back altered editor or duplicated the callback");
+        System.out.println("M301 native pager adapter/edge, selection and revoked-neighbour controls passed");
+    }
+
+    private static void retiredNeighbourRead() throws Exception {
+        PhotoActivity editor=editor();
+        editor.resolver.slow=B;
+        PhotoAlbumSelection<Uri> album=new PhotoAlbumSelection<>(Arrays.asList(A,B));
+        album.toggle(A);
+        Set<Uri> grants=new HashSet<>(Arrays.asList(A,B));
+        PhotoReviewDialog review=new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(A,B),A,grants::contains),ignored->{});
+        review.show();
+        Dialog window=Dialog.latest;
+        PhotoAlbumPager stale=pager(window);
+        awaitSelected(editor,window);
+        require(editor.resolver.entered.await(5,TimeUnit.SECONDS),"adjacent decoder never started");
+        PhotoReviewImage old=(PhotoReviewImage)stale.viewAt(1);
+        View decor=window.window.getDecorView();
+        decor.focused=false;decor.tree.focus.accept(false);
+        require(editor.resolver.closedStream.await(5,TimeUnit.SECONDS),"cover did not cancel adjacent stream");
+        grants.remove(B);
+        decor.focused=true;decor.tree.focus.accept(true);
+        PhotoAlbumPager replacement=pager(window);
+        awaitSelected(editor,window);
+        require(stale!=replacement && old.image==null && ((PhotoReviewImage)replacement.viewAt(1)).image==null
+                && java.util.Collections.frequency(editor.resolver.reads,B)==1,
+                "retired adjacent completion painted old/new owner or reread revoked source");
+        finish(window).tap();
+        require(window.isShowing() && !review.accepted(),"revoked neighbour silently accepted subset");
+        finish(window).tap();
+        require(!window.isShowing() && review.accepted() && album.order(A)==1,
+                "fresh explicit Finish lost checked valid item");
+    }
+
+    private static void revokedNeighbourDoesNotStrandOppositePage() throws Exception {
+        PhotoActivity editor=editor();
+        editor.resolver.slow=C;
+        PhotoAlbumSelection<Uri> album=new PhotoAlbumSelection<>(Arrays.asList(A,B,C));
+        album.toggle(A);
+        album.toggle(B);
+        Set<Uri> grants=new HashSet<>(Arrays.asList(A,B,C));
+        PhotoReviewDialog review=new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(A,B,C),B,grants::contains),ignored->{});
+        review.show();
+        try {
+            Dialog window=Dialog.latest;
+            PhotoAlbumPager pager=pager(window);
+            awaitSelected(editor,window);
+            require(editor.resolver.entered.await(5,TimeUnit.SECONDS),
+                    "forward adjacent decoder did not block after middle page");
+            PhotoReviewImage previous=(PhotoReviewImage)pager.viewAt(0);
+            PhotoReviewImage held=(PhotoReviewImage)pager.viewAt(1);
+            PhotoReviewImage revoked=(PhotoReviewImage)pager.viewAt(2);
+            require(pager.getCurrentItem()==1 && held.image!=null
+                    && previous.image==null && revoked.image==null
+                    && editor.resolver.reads.equals(Arrays.asList(B,C)),
+                    "middle page must receive current-first priority before blocked neighbour");
+            grants.remove(C);
+            pager.redraw();
+            require(editor.resolver.closedStream.await(5,TimeUnit.SECONDS),
+                    "revocation did not cancel the forward neighbour stream");
+            editor.drain(); // one of stale C and newly admitted A; order is not a contract
+            pager.redraw();
+            try {
+                editor.drain(); // both completions must be delivered without selecting A
+            } catch (AssertionError stranded) {
+                throw new AssertionError("revoked forward neighbour stranded granted opposite page before any selection change",stranded);
+            }
+            require(pager.getCurrentItem()==1 && previous.image!=null && held.image!=null
+                    && (previous.image.pixel&255)==(A.hashCode()&255) && revoked.image==null
+                    && editor.resolver.reads.equals(Arrays.asList(B,C,A)),
+                    "revocation failed to refill opposite granted neighbour without turning or rereading");
+            // Drag towards the now-readable opposite neighbour, cancel, then reverse
+            // rapidly in both directions. No denied source or checkbox may be changed.
+            MotionEvent down=new MotionEvent(MotionEvent.ACTION_DOWN,55,100,1);
+            require(!pager.onInterceptTouchEvent(down) && held.onTouchEvent(down),
+                    "middle photo did not own backward drag start");
+            MotionEvent edge=new MotionEvent(MotionEvent.ACTION_MOVE,85,100,1);
+            require(!pager.onInterceptTouchEvent(edge) && held.onTouchEvent(edge)
+                    && !pager.disallowed,"middle photo did not hand off opposite edge");
+            MotionEvent drag=new MotionEvent(MotionEvent.ACTION_MOVE,205,100,1);
+            require(pager.onInterceptTouchEvent(drag),"opposite native drag was not admitted");
+            held.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL,85,100,1));
+            pager.onTouchEvent(drag);
+            require(pager.offset < -50 && previous.image!=null && pager.getCurrentItem()==1,
+                    "opposite page was blank before native selection");
+            pager.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL,205,100,1));
+            require(pager.offset==0 && pager.getCurrentItem()==1,"opposite canceled drag changed selection");
+            pager.setCurrentItem(0,true);
+            pager.setCurrentItem(1,true);
+            pager.redraw();
+            require(previous.image!=null && held.image!=null && album.order(A)==1 && album.order(B)==2
+                    && album.order(C)==0 && editor.resolver.reads.equals(Arrays.asList(B,C,A)),
+                    "reverse/rebind reread a revoked or already qualified page or changed selection");
+            View decor=window.window.getDecorView();
+            decor.focused=false;decor.tree.focus.accept(false);
+            pager.redraw();
+            require(previous.image==null && held.image==null && revoked.image==null
+                    && pager.children.isEmpty() && editor.resolver.reads.equals(Arrays.asList(B,C,A)),
+                    "retired owner resumed the prefetch queue or retained revoked pixels");
+            System.out.println("M301 revoked neighbour resumes opposite page before native turn");
+        } finally {
+            review.close();
+        }
+    }
+
+    private static void queuedNeighbourSuccessCannotRepaint() throws Exception {
+        PhotoActivity editor=editor();
+        PhotoAlbumSelection<Uri> album=new PhotoAlbumSelection<>(Arrays.asList(A,B));
+        album.toggle(A);
+        Set<Uri> grants=new HashSet<>(Arrays.asList(A,B));
+        PhotoReviewDialog review=new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(A,B),A,grants::contains),ignored->{});
+        review.show();
+        Dialog window=Dialog.latest;
+        PhotoAlbumPager before=pager(window);
+        awaitSelected(editor,window);
+        // Hold a completed, successful adjacent decode before UI delivery.
+        Runnable late=editor.takeUi();
+        PhotoReviewImage old=(PhotoReviewImage)before.viewAt(1);
+        require(editor.resolver.reads.equals(Arrays.asList(A,B)) && old.image==null,
+                "successful neighbour completion was not held before its publication");
+        View decor=window.window.getDecorView();
+        decor.focused=false;decor.tree.focus.accept(false);
+        grants.remove(B);
+        decor.focused=true;decor.tree.focus.accept(true);
+        PhotoAlbumPager replacement=pager(window);
+        awaitSelected(editor,window);
+        late.run();
+        require(old.image==null && ((PhotoReviewImage)replacement.viewAt(1)).image==null
+                && replacement.getCurrentItem()==0 && album.order(A)==1,
+                "successful queued neighbour repainted retired or replacement owner");
+        review.close();
+    }
+
     public static void main(String[] args) throws Exception {
         editAlbumWhilePreviewLoads();
         failedPreviewAndPendingLimit();
         revokedBeforePendingCheck();
         mountedAlbumUsesFullAvailableHeight();
+        albumNativePagerJourney();
+        retiredNeighbourRead();
+        revokedNeighbourDoesNotStrandOppositePage();
+        queuedNeighbourSuccessCannotRepaint();
         cancelAndFail();
         pagingAndConfirm();
         pageHandoff();

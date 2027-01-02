@@ -47,6 +47,8 @@ final class PhotoReviewDialog {
     private final Dialog dialog;
     private final AlertDialog useConfirmation;
     private final PhotoReviewImage preview;
+    private final FrameLayout albumViewport;
+    private PhotoAlbumPager albumPager;
     private final TextView status, ordinal;
     private final Button previous, next, albumBack, albumFinish;
     private final CheckBox checked;
@@ -80,10 +82,9 @@ final class PhotoReviewDialog {
             useConfirmation = null;
             dialog = new Dialog(owner, R.style.PhotoAlbumReviewPage);
             Context context = dialog.getContext();
-            preview = new PhotoReviewImage(context, this::turn);
+            preview = null;
             View page = View.inflate(context, R.layout.photo_album_review, null);
-            FrameLayout viewport = page.findViewById(R.id.photo_album_review_viewport);
-            viewport.addView(preview, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            albumViewport = page.findViewById(R.id.photo_album_review_viewport);
             ordinal = page.findViewById(R.id.photo_album_review_position);
             status = page.findViewById(R.id.photo_album_review_status);
             albumBack = page.findViewById(R.id.photo_album_review_back);
@@ -114,6 +115,7 @@ final class PhotoReviewDialog {
             AlertDialog.Builder builder = new AlertDialog.Builder(owner);
             Context context = builder.getContext();
             preview = new PhotoReviewImage(context, this::turn);
+            albumViewport = null;
             ordinal = null;
             albumBack = null;
             albumFinish = null;
@@ -136,7 +138,7 @@ final class PhotoReviewDialog {
                     .setPositiveButton(R.string.photo_review_use, null).create();
             dialog = useConfirmation;
         }
-        preview.setContentDescription(owner.getText(R.string.photo_review_preview));
+        if (preview != null) preview.setContentDescription(owner.getText(R.string.photo_review_preview));
         dialog.setOnDismissListener(ignored -> close());
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
@@ -148,7 +150,8 @@ final class PhotoReviewDialog {
         } else {
             dialog.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
                 if (!owns()) return;
-                if (focused) load(); else coverAlbumPreview();
+                if (!focused) coverAlbumPreview();
+                else if (albumPager == null) load();
             });
         }
         if (canReview()) load(); else if (selection != null) coverAlbumPreview();
@@ -163,6 +166,7 @@ final class PhotoReviewDialog {
     }
 
     private void coverAlbumPreview() {
+        retireAlbumPager();
         clearPage();
         ordinal.setText("");
         status.setVisibility(View.GONE);
@@ -174,8 +178,11 @@ final class PhotoReviewDialog {
     private void turn(int delta) {
         int target = position + delta;
         if (canReview() && target >= 0 && target < sources.size()) {
-            position = target;
-            load();
+            if (albumPager != null) albumPager.setCurrentItem(target, true);
+            else if (selection == null) {
+                position = target;
+                load();
+            }
         }
     }
 
@@ -200,7 +207,7 @@ final class PhotoReviewDialog {
         ++generation;
         cancelDecode();
         candidate = null;
-        preview.display(null);
+        if (preview != null) preview.display(null);
         if (checked != null) {
             checked.cancelPendingInputEvents();
             checked.setPressed(false);
@@ -215,7 +222,8 @@ final class PhotoReviewDialog {
             checked.setChecked(canReview() && selection.checked(sources.get(position)));
             return;
         }
-        if (!selection.available(source)) {
+        if (!selection.available(source) || !PhotoAlbumInfo.granted(owner, source)) {
+            if (albumPager != null) albumPager.refreshGrants();
             clearPage();
             status.setText(R.string.photo_album_revoked);
             status.setVisibility(View.VISIBLE);
@@ -230,33 +238,71 @@ final class PhotoReviewDialog {
         if (selection == null) return;
         Uri source = sources.get(position);
         checked.setChecked(selection.checked(source));
-        checked.setEnabled((loading != null || candidate != null) && selection.available(source));
+        checked.setEnabled(albumPager != null && (albumPager.pending() || albumPager.ready())
+                && selection.available(source) && PhotoAlbumInfo.granted(owner, source));
         albumFinish.setText(owner.getString(R.string.photo_album_review_done, selection.count(), selection.limit()));
         // Original preview Finish remains actionable at zero; the album owns that feedback.
         albumFinish.setEnabled(true);
     }
 
+    private void retireAlbumPager() {
+        PhotoAlbumPager old = albumPager;
+        albumPager = null;
+        if (old != null) {
+            old.retire();
+            albumViewport.removeView(old);
+        }
+    }
+
+    private void openAlbumPager() {
+        retireAlbumPager();
+        albumPager = new PhotoAlbumPager(dialog.getContext(), owner, selection, DECODE,
+                this::albumPageSelected, this::albumPageChanged);
+        albumViewport.addView(albumPager, ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        albumPager.open(position);
+    }
+
+    private void albumPageSelected(PhotoAlbumPager pager, int index) {
+        if (albumPager != pager || !canReview()) return;
+        position = index;
+        int token = ++generation;
+        Uri source = sources.get(position);
+        checked.cancelPendingInputEvents();
+        checked.setPressed(false);
+        checked.setOnClickListener(v -> toggleChecked(v, source, token));
+        ordinal.setText(owner.getString(R.string.photo_album_review_position, position + 1, sources.size()));
+        albumBack.setEnabled(true);
+        previous.setEnabled(position > 0);
+        next.setEnabled(position + 1 < sources.size());
+        albumPageChanged(pager);
+    }
+
+    private void albumPageChanged(PhotoAlbumPager pager) {
+        if (albumPager != pager || !canReview()) return;
+        status.setText(owner.getString(pager.pending() ? R.string.photo_review_loading
+                : pager.ready() ? R.string.photo_review_position : R.string.photo_review_unavailable,
+                position + 1, sources.size()));
+        status.setVisibility(pager.ready() ? View.GONE : View.VISIBLE);
+        refreshSelectionControls();
+    }
+
     private void load() {
+        if (selection != null) {
+            openAlbumPager();
+            return;
+        }
         cancelDecode();
         int token = ++generation;
         Uri source = sources.get(position);
         candidate = null;
         preview.display(null);
         status.setText(owner.getString(R.string.photo_review_loading, position + 1, sources.size()));
-        if (selection != null) {
-            checked.cancelPendingInputEvents();
-            checked.setPressed(false);
-            checked.setOnClickListener(v -> toggleChecked(v, source, token));
-            ordinal.setText(owner.getString(R.string.photo_album_review_position, position + 1, sources.size()));
-            status.setVisibility(View.VISIBLE);
-            albumBack.setEnabled(true);
-        }
         previous.setEnabled(position > 0);
         next.setEnabled(position + 1 < sources.size());
         finishButton().setEnabled(false);
         PhotoReviewLoad load = new PhotoReviewLoad();
         loading = load;
-        refreshSelectionControls();
         task = new FutureTask<>(() -> {
             Bitmap result;
             try {
@@ -283,9 +329,7 @@ final class PhotoReviewDialog {
         preview.display(candidate);
         status.setText(owner.getString(candidate == null ? R.string.photo_review_unavailable
                 : R.string.photo_review_position, position + 1, sources.size()));
-        if (selection != null) status.setVisibility(candidate == null ? View.VISIBLE : View.GONE);
         finishButton().setEnabled(candidate != null);
-        refreshSelectionControls();
     }
 
     private void confirm() {
@@ -294,9 +338,8 @@ final class PhotoReviewDialog {
             PhotoAlbumSelection.Preview.Finish result = selection.finish();
             if (result == PhotoAlbumSelection.Preview.Finish.RETIRED) return;
             if (result == PhotoAlbumSelection.Preview.Finish.GRANT_LOST) {
-                if (!selection.available(sources.get(position))) {
-                    clearPage();
-                }
+                if (albumPager != null) albumPager.refreshGrants();
+                if (!selection.available(sources.get(position))) clearPage();
                 refreshSelectionControls();
                 status.setText(R.string.photo_album_revoked);
                 status.setVisibility(View.VISIBLE);
@@ -335,9 +378,10 @@ final class PhotoReviewDialog {
         if (closed) return;
         closed = true;
         if (selection != null) selection.close();
+        retireAlbumPager();
         cancelDecode();
         candidate = null;
-        preview.display(null);
+        if (preview != null) preview.display(null);
         dialog.dismiss();
         dismissed.accept(this);
     }

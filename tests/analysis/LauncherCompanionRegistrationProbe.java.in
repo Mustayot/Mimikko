@@ -213,6 +213,8 @@ $HOLD_PLACEMENT
 $CANCEL_COMPANION
 
     float mLastDispatchTouchEventX;
+    int keyboardRetires;
+    void retireKeyboardDrawerAdd(){keyboardRetires++;}
     boolean panelOpen, replayNativePager;
     boolean canOpenHomeMenu() { return !panelOpen; }
 
@@ -463,12 +465,14 @@ $CANCEL_COMPANION
         ManualPinPageLanding.active = local;
         launcher.input(new MotionEvent(MotionEvent.ACTION_MOVE, 1, 1, 0, 1,
                 MotionEvent.TOOL_TYPE_FINGER, 40, 30), false, false);
-        if (launcher.mManualPinLanding != receipt || ManualPinPageLanding.active != local) {
+        if (launcher.mManualPinLanding != receipt || ManualPinPageLanding.active != local
+                || launcher.keyboardRetires != 0) {
             throw new AssertionError("non-DOWN native dispatch retired a pending pin landing");
         }
         launcher.input(new MotionEvent(MotionEvent.ACTION_DOWN, 2, 2, 0, 1,
                 MotionEvent.TOOL_TYPE_FINGER, 40, 30), false, false);
-        if (launcher.mManualPinLanding != null || ManualPinPageLanding.active != null) {
+        if (launcher.mManualPinLanding != null || ManualPinPageLanding.active != null
+                || launcher.keyboardRetires != 1) {
             throw new AssertionError("native DOWN did not cancel the exact pending pin landing");
         }
 

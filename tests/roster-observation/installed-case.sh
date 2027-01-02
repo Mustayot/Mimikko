@@ -11,7 +11,6 @@ run_candidate_fixture() {
     expected=$(sha256sum "$work/probe.apk" | cut -d' ' -f1) || return 2
     [[ "$observed" == "$expected" ]] || return 2
     # Verify local-only save while the platform declines notifications. No media or alarm grants.
-    adb shell cmd appops set org.mimikko.launcher POST_NOTIFICATION ignore || return 2
     for phase in author cold; do
         guest_offline || { report_offline_failure roster-phase; return 2; }
         if [[ "$phase" == cold ]]; then adb shell am force-stop org.mimikko.launcher || return 2; fi

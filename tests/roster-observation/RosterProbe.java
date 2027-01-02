@@ -1,6 +1,11 @@
 package org.mimikko.observation;
 
 import android.app.Activity;
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.UiAutomation;
+import android.provider.Settings;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.app.Dialog;
 import android.app.Instrumentation;
 import android.app.NotificationManager;
@@ -44,6 +49,8 @@ public final class RosterProbe extends Instrumentation {
         try {
             Context ctx = getTargetContext();
             check(Build.VERSION.SDK_INT == 28 && PKG.equals(ctx.getPackageName()));
+            stage = "notification-precondition";
+            if ("author".equals(options.getString("phase"))) disableCandidateNotifications(ctx);
             check(!ctx.getSystemService(NotificationManager.class).areNotificationsEnabled());
             check(ctx.getContentResolver().getPersistedUriPermissions().isEmpty());
             check(ctx.checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED);
@@ -68,6 +75,53 @@ public final class RosterProbe extends Instrumentation {
             result.putInt("checks", checks);
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+    // API 28 package notification policy is not reliably set by the POST_NOTIFICATION
+    // app-op. Use the actual AOSP Settings master switch for the verified disposable
+    // candidate. No grant, data, official package, or real device is involved.
+    private void disableCandidateNotifications(Context ctx) throws Exception {
+        NotificationManager manager=ctx.getSystemService(NotificationManager.class);
+        if (!manager.areNotificationsEnabled()) return;
+        String settings="com.android.settings";
+        Intent i=new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).setPackage(settings)
+                .putExtra(Settings.EXTRA_APP_PACKAGE,PKG).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        check(i.resolveActivity(ctx.getPackageManager()) != null &&
+                settings.equals(i.resolveActivity(ctx.getPackageManager()).getPackageName()));
+        String label=ctx.getApplicationInfo().loadLabel(ctx.getPackageManager()).toString();
+        UiAutomation auto=getUiAutomation();
+        AccessibilityServiceInfo info=auto.getServiceInfo();
+        info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        auto.setServiceInfo(info);
+        ctx.startActivity(i);
+        stage="notification-settings-switch";
+        boolean submitted=false;
+        long end=SystemClock.uptimeMillis()+10000;
+        while (!submitted && SystemClock.uptimeMillis()<end) {
+            AccessibilityNodeInfo root=auto.getRootInActiveWindow();
+            if (root!=null && settings.contentEquals(root.getPackageName())) {
+                boolean named=false;
+                for (AccessibilityNodeInfo n:root.findAccessibilityNodeInfosByText(label))
+                    if (label.contentEquals(n.getText()==null ? "" : n.getText())) named=true;
+                List<AccessibilityNodeInfo> bars=root.findAccessibilityNodeInfosByViewId(settings+":id/switch_bar");
+                if (named && bars.size()==1) {
+                    List<AccessibilityNodeInfo> children=bars.get(0).findAccessibilityNodeInfosByViewId(settings+":id/switch_widget");
+                    if (children.size()==1 && children.get(0).isCheckable() && children.get(0).isChecked()) {
+                        AccessibilityNodeInfo toggle=children.get(0);
+                        if (toggle.isClickable() && toggle.isEnabled())
+                            submitted=toggle.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                        else if (bars.get(0).isClickable() && bars.get(0).isEnabled())
+                            submitted=bars.get(0).performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    }
+                }
+            }
+            if (!submitted) SystemClock.sleep(150);
+        }
+        check(submitted);
+        stage="notification-settings-off";
+        end=SystemClock.uptimeMillis()+3500;
+        while (manager.areNotificationsEnabled() && SystemClock.uptimeMillis()<end) SystemClock.sleep(80);
+        check(!manager.areNotificationsEnabled());
+        check(auto.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK));
     }
     private void check(boolean yes) { if (!yes) throw new AssertionError(); checks++; }
     private <T> T ui(Callable<T> call) throws Exception {

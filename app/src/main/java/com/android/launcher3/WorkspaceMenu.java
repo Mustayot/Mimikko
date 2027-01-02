@@ -141,6 +141,7 @@ public final class WorkspaceMenu {
 
     void retireExplicitDrawerVisit() {
         explicitDrawerRevision++;
+        home.retireKeyboardDrawerAdd();
     }
 
     boolean ownsExplicitDrawerApp(AppInfo app, long revision) {

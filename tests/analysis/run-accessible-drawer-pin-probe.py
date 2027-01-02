@@ -15,6 +15,8 @@ BLOBS = {
     "Workspace.java": "37ee6d751b163ff051700f41b500e54182bb907d",
     "model/ModelWriter.java": "032ed780d607f703c472ed16b07f843d7bf703c3",
     "allapps/AllAppsTransitionController.java": "743b16ef19fdc5abc89afe26fb4b75ef201e3ae5",
+    "keyboard/CustomActionsPopup.java": "938955ca2c6068f46c754bf64f31092277605591",
+    "allapps/AllAppsContainerView.java": "4eba5c6df667fc2aba068e922d58dc383a3a64f9",
 }
 
 
@@ -34,6 +36,7 @@ import android.os.Handler;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.PopupMenu;
 import android.content.Context;
 import android.util.Log;
 import java.util.ArrayList;
@@ -103,6 +106,7 @@ final class AccessibleDrawerSdkScope {
         boolean mHomeResumed,mPaused,mHasFocus;
         State mState;
         Runnable mAccessibleDrawerReturn,mExitSpringLoadedModeRunnable;
+        KeyboardDrawerAdd mKeyboardDrawerAdd;
         Workspace mWorkspace;
         Handler mHandler;
         DragController mDragController;
@@ -178,7 +182,13 @@ def main():
         ))
         launcher = (work / NATIVE / "Launcher.java").read_text()
         launch_methods = "\n".join(method(launcher, signature) for signature in (
-            "public boolean returnFromDrawerForAccessibility(", "private boolean settledAccessibleDrawer(",
+            "public boolean returnFromDrawerForAccessibility(", "private boolean ownsAccessibleDrawerAnchor(",
+            "private final class KeyboardDrawerAdd", "public boolean beginKeyboardDrawerAdd(",
+            "private boolean ownsKeyboardDrawerAdd(", "public boolean selectKeyboardDrawerAdd(",
+            "public void dismissKeyboardDrawerAdd(", "private void keyboardDrawerWindowFocusChanged(",
+            "private void scheduleKeyboardDrawerAdd(", "public void retireKeyboardDrawerAdd()",
+            "public void cancelKeyboardDrawerAdd(", "public void retireKeyboardDrawerAddForAnchor(",
+            "private boolean settledAccessibleDrawer(",
             "void retireAccessibleDrawerReturn(", "void cancelAccessibleDrawerReturn(",
             "public boolean showWorkspace(boolean animated, Runnable", "private void setState(State state)",
             "public void showAppsView(", "private boolean showAppsOrWidgets(",
@@ -205,6 +215,16 @@ def main():
             assert "retireAccessibleDrawerReturn()" in method(launcher, signature)
         writer = (work / NATIVE / "model/ModelWriter.java").read_text()
         pin_writer = method(writer, "public void addItemToDatabase(")
+        drawer = (work / NATIVE / "allapps/AllAppsContainerView.java").read_text()
+        assert "retireKeyboardDrawerAddForAnchor(icon)" in method(drawer, "void onDrawerIconWillBind(")
+        for signature in ("public boolean onKeyDown(", "public boolean onKeyShortcut(",
+                          "protected void onNewIntent(", "public boolean dispatchTouchEvent("):
+            assert "retireKeyboardDrawerAdd()" in method(launcher, signature)
+        menu = (ROOT / "app/src/main/java/com/android/launcher3/WorkspaceMenu.java").read_text()
+        assert "retireKeyboardDrawerAdd()" in method(menu, "void retireExplicitDrawerVisit()")
+        popup = (work / NATIVE / "keyboard/CustomActionsPopup.java").read_text()
+        popup_methods = "\n".join(method(popup, signature) for signature in (
+            "public boolean show()", "public boolean onMenuItemClick("))
         # Exact pinned allocation and worker insertion, with a disposable host provider.
         test = work / "AccessibleDrawerPinProbe.java"
         test.write_text(Path(__file__).with_name("AccessibleDrawerPinProbe.java.in").read_text()
@@ -213,7 +233,8 @@ def main():
                         .replace("$RETURN_LISTENER", listener)
                         .replace("$PIN_IDS", method(workspace, "public java.util.Set<Long> drawerTargetPinIds("))
                         .replace("$PIN_WRITER", pin_writer)
-                        .replace("$PAGE_BEGIN", method(workspace, "protected void onPageBeginTransition()")))
+                        .replace("$PAGE_BEGIN", method(workspace, "protected void onPageBeginTransition()"))
+                        .replace("$POPUP", popup_methods))
         view = work / "ViewParent.java"
         view.write_text("package android.view; public interface ViewParent { ViewParent getParent(); }\n")
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8", "-target", "8",

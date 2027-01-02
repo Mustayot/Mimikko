@@ -19,6 +19,7 @@ final class AccessibleDrawerPinProbe {
         }
     }
     static final class R {
+        static final class id { static final int action_add_to_workspace=ADD_TO_WORKSPACE; }
         static final class string { static final int item_added_to_workspace = 2; }
     }
     static final class Log {
@@ -50,6 +51,14 @@ final class AccessibleDrawerPinProbe {
         boolean attached=true, shown=true, focus=true;
         int visibility=VISIBLE;
         android.view.ViewParent parent;
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        final List<OnAttachStateChangeListener> attachments=new ArrayList<>();
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener listener){attachments.add(listener);}
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener){attachments.remove(listener);}
+        void detach(){attached=false;for(OnAttachStateChangeListener listener:new ArrayList<>(attachments))listener.onViewDetachedFromWindow(this);}
         View(Object tag) { this.tag = tag; }
         Object getTag() { return tag; }
         boolean isAttachedToWindow() { return attached; }
@@ -164,13 +173,17 @@ $PIN_IDS
         DeviceProfile profile=new DeviceProfile();
         Callback mLauncherCallbacks;
         Runnable mExitSpringLoadedModeRunnable,mAccessibleDrawerReturn,returnToHome;
+        KeyboardDrawerAdd mKeyboardDrawerAdd;
         boolean destroyed,locked,modal,mHomeResumed=true,mHasFocus=true,mPaused,visible=true;
         long revision=1;
         int written,overwritten,bound,pending;
         final ModelWriter writer=new ModelWriter(this);
         AppInfo catalogApp;
+        View focusedView;
+        PopupMenu activePopup;
         Launcher(){mWorkspace.mLauncher=this;}
-        View host(AppInfo app){if(catalogApp==null)catalogApp=app;View v=new View(app);v.parent=mAppsView;return v;}
+        View host(AppInfo app){if(catalogApp==null)catalogApp=app;View v=new View(app);v.parent=mAppsView;focusedView=v;return v;}
+        View getCurrentFocus(){return focusedView;}
         boolean ownsCompanionDesktopCell(CellLayout page) {
             return page != null && page == companion && page == workspace.getScreenWithId(0)
                     && page.isAttachedToWindow();
@@ -210,6 +223,44 @@ $PIN_IDS
         }
         void addPendingItem(PendingAddItemInfo item,int container,long screen,int[] at,int x,int y){pending++;}
 $LAUNCHER
+    }
+    static final class AccessibilityAction {
+        final int id; final String label;
+        AccessibilityAction(int id,String label){this.id=id;this.label=label;}
+        int getId(){return id;}
+        String getLabel(){return label;}
+    }
+    static final class MenuItem { final int id;MenuItem(int id){this.id=id;}int getItemId(){return id;} }
+    static final class Menu {
+        static final int NONE=0;
+        final List<MenuItem> items=new ArrayList<>();
+        MenuItem add(int group,int id,int order,CharSequence label){MenuItem item=new MenuItem(id);items.add(item);return item;}
+    }
+    interface OnMenuItemClickListener{boolean onMenuItemClick(MenuItem item);}
+    static final class PopupMenu {
+        final Launcher launcher; final View anchor; final Menu menu=new Menu();
+        OnMenuItemClickListener click; java.util.function.Consumer<PopupMenu> dismiss;
+        PopupMenu(Launcher owner,View anchor){launcher=owner;this.anchor=anchor;}
+        void setOnMenuItemClickListener(OnMenuItemClickListener listener){click=listener;}
+        void setOnDismissListener(java.util.function.Consumer<PopupMenu> listener){dismiss=listener;}
+        Menu getMenu(){return menu;}
+        void show(){launcher.activePopup=this;anchor.focus=false;launcher.onWindowFocusChanged(false);}
+        boolean choose(int index){return click.onMenuItemClick(menu.items.get(index));}
+        void regain(){anchor.focus=true;launcher.onWindowFocusChanged(true);}
+        void close(boolean focusFirst){if(focusFirst)regain();if(dismiss!=null)dismiss.accept(this);if(!focusFirst)regain();}
+    }
+    static final class CustomActionsPopup implements OnMenuItemClickListener {
+        final Launcher mLauncher;
+        final AccessibleDrawerPinProbe mDelegate;
+        final View mIcon;
+        PopupMenu mPopup;
+        MenuItem mDrawerAddItem;
+        AppInfo mDrawerApp;
+        CustomActionsPopup(AccessibleDrawerPinProbe receiver,View icon){
+            mLauncher=receiver.mLauncher;mDelegate=receiver;mIcon=icon;
+        }
+        List<AccessibilityAction> getActionList(){return Arrays.asList(new AccessibilityAction(ADD_TO_WORKSPACE,"Add"),new AccessibilityAction(99,"Other"));}
+$POPUP
     }
     static final class AccessibilityOwner{boolean isInAccessibleDrag(){return false;}}
     static final class Controller {
@@ -332,6 +383,7 @@ $PIN_WRITER
         announced++;
     }
 
+    boolean performAction(View host,ItemInfo item,int action){return add(host,item,action);}
     boolean add(View host, ItemInfo item, int action) {
 $ACTION
         return false;
@@ -565,6 +617,20 @@ $METHODS
                 && "[(1, 'sample', 'work', 22, 0, 0)]".equals(workProfile.mLauncher.writer.mContext.resolver.coldRows())
                 && workProfile.mLauncher.workspace.getScreenWithId(11L).cells[0].equals("sample"),
                 "different profile was collapsed or lost at native write");
+
+        AccessibleDrawerPinProbe keyboard=new AccessibleDrawerPinProbe();
+        AppInfo keyboardApp=new AppInfo("sample");
+        CustomActionsPopup actions=new CustomActionsPopup(keyboard,keyboard.mLauncher.host(keyboardApp));
+        check(actions.show(),"ordinary Ctrl+O native custom actions did not show");
+        PopupMenu modalMenu=keyboard.mLauncher.activePopup;
+        boolean selected=modalMenu.choose(0);
+        check(keyboard.mLauncher.written==0,"keyboard Add wrote while modal Menu owned focus");
+        modalMenu.close(false);
+        keyboard.mLauncher.flush();
+        boolean returned=keyboard.mLauncher.returnToHome!=null;
+        if(returned)keyboard.mLauncher.returnToHome.run();
+        check(selected&&returned&&keyboard.mLauncher.written==1,
+                "modal keyboard Add lost after focus restore; admitted="+selected+" rows="+keyboard.mLauncher.written);
 
         AccessibleDrawerPinProbe fallback = new AccessibleDrawerPinProbe();
         String[] full = fallback.mLauncher.workspace.getScreenWithId(22L).cells;

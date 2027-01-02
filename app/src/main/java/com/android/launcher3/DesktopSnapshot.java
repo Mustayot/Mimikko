@@ -10,8 +10,12 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +51,9 @@ final class DesktopSnapshot {
     private static final int GRID_SETTINGS = 0x4d4d440f;
     private static final int MIXED_WITH_GRID = 0x4d4d4410;
     private static final int WEBP_WITH_GRID = 0x4d4d4411;
+    private static final int REPEATED_PINS = 0x4d4d4412;
+    private static final int MIXED_REPEATED = 0x4d4d4413;
+    private static final int WEBP_REPEATED = 0x4d4d4414;
     private static final int IMAGE_FILE = 0x4d4d4403;
     private static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final int FULL = 0x4d4d4401;
@@ -106,6 +113,11 @@ final class DesktopSnapshot {
             this(hash(component.getBytes(StandardCharsets.UTF_8)), page, x, y);
         }
 
+        /** Local review/assignment key: digest and exact coordinate, never a native row ID. */
+        String key() {
+            return fingerprint + (char) (page - DOCK) + (char) x + (char) y;
+        }
+
         private Spot(byte[] digest, int page, int x, int y) {
             this.fingerprint = new String(digest, StandardCharsets.ISO_8859_1);
             this.page = page;
@@ -113,6 +125,11 @@ final class DesktopSnapshot {
             this.y = y;
         }
     }
+
+    // ISO-8859-1 digest chars compare as unsigned bytes; the coordinate order is page,x,y.
+    static final Comparator<Spot> SPOT_ORDER = Comparator.comparing((Spot spot) -> spot.fingerprint)
+            .thenComparingInt(spot -> spot.page).thenComparingInt(spot -> spot.x)
+            .thenComparingInt(spot -> spot.y);
 
     final int sections;
     final Options options;
@@ -167,8 +184,8 @@ final class DesktopSnapshot {
     }
 
     // A widget reminder is advice, not transferable state.
-    int restorableSections(Set<String> localPins) {
-        return Collections.disjoint(spots.keySet(), localPins) ? sections & ~HOME : sections;
+    int restorableSections(Set<String> matchedPositions) {
+        return Collections.disjoint(spots.keySet(), matchedPositions) ? sections & ~HOME : sections;
     }
 
     DesktopSnapshot select(int selected) throws IOException {
@@ -195,7 +212,7 @@ final class DesktopSnapshot {
     }
 
     void add(Spot spot) throws IOException {
-        if (!includes(HOME) || spots.size() >= LIMIT || spots.containsKey(spot.fingerprint)
+        if (!includes(HOME) || spots.size() >= LIMIT
                 || spot.page < DOCK || spot.page > 127 || spot.x < 0 || spot.x > 63
                 || spot.y < 0 || spot.y > 63 || (spot.page == DOCK && spot.y != 0)) {
             throw new IOException("Invalid position");
@@ -205,7 +222,13 @@ final class DesktopSnapshot {
                 throw new IOException("Duplicate position");
             }
         }
-        spots.put(spot.fingerprint, spot);
+        spots.put(spot.key(), spot);
+    }
+
+    boolean repeatedPins() {
+        Set<String> seen = new HashSet<>();
+        for (Spot spot : spots.values()) if (!seen.add(spot.fingerprint)) return true;
+        return false;
     }
 
     byte[] encode() throws IOException {
@@ -213,7 +236,8 @@ final class DesktopSnapshot {
             byte[] desktop = select(sections & BOTH).encode();
             byte[] image = select(WALLPAPER).encode();
             boolean webp = ByteBuffer.wrap(image).getInt() == WEBP_IMAGE;
-            int envelope = gridId != 0 ? (webp ? WEBP_WITH_GRID : MIXED_WITH_GRID)
+            int envelope = repeatedPins() ? (webp ? WEBP_REPEATED : MIXED_REPEATED)
+                    : gridId != 0 ? (webp ? WEBP_WITH_GRID : MIXED_WITH_GRID)
                     : (options.mask & Options.MENU) != 0
                     ? (webp ? WEBP_WITH_MENU : MIXED_WITH_MENU)
                     : webp ? WEBP_MIXED : (options.mask & Options.LAB) != 0 ? MIXED_WITH_LAB
@@ -230,23 +254,26 @@ final class DesktopSnapshot {
         if (flags < 0 || flags > 255 || spots.size() > LIMIT || (!includes(HOME) && !spots.isEmpty())) {
             throw new IOException("Invalid snapshot");
         }
-        int signature = gridId != 0 ? GRID_SETTINGS : (options.mask & Options.MENU) != 0 ? MENU_SETTINGS
+        boolean repeated = repeatedPins();
+        int signature = repeated ? REPEATED_PINS : gridId != 0 ? GRID_SETTINGS : (options.mask & Options.MENU) != 0 ? MENU_SETTINGS
                 : (options.mask & Options.LAB) != 0 ? LAB_SETTINGS
                 : options.mask != 0 ? PRESENT_SETTINGS : sections == BOTH ? FULL : PARTIAL;
         out.writeInt(signature);
-        if (gridId != 0 || options.mask != 0 || sections != BOTH) out.writeByte(sections);
-        if (gridId != 0 || options.mask != 0) {
-            if (signature == MENU_SETTINGS || signature == GRID_SETTINGS) out.writeShort(options.mask);
+        if (repeated || gridId != 0 || options.mask != 0 || sections != BOTH) out.writeByte(sections);
+        if (repeated || gridId != 0 || options.mask != 0) {
+            if (repeated || signature == MENU_SETTINGS || signature == GRID_SETTINGS) out.writeShort(options.mask);
             else out.writeByte(options.mask);
             for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
                 if ((options.mask & bit) != 0) out.writeByte(options.value(bit, 0));
             }
         }
-        if (signature == GRID_SETTINGS) out.writeByte(gridId);
+        if (repeated || signature == GRID_SETTINGS) out.writeByte(gridId);
         out.writeByte(flags);
         out.writeBoolean(needsWidgets);
         out.writeShort(spots.size());
-        for (Spot spot : spots.values()) {
+        List<Spot> ordered = new ArrayList<>(spots.values());
+        if (repeated) ordered.sort(SPOT_ORDER);
+        for (Spot spot : ordered) {
             out.write(spot.fingerprint.getBytes(StandardCharsets.ISO_8859_1));
             out.writeByte(spot.page);
             out.writeByte(spot.x);
@@ -271,9 +298,14 @@ final class DesktopSnapshot {
             signature = in.readInt();
             if (!matchesEnvelope(envelope, signature)) return 0;
         }
-        if (size < 8 + DIGEST || size > (signature == GRID_SETTINGS ? MAX_BYTES : signature == MENU_SETTINGS
+        if (size < 8 + DIGEST || size > ((signature == GRID_SETTINGS || signature == REPEATED_PINS) ? MAX_BYTES : signature == MENU_SETTINGS
                 ? MENU_MAX_BYTES : LEGACY_MAX_BYTES)) return 0;
         if (signature == FULL) return BOTH | extra;
+        if (signature == REPEATED_PINS) {
+            int desktop = in.readUnsignedByte();
+            return (desktop == HOME || desktop == BOTH)
+                    && size >= 12 + 2 * (DIGEST + 3) + DIGEST ? desktop | extra : 0;
+        }
         if (signature == PRESENT_SETTINGS || signature == LAB_SETTINGS || signature == MENU_SETTINGS
                 || signature == GRID_SETTINGS) {
             int desktop = in.readUnsignedByte();
@@ -311,14 +343,17 @@ final class DesktopSnapshot {
         Options options = Options.EMPTY;
         int gridId = 0;
         if (version == PRESENT_SETTINGS || version == LAB_SETTINGS || version == MENU_SETTINGS
-                || version == GRID_SETTINGS) {
+                || version == GRID_SETTINGS || version == REPEATED_PINS) {
             sections = in.readUnsignedByte();
-            int mask = version == MENU_SETTINGS || version == GRID_SETTINGS ? in.readUnsignedShort() : in.readUnsignedByte();
+            int mask = version == MENU_SETTINGS || version == GRID_SETTINGS || version == REPEATED_PINS ? in.readUnsignedShort() : in.readUnsignedByte();
             int canonical = (mask & Options.MENU) != 0 ? MENU_SETTINGS
                     : (mask & Options.LAB) != 0 ? LAB_SETTINGS : PRESENT_SETTINGS;
-            if ((sections != BOTH && sections != SETTINGS)
+            if ((version == REPEATED_PINS
+                    ? sections != BOTH && (sections != HOME || mask != 0)
+                    : sections != BOTH && sections != SETTINGS)
                     || (mask & ~Options.ALL) != 0
-                    || (version != GRID_SETTINGS && (mask == 0 || version != canonical))) {
+                    || (version != GRID_SETTINGS && version != REPEATED_PINS
+                            && (mask == 0 || version != canonical))) {
                 throw new IOException("Invalid extended settings scope");
             }
             try {
@@ -328,9 +363,10 @@ final class DesktopSnapshot {
             } catch (IllegalArgumentException malformed) {
                 throw new IOException("Invalid extended setting", malformed);
             }
-            if (version == GRID_SETTINGS) {
+            if (version == GRID_SETTINGS || version == REPEATED_PINS) {
                 gridId = in.readUnsignedByte();
-                if (gridId < 1 || gridId > 6) throw new IOException("Invalid selected desktop grid");
+                if ((version == GRID_SETTINGS && gridId < 1) || gridId > 6
+                        || (sections == HOME && gridId != 0)) throw new IOException("Invalid selected desktop grid");
             }
         } else if (version == PARTIAL) {
             sections = in.readUnsignedByte();
@@ -348,20 +384,32 @@ final class DesktopSnapshot {
             throw new IOException("Unexpected section");
         }
         DesktopSnapshot result = new DesktopSnapshot(sections, flags, widgets == 1, options, gridId);
+        Set<String> seen = new HashSet<>();
+        Spot previous = null;
+        boolean repeated = false;
         for (int i = 0; i < entries; i++) {
             byte[] digest = new byte[DIGEST];
             in.readFully(digest);
-            result.add(new Spot(digest, in.readByte(), in.readUnsignedByte(), in.readUnsignedByte()));
+            Spot spot = new Spot(digest, in.readByte(), in.readUnsignedByte(), in.readUnsignedByte());
+            boolean same = !seen.add(spot.fingerprint);
+            repeated |= same;
+            if ((version != REPEATED_PINS && same) || (version == REPEATED_PINS && previous != null
+                    && SPOT_ORDER.compare(previous, spot) >= 0)) throw new IOException("Invalid repeated positions");
+            result.add(spot);
+            previous = spot;
         }
+        if (version == REPEATED_PINS && !repeated) throw new IOException("Noncanonical repeated copy");
         return result;
     }
 
     private static boolean isMixed(int version) {
-        return version == MIXED_WITH_GRID || version == WEBP_WITH_GRID
+        return version == MIXED_REPEATED || version == WEBP_REPEATED
+                || version == MIXED_WITH_GRID || version == WEBP_WITH_GRID
                 || version == MIXED_WITH_MENU || version == WEBP_WITH_MENU || version == WEBP_MIXED || version == MANAGED_MIXED || version == MIXED_WITH_OPTIONS || version == MIXED_WITH_LAB;
     }
 
     private static boolean matchesEnvelope(int envelope, int desktop) {
+        if (envelope == MIXED_REPEATED || envelope == WEBP_REPEATED) return desktop == REPEATED_PINS;
         if (envelope == MIXED_WITH_GRID || envelope == WEBP_WITH_GRID) return desktop == GRID_SETTINGS;
         if (envelope == MIXED_WITH_MENU || envelope == WEBP_WITH_MENU) return desktop == MENU_SETTINGS;
         if (envelope == WEBP_MIXED) return desktop == FULL || desktop == PARTIAL
@@ -387,7 +435,7 @@ final class DesktopSnapshot {
         readExact(source, checksum);
         int version = ByteBuffer.wrap(desktop).getInt();
         if (!matchesEnvelope(envelope, version)
-                || ByteBuffer.wrap(image).getInt() != ((envelope == WEBP_MIXED || envelope == WEBP_WITH_MENU || envelope == WEBP_WITH_GRID) ? WEBP_IMAGE : IMAGE_FILE)
+                || ByteBuffer.wrap(image).getInt() != ((envelope == WEBP_MIXED || envelope == WEBP_WITH_MENU || envelope == WEBP_WITH_GRID || envelope == WEBP_REPEATED) ? WEBP_IMAGE : IMAGE_FILE)
                 || source.read() != -1 || !Arrays.equals(checksum, hash(mixedBody(envelope, desktop, image)))) {
             throw new IOException("Invalid mixed backup");
         }

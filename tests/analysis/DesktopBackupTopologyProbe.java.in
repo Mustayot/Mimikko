@@ -88,6 +88,30 @@ public final class DesktopBackupTopologyProbe {
         }
     }
 
+    private static void repeat(SQLiteDatabase db) {
+        db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified)"
+                + " VALUES(40,0,-101,3,3,0,1,1,7,'alpha/Main',-1,0)");
+    }
+
+    private static void relocateRepeats(SQLiteDatabase db) {
+        db.execSQL("UPDATE favorites SET screen=13,cellX=3,cellY=3 WHERE _id=1");
+        db.execSQL("UPDATE favorites SET container=-100,screen=8,cellX=1,cellY=1 WHERE _id=40");
+    }
+
+    private static void customize(SQLiteDatabase db) {
+        db.execSQL("UPDATE favorites SET title='PrivateAlpha',icon=X'55' WHERE _id=1");
+        db.execSQL("UPDATE favorites SET title='PrivateBeta',icon=X'66' WHERE _id=40");
+    }
+
+    private static long number(SQLiteDatabase db, String sql) {
+        return android.database.DatabaseUtils.longForQuery(db, sql, null);
+    }
+
+    private static boolean originalRepeats(SQLiteDatabase db, int y) {
+        return number(db,"SELECT count(*) FROM favorites WHERE _id IN(1,40) AND container=-101 AND screen=3") == 1
+                && number(db,"SELECT count(*) FROM favorites WHERE _id IN(1,40) AND container=-100 AND screen=8 AND cellX=0 AND cellY="+y) == 1;
+    }
+
     private interface Change { void run() throws IOException; }
 
     public static void main(String[] args) throws Exception {
@@ -101,6 +125,167 @@ public final class DesktopBackupTopologyProbe {
                     companion = DesktopSnapshot.Options.COMPANION_SCROLL;
             DesktopSnapshot.Options empty = DesktopSnapshot.Options.EMPTY;
             switch (args[0]) {
+                case "repeat-save":
+                case "repeat-old-preview": {
+                    DesktopSnapshot old=store.scan(HOME).local;
+                    db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES(40,0,-101,3,3,0,1,1,7,'alpha/Main',-1,0)");
+                    if(args[0].equals("repeat-old-preview")){
+                        check(store.previewRestore(old).count(old)==3,"old copy did not admit current duplicates");
+                    }else{
+                        DesktopSnapshot saved=DesktopSnapshot.read(new ByteArrayInputStream(store.scan(HOME).local.encode()));
+                        check(saved.spots.size()==4,"valid repeated dock and desktop copies were not captured");
+                    }
+                    break;
+                }
+                case "repeat-roundtrip": {
+                    repeat(db);
+                    DesktopSnapshot copy = store.scan(BOTH).local;
+                    byte[] wire=copy.encode();
+                    check(java.nio.ByteBuffer.wrap(wire).getInt()==0x4d4d4412,"repeated pins did not use canonical wire");
+                    Files.write(Paths.get("repeated.mmd"),wire);
+                    relocateRepeats(db);
+                    DesktopSnapshot recovered=DesktopSnapshot.read(new ByteArrayInputStream(wire));
+                    DesktopStore.Preview reviewed=store.previewRestore(recovered);
+                    check(reviewed.count(recovered)==4&&new java.util.HashSet<>(reviewed.matches.values()).size()==4,
+                            "same digest copies collapsed or reused a live row");
+                    check(store.apply(recovered,reviewed)==DesktopStore.RestoreChange.REBIND
+                            && originalRepeats(db,0),"both saved positions did not restore");
+                    break;
+                }
+                case "repeat-cold": {
+                    DesktopSnapshot saved=read("repeated.mmd");
+                    check(Arrays.equals(saved.encode(),store.scan(BOTH).local.encode())
+                            && originalRepeats(db,0)
+                            && store.previewRestore(saved).count(saved)==4,"cold repeat capture lost duplicate placement");
+                    db.execSQL("CREATE TRIGGER no_repeat_update BEFORE UPDATE ON favorites BEGIN SELECT RAISE(ABORT,'exact no-op'); END");
+                    check(store.apply(saved,store.previewRestore(saved))==DesktopStore.RestoreChange.NO_CHANGE,
+                            "exact repeated restore wrote unchanged native rows");
+                    break;
+                }
+                case "repeat-custom": {
+                    repeat(db);
+                    customize(db);
+                    byte[] wire=store.scan(HOME).local.encode();
+                    check(!new String(wire,java.nio.charset.StandardCharsets.ISO_8859_1).contains("Private"),
+                            "custom native labels leaked into position-only copy");
+                    DesktopSnapshot saved=DesktopSnapshot.read(new ByteArrayInputStream(wire));
+                    db.execSQL("CREATE TRIGGER no_customize BEFORE UPDATE ON favorites BEGIN SELECT RAISE(ABORT,'exact custom no-op'); END");
+                    check(store.apply(saved,store.previewRestore(saved))==DesktopStore.RestoreChange.NO_CHANGE,"exact custom copies rejected or rewritten");
+                    db.execSQL("DROP TRIGGER no_customize");
+                    db.execSQL("UPDATE favorites SET screen=13,cellX=3,cellY=3 WHERE _id=1");
+                    check(store.apply(saved,store.previewRestore(saved))==DesktopStore.RestoreChange.REBIND
+                            && originalRepeats(db,0)&&screen(db,1)==8,
+                            "unique residual custom row failed to restore while exact copy stayed put");
+                    check(number(db,"SELECT count(*) FROM favorites WHERE (_id=1 AND title='PrivateAlpha' AND hex(icon)='55')"
+                            +" OR (_id=40 AND title='PrivateBeta' AND hex(icon)='66')")==2,
+                            "custom native identity was modified");
+                    break;
+                }
+                case "repeat-ambiguous": {
+                    repeat(db);
+                    customize(db);
+                    DesktopSnapshot saved=DesktopSnapshot.read(new ByteArrayInputStream(store.scan(BOTH).local.encode()));
+                    relocateRepeats(db);
+                    denied("Ambiguous repeated",()->store.previewRestore(saved));
+                    denied("Ambiguous repeated",()->store.previewRestore(moved("alpha",2)));
+                    check(screen(db,1)==13&&screen(db,40)==8,"ambiguous custom assignment moved a row");
+                    db.execSQL("DELETE FROM favorites WHERE _id=40");
+                    denied("Ambiguous repeated",()->store.previewRestore(saved));
+                    DesktopSnapshot settings=new DesktopSnapshot(204,false).select(SETTINGS);
+                    store.apply(settings,store.previewRestore(settings));
+                    check(store.scan(SETTINGS).local.flags==204&&screen(db,1)==13,"safe Settings could not apply independently");
+                    break;
+                }
+                case "repeat-fewer": {
+                    repeat(db);
+                    db.execSQL("UPDATE favorites SET title='alpha',icon=X'010203' WHERE _id IN(1,40)");
+                    DesktopSnapshot copy=store.scan(HOME).local;
+                    db.execSQL("DELETE FROM favorites WHERE _id=40");
+                    db.execSQL("UPDATE favorites SET screen=13,cellX=3,cellY=3 WHERE _id=1");
+                    DesktopStore.Preview reviewed=store.previewRestore(copy);
+                    check(reviewed.count(copy)==3,"missing copy was advertised as restorable");
+                    store.apply(copy,reviewed);
+                    check(number(db,"SELECT count(*) FROM favorites WHERE intent='alpha/Main' AND itemType=0")==1
+                            && screen(db,1)==3 && number(db,"SELECT count(*) FROM favorites WHERE _id=1 AND container=-101")==1,
+                            "missing copy was created or ordinary singleton did not use deterministic saved position");
+                    break;
+                }
+                case "repeat-extra": {
+                    repeat(db);
+                    DesktopSnapshot saved=store.scan(HOME).local;
+                    db.execSQL("UPDATE favorites SET cellX=2,cellY=3 WHERE _id=1");
+                    db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified)"
+                            +" VALUES(41,0,-100,13,3,3,1,1,7,'alpha/Main',-1,0)");
+                    DesktopStore.Preview reviewed=store.previewRestore(saved);
+                    check(reviewed.count(saved)==4,"extra candidates inflated review count");
+                    store.apply(saved,reviewed);
+                    check(originalRepeats(db,0)&&screen(db,41)==13
+                            && number(db,"SELECT count(*) FROM favorites WHERE _id=41 AND cellX=3 AND cellY=3")==1,
+                            "extra original native row was moved or erased");
+                    break;
+                }
+                case "repeat-stale-metadata":
+                case "repeat-stale-id":
+                case "repeat-rollback":
+                case "repeat-readback": {
+                    repeat(db);
+                    DesktopSnapshot desired=store.scan(BOTH).local;
+                    relocateRepeats(db);
+                    DesktopStore.Preview prior=store.previewRestore(desired);
+                    if(args[0].equals("repeat-stale-metadata")){
+                        db.execSQL("UPDATE favorites SET title='Changed',icon=X'77' WHERE _id=40");
+                        denied("Reopen preview",()->store.apply(desired,prior));
+                    }else if(args[0].equals("repeat-stale-id")){
+                        db.execSQL("UPDATE favorites SET _id=41 WHERE _id=40");
+                        denied("Reopen preview",()->store.apply(desired,prior));
+                    }else if(args[0].equals("repeat-readback")){
+                        db.execSQL("CREATE TRIGGER metadata_drift AFTER UPDATE ON favorites WHEN old._id=40"
+                                +" BEGIN UPDATE favorites SET title='Unexpected' WHERE _id=1; END");
+                        denied("Repeated pin identity changed",()->store.apply(desired,prior));
+                        check(number(db,"SELECT count(*) FROM favorites WHERE _id=1 AND title IS NULL")==1,"readback failure did not roll back metadata");
+                    }else{
+                        db.execSQL("CREATE TRIGGER refuse_repeat BEFORE UPDATE ON favorites WHEN old._id=40"
+                                +" BEGIN SELECT RAISE(ABORT,'repeat rollback'); END");
+                        try {store.apply(desired,prior);throw new AssertionError("repeat rollback accepted");}
+                        catch(SQLiteException expected){}
+                    }
+                    check(screen(db,1)==13 && (args[0].equals("repeat-stale-id") ? screen(db,41):screen(db,40))==8,
+                            "failed duplicate preview or write changed native placement");
+                    break;
+                }
+                case "repeat-grid": {
+                    repeat(db);
+                    db.execSQL("CREATE TABLE desktop_grid_v1(id INTEGER PRIMARY KEY,profile INTEGER NOT NULL)");
+                    db.execSQL("INSERT INTO desktop_grid_v1 VALUES(1,2)");
+                    LauncherAppState.profile=new InvariantDeviceProfile(2,5,4);
+                    db.execSQL("UPDATE favorites SET cellY=4 WHERE _id=1");
+                    DesktopSnapshot saved=DesktopSnapshot.read(new ByteArrayInputStream(store.scan(BOTH).local.encode()));
+                    check(saved.gridId==2,"repeated file lost selected grid");
+                    db.execSQL("UPDATE desktop_grid_v1 SET profile=1 WHERE id=1");
+                    LauncherAppState.profile=new InvariantDeviceProfile(1,4,4);
+                    relocateRepeats(db);
+                    InvariantDeviceProfile target=new InvariantDeviceProfile(2,5,4);
+                    check(store.apply(saved,store.previewRestore(saved),target)==DesktopStore.RestoreChange.REINFLATE
+                            && originalRepeats(db,4)&&DesktopGridStore.selected(db)==2,"combined repeated app restore lost grid/rank/position");
+                    break;
+                }
+                case "repeat-typed": {
+                    repeat(db);
+                    db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified)"
+                            +" VALUES(50,2,-100,8,2,2,1,1,7,NULL,-1,0),"
+                            +"(51,0,50,0,0,0,1,1,7,'alpha/Main',-1,0),"
+                            +"(52,0,-100,13,3,2,1,1,9,'alpha/Main',-1,0)");
+                    DesktopSnapshot saved=store.scan(HOME).local;
+                    check(saved.spots.size()==4,"foreign, folder child or typed companion pin leaked into copy");
+                    relocateRepeats(db);
+                    check(store.previewRestore(saved).count(saved)==4,"nonordinary rows inflated match count");
+                    store.apply(saved,store.previewRestore(saved));
+                    check(originalRepeats(db,0)&&screen(db,30)==ROLE
+                            && number(db,"SELECT count(*) FROM favorites WHERE (_id=50 AND screen=8 AND cellX=2 AND cellY=2)"
+                                    +" OR (_id=51 AND container=50) OR (_id=52 AND profileId=9 AND screen=13 AND cellX=3 AND cellY=2)")==3,
+                            "foreign, folder or typed role ownership was changed");
+                    break;
+                }
                 case "grid-claim-priority":
                 case "grid-claim-fixed":
                 case "grid-claim-multi":
@@ -123,7 +308,7 @@ public final class DesktopBackupTopologyProbe {
                     // Exact saved alpha/beta cells have priority over forced overflow, not fixed current rows.
                     if(fixed){
                         db.execSQL("UPDATE favorites SET screen=8,cellX=0,cellY=0,spanY=2 WHERE _id=20");
-                        db.execSQL("INSERT INTO favorites VALUES(25,2,-100,13,2,1,1,1,7,NULL,-1,0)");
+                        db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES(25,2,-100,13,2,1,1,1,7,NULL,-1,0)");
                     }
                     if(dockMove) {
                         db.execSQL("UPDATE favorites SET container=-100,screen=8,cellX=3,cellY=3 WHERE _id=3");
@@ -136,7 +321,7 @@ public final class DesktopBackupTopologyProbe {
                             if(android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites WHERE container=-100 AND screen=?"
                                     +" AND cellX<=? AND cellX+spanX>CAST(? AS INTEGER) AND cellY<=? AND cellY+spanY>CAST(? AS INTEGER)",
                                     new String[]{String.valueOf(page),String.valueOf(x),String.valueOf(x),String.valueOf(y),String.valueOf(y)})>0)continue;
-                            db.execSQL("INSERT INTO favorites VALUES(?,1,-100,?,?,?,1,1,7,'filler/Main',-1,0)",
+                            db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES(?,1,-100,?,?,?,1,1,7,'filler/Main',-1,0)",
                                     new Object[]{nextId++,page,x,y});
                         }
                     }
@@ -597,7 +782,7 @@ public final class DesktopBackupTopologyProbe {
                     });
                     DesktopStore.Preview coherent = consistent.scan(HOME);
                     DesktopSnapshot.Spot alpha = new DesktopSnapshot.Spot("alpha/Main", 0, 0, 0);
-                    check(coherent.local.spots.get(alpha.fingerprint).page == 1 && screen(db,1) == 8,
+                    check(coherent.local.spots.values().stream().anyMatch(spot -> spot.fingerprint.equals(alpha.fingerprint) && spot.page == 1) && screen(db,1) == 8,
                             "ranks and the included favorite came from different snapshots");
                     break;
                 case "invalid-projection":
@@ -611,8 +796,8 @@ public final class DesktopBackupTopologyProbe {
                 case "typed-missing":
                     DesktopSnapshot ambiguous = moved("alpha", 7);
                     denied("no longer available", () -> store.previewRestore(ambiguous));
-                    denied("no longer available", () -> store.apply(ambiguous, store.scan(BOTH)));
-                    check(store.previewRestore(moved("missing", 7)).matches.size() == 3,
+                    denied("Reopen preview", () -> store.apply(ambiguous, store.scan(BOTH)));
+                    check(store.previewRestore(moved("missing", 7)).matches.isEmpty(),
                             "an unmatched pin must not fabricate a destination");
                     break;
                 case "typed-stale":

@@ -30,7 +30,7 @@ final class MixedRestoreDispatchProbe extends Context {
         DesktopSnapshot desktop = new DesktopSnapshot(9, true);
         DesktopSnapshot.Spot pin = new DesktopSnapshot.Spot("synthetic/.Main", 0, 1, 0);
         desktop.add(pin);
-        DesktopStore.pin = pin.fingerprint;
+        DesktopStore.pin = pin.key();
         DesktopSnapshot image = DesktopSnapshot.wallpaper(new byte[]{-1,-40,4,-1,-39});
         DesktopSnapshot source = DesktopSnapshot.combine(desktop, image);
         for (int selected = 1; selected <= 7; selected++) {

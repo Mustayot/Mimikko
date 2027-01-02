@@ -47,12 +47,39 @@ public class DesktopSnapshotTest {
 
     @Test public void duplicatesAndInvalidDockRefused() throws Exception {
         DesktopSnapshot snapshot = sample();
-        for (Spot spot : new Spot[]{new Spot("test.alpha/One", 1, 0, 1),
-                new Spot("test.beta/Two", 0, 0, 0), new Spot("other", -1, 2, 0),
+        for (Spot spot : new Spot[]{new Spot("test.alpha/One", -1, 2, 0),
+                new Spot("test.beta/Two", 3, 4, 2), new Spot("other", -1, 2, 0),
                 new Spot("other", -1, 1, 1), new Spot("other", 128, 0, 0)}) {
             assertThrows(IOException.class, () -> snapshot.add(spot));
         }
         assertArrayEquals(sample().encode(), snapshot.encode());
+    }
+
+    @Test public void repeatedDigestRequiresTheNewCanonicalWire() throws Exception {
+        DesktopSnapshot first = sample();
+        DesktopSnapshot.Spot duplicate = new Spot("test.alpha/One", 1, 0, 1);
+        first.add(duplicate);
+        byte[] bytes = first.encode();
+        assertEquals(18, bytes[3]);
+        assertEquals(3, DesktopSnapshot.read(new ByteArrayInputStream(bytes)).spots.size());
+        DesktopSnapshot second = new DesktopSnapshot(205, true);
+        second.add(duplicate);
+        for (Spot spot : sample().spots.values()) second.add(spot);
+        assertArrayEquals(bytes, second.encode());
+        assertEquals(2, first.select(DesktopSnapshot.SETTINGS).encode()[3]);
+        byte[] old = sample().encode();
+        // Legacy FULL had exactly two entries beginning at byte 8; repeat the digest
+        // while preserving the distinct coordinates and recomputing its valid checksum.
+        System.arraycopy(old, 8, old, 8 + 35, 32);
+        resign(old);
+        reject(old);
+        // Reorder two valid repeated-wire entries and recompute checksum: noncanonical.
+        byte[] sorted = bytes.clone();
+        byte[] record = Arrays.copyOfRange(sorted, 12, 47);
+        System.arraycopy(sorted, 47, sorted, 12, 35);
+        System.arraycopy(record, 0, sorted, 47, 35);
+        resign(sorted);
+        reject(sorted);
     }
 
     @Test public void completeV1RemainsByteIdentical() throws Exception {
@@ -117,7 +144,7 @@ public class DesktopSnapshotTest {
                 assertEquals(0, home.restorableSections(Collections.singleton("different")));
                 assertEquals(widgets, home.needsWidgets);
                 assertEquals(DesktopSnapshot.HOME,
-                        home.restorableSections(Collections.singleton(missing.fingerprint)));
+                        home.restorableSections(Collections.singleton(missing.key())));
                 assertEquals(version & DesktopSnapshot.SETTINGS,
                         read.restorableSections(Collections.emptySet()));
             }

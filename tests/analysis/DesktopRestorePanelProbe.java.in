@@ -116,7 +116,7 @@ public final class DesktopRestorePanelProbe {
         require(reviews.size() == 1, "stale button changed the current plan");
         click(panel, R.string.snapshot_restore_review);
         DesktopRestoreSession.Plan missing = reviews.get(1);
-        require(!panel.state.reviewed(home, new DesktopStore.Preview(Collections.singletonList(pin.fingerprint))),
+        require(!panel.state.reviewed(home, new DesktopStore.Preview(Collections.singletonList(pin.key()))),
                 "old preview reentered a newer scan");
         require(panel.state.reviewed(missing, new DesktopStore.Preview(Collections.emptyList())),
                 "valid no-match preview lost");
@@ -169,7 +169,7 @@ public final class DesktopRestorePanelProbe {
         panel.render();
         click(panel, R.string.snapshot_restore_review);
         DesktopRestoreSession.Plan fresh = reviews.get(3);
-        require(panel.state.reviewed(fresh, new DesktopStore.Preview(Collections.singletonList(pin.fingerprint))),
+        require(panel.state.reviewed(fresh, new DesktopStore.Preview(Collections.singletonList(pin.key()))),
                 "failed restore did not permit fresh preview");
         panel.render();
         click(panel, R.string.snapshot_device_restore);
@@ -248,7 +248,7 @@ public final class DesktopRestorePanelProbe {
             require(!frame.state.reviewedWallpaper(abandoned, 10), "cancelled mixed selection became live");
             click(frame, R.string.snapshot_restore_review);
             DesktopRestoreSession.Plan plan = frame.state.plan();
-            DesktopStore.Preview database = new DesktopStore.Preview(Collections.singletonList(pin.fingerprint));
+            DesktopStore.Preview database = new DesktopStore.Preview(Collections.singletonList(pin.key()));
             require(plan.desktop.sections == DesktopSnapshot.BOTH, "wallpaper entered DB scope");
             if (pictureFirst) frame.state.reviewedWallpaper(plan, 11); else frame.state.reviewed(plan, database);
             require(frame.state.authorize() == null, "half-reviewed selection allowed");

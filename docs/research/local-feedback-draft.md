@@ -197,7 +197,7 @@ page on each side by default, two for exactly three entries and three
 for larger offers. Matching that native offscreen limit keeps a zoomed
 photo's transform across ordinary page returns within the donor radius;
 outside it the view retires. All decoded frames remain bounded by the
-existing five-item offer; there is no second provider read or
+same seven-poster inventory, including committed items, with at most five selected; there is no second provider read or
 permission request. The [shared photo gesture owner](../../app/src/main/java/com/android/launcher3/PhotoReviewPager.java)
 retains fit/zoom inspection, gives a qualifying horizontal edge drag to
 the native pager before release and cancels a paging gesture that gains

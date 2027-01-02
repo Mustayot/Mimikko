@@ -101,6 +101,13 @@ public final class LauncherProvider {
         void exerciseFailedUpgradeTail(SQLiteDatabase db) { __UPGRADE_TAIL__ }
     }
 }
+// Keep the optional path on its production-disabled setting. Its typed store is not under test.
+final class CompanionTopologyActivation { static final boolean ENABLED=false; }
+final class CompanionTopologyRuntime {
+    static void afterWorkspacePrepared(Context context,LauncherProvider.DatabaseHelper helper,boolean fresh) {
+        if (HomeDefaults.unavailable) throw new AssertionError("unavailable workspace published");
+    }
+}
 final class Handler {}
 final class LauncherFiles { static final String LAUNCHER_DB="fixture"; }
 final class ResetHandler { void sendEmptyMessage(int what) {} }
@@ -205,11 +212,29 @@ final class NativeFirstCreationProbe {
                 require(!RestoreDbTask.pending,"pending restore not cleared");
                 break;
         }
-        boolean genuine=test.equals("fresh")||test.equals("fault-and-retry");
+        boolean genuine=test.equals("fresh")||test.equals("fault-and-retry")||test.startsWith("catalog-");
         require(has(db,MARKER)==genuine,"wrong provenance after native "+test);
         int selected=DesktopGridStore.startupProfile(context);
         require(selected==(genuine?ClassicGridProfile.FIRST_USE:0),"wrong startup "+selected);
         LauncherAppState.profile=new InvariantDeviceProfile(selected);
+        if(test.startsWith("catalog-")) {
+            HomeDefaults.unavailable=true;
+            require(!p.loadDefaultFavoritesIfNecessary(),"provider published an unavailable catalog");
+            require(has(db,MARKER)&&Utilities.emptyFlag,"unavailable catalog consumed setup");
+            require(transitions.equals(java.util.Arrays.asList("set:true")),
+                    "unavailable catalog cleared the preference");
+            if(test.equals("catalog-edited")) {
+                db.execSQL("INSERT INTO workspaceScreens (_id,screenRank) VALUES (1000,0)");
+            }
+            db.close();
+            HomeDefaults.unavailable=false;
+            LauncherProvider.provider=p=new LauncherProvider();
+            p.createDbIfNotExists();
+            db=p.mOpenHelper.getWritableDatabase();
+            require(DesktopGridStore.startupProfile(context)==(test.equals("catalog-edited")
+                    ? 0 : ClassicGridProfile.FIRST_USE),"cold profile ignored current rows");
+            LauncherAppState.profile=new InvariantDeviceProfile(DesktopGridStore.startupProfile(context));
+        }
         if(test.equals("fault-and-retry")) {
             db.execSQL("CREATE TABLE desktop_grid_v1(id INTEGER PRIMARY KEY,profile INTEGER)");
             db.execSQL("CREATE TRIGGER deny_marker BEFORE INSERT ON desktop_grid_v1"
@@ -225,12 +250,21 @@ final class NativeFirstCreationProbe {
             db.execSQL("DROP TRIGGER deny_marker");
         }
         require(p.loadDefaultFavoritesIfNecessary(),"provider did not complete fixture workspace");
+        if(test.equals("catalog-edited")) {
+            require(HomeDefaults.calls==1,"recovery reseeded a manually established page");
+            try(android.database.Cursor c=db.rawQuery("SELECT _id FROM workspaceScreens",new String[0])) {
+                require(c.moveToNext()&&c.getLong(0)==1000&&!c.moveToNext(),"lost manual ordinary page");
+            }
+            try(android.database.Cursor c=db.rawQuery("SELECT _id FROM favorites",new String[0])) {
+                require(!c.moveToNext(),"new favorites appeared after manual edit");
+            }
+        }
         require(!has(db,MARKER)&&!Utilities.emptyFlag,"success did not consume marker and flag");
         require(transitions.get(transitions.size()-1).equals("clear:false"),
                 "flag clear preceded marker transaction");
         db.close();
         LauncherProvider.provider=p=new LauncherProvider();
-        require(DesktopGridStore.startupProfile(context)==(genuine?2:0),"wrong cold successful ID");
+        require(DesktopGridStore.startupProfile(context)==((genuine&&!test.equals("catalog-edited"))?2:0),"wrong cold successful ID");
         p.mOpenHelper.db.close();
         System.out.println(test+" PASS");
     }
@@ -274,7 +308,7 @@ with tempfile.TemporaryDirectory(prefix="first-creation-provider-") as work:
                    check=True,cwd=root)
     for case in ("fresh","preexisting-zero-version","specialized-helper","upgrade","downgrade",
                  "explicit-recreate","restore-fall-back","restore-success","pending-new-file",
-                 "fault-and-retry"):
+                 "fault-and-retry","catalog-retry","catalog-edited"):
         subprocess.run([java,"-cp","classes","-Dtest.sqlite.python="+sys.executable,
                         "-Dtest.sqlite.bridge="+str(root/"bridge.py"),
                         "-Dtest.sqlite.path="+str(root/(case+".sqlite")),

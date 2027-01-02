@@ -23,17 +23,15 @@ import java.util.Map;
 final class HomeDefaults {
     private HomeDefaults() {}
 
+    /** Null means this owner could not be observed. An observed empty layout is final. */
     static StarterLayout load(Context context, long owner, InvariantDeviceProfile grid) {
         UserManager users = context.getSystemService(UserManager.class);
         LauncherApps apps = context.getSystemService(LauncherApps.class);
         UserHandle current = Process.myUserHandle();
-        if (users == null || apps == null || owner < 0) return new StarterLayout();
+        if (users == null || apps == null || owner < 0) return null;
         Map<String, Boolean> visible = new LinkedHashMap<>();
         try {
-            if (!current.equals(users.getUserForSerialNumber(owner))
-                    || !users.isUserUnlocked(current) || users.isQuietModeEnabled(current)) {
-                return new StarterLayout();
-            }
+            if (!qualifiedOwner(users, current, owner)) return null;
             for (LauncherActivityInfo info : apps.getActivityList(null, current)) {
                 ComponentName component = info.getComponentName();
                 if (!current.equals(info.getUser())
@@ -48,8 +46,10 @@ final class HomeDefaults {
                 }
             }
         } catch (SecurityException | IllegalArgumentException | IllegalStateException denied) {
-            return new StarterLayout();
+            return null;
         }
+
+        if (!qualifiedOwner(users, current, owner)) return null;
 
         PackageManager pm = context.getPackageManager();
         Map<String, String> renamed = new HashMap<>();
@@ -67,8 +67,20 @@ final class HomeDefaults {
         } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
             // Exact matches remain usable.
         }
-        return StarterLayout.resolve(owner, grid.numHotseatIcons, grid.getAllAppsButtonRank(),
-                visible, role -> resolve(pm, role, visible), renamed::get);
+        StarterLayout layout = StarterLayout.resolve(owner, grid.numHotseatIcons,
+                grid.getAllAppsButtonRank(), visible, role -> resolve(pm, role, visible), renamed::get);
+        // A profile can lock, enter quiet mode or disappear while its apps are queried.
+        // Never let that loss of access masquerade as a successful empty/partial catalog.
+        return qualifiedOwner(users, current, owner) ? layout : null;
+    }
+
+    private static boolean qualifiedOwner(UserManager users, UserHandle current, long owner) {
+        try {
+            return current.equals(users.getUserForSerialNumber(owner))
+                    && users.isUserUnlocked(current) && !users.isQuietModeEnabled(current);
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException denied) {
+            return false;
+        }
     }
 
     private static String resolve(PackageManager pm, StarterLayout.Role role,

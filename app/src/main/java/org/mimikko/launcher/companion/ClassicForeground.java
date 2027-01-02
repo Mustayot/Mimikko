@@ -243,7 +243,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             @Override public Profile currentProfile() {
                 ClassicWardrobe.Binding binding = profileBinding();
                 return binding == null ? null
-                        : new Profile(binding.currentLabel(Row.ASSISTANT), binding.voiceProfile().level);
+                        : new Profile(binding.currentLabel(Row.ASSISTANT));
             }
 
             @Override public String currentLabel(Row row) {

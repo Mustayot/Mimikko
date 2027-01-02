@@ -34,7 +34,7 @@ final class WorkspaceStore {
         db = helper.getWritableDatabase();
     }
 
-    void prepare(boolean firstUse) {
+    boolean prepare(boolean firstUse) {
         InvariantDeviceProfile profile = LauncherAppState.getIDP(context);
         long owner = helper.getDefaultUserSerial();
         // Avoid PackageManager calls under the write lock or after a stale first-use flag.
@@ -55,7 +55,10 @@ final class WorkspaceStore {
             }
             // If the process died after commit but before clearing Launcher3's preference,
             // even a zero-match bootstrap has a durable companion screen.
-            boolean bootstrap = defaults != null && pages.isEmpty() && isEmpty();
+            boolean bootstrap = firstUse && pages.isEmpty() && isEmpty();
+            // The user can be locked or the profile catalog temporarily inaccessible. Keep
+            // first creation retryable, but never overwrite rows created during the observation.
+            if (bootstrap && defaults == null) return false;
             if (bootstrap) {
                 createdHere = true;
                 insertScreen(COMPANION);
@@ -108,6 +111,7 @@ final class WorkspaceStore {
             db.endTransaction();
         }
         createdWorkspace = createdHere;
+        return true;
     }
 
     boolean createdWorkspace() {

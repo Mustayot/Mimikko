@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Retry first-use desktop setup when Android cannot expose the current app list, without reseeding an edited workspace.
+
 - Preserve eligible Classic drawer checks across a user-initiated return from a placement picker without placing anything until confirmation.
 
 - Preserve the current name draft when Back dismisses the keyboard during onboarding or in Personal info.

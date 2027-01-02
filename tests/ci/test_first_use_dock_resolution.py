@@ -27,8 +27,8 @@ class FirstUseDockResolutionTest(unittest.TestCase):
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
                         "-d", cls.classes, source], check=True, timeout=30)
 
-    def replay(self, name):
-        subprocess.run(["java", "-cp", self.classes, "HomeDefaultsProbe", name],
+    def replay(self, *names):
+        subprocess.run(["java", "-cp", self.classes, "HomeDefaultsProbe", *names],
                        check=True, timeout=10)
 
     def test_non_default_handlers_do_not_steal_or_block_the_seeded_camera(self):
@@ -39,6 +39,12 @@ class FirstUseDockResolutionTest(unittest.TestCase):
 
     def test_browser_fallback_after_non_launchable_role_handler(self):
         self.replay("browser")
+
+    def test_owner_remains_qualified_through_enumeration_and_role_resolution(self):
+        for phase in ("list", "role"):
+            for change in ("locked", "quiet", "owner", "denied"):
+                with self.subTest(phase=phase, change=change):
+                    self.replay("transition", phase, change)
 
     def test_ambiguous_defaults_and_locked_profile_are_not_seeded(self):
         self.replay("controls")

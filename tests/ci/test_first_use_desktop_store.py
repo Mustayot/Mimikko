@@ -171,7 +171,7 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
                 cwd=work, capture_output=True, text=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             for scenario in ("recovery", "full", "zero", "rollback", "nonclassic", "partner",
-                             "populated", "explicit"):
+                             "populated", "explicit", "defer"):
                 with self.subTest(scenario=scenario):
                     self.run_scenario(work, java, scenario)
 
@@ -274,7 +274,7 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
                                "FROM favorites ORDER BY _id").fetchall()
             marker = db.execute("SELECT 1 FROM sqlite_master WHERE name='desktop_first_creation_v1'"
                                 " AND type='table'").fetchone()
-            self.assertEqual(marker, (1,) if scenario == "rollback" else None)
+            self.assertEqual(marker, (1,) if scenario in ("rollback", "defer") else None)
             if scenario in ("full", "zero"):
                 self.assertEqual(db.execute("SELECT * FROM desktop_grid_v1").fetchall(), [(1, 2)])
             elif scenario in ("recovery", "partner"):
@@ -308,9 +308,10 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
                 if scenario == "rollback":
                     self.assertEqual(db.execute("SELECT * FROM desktop_grid_v1").fetchall(), [])
         self.run_probe(args, "cold")
-        if scenario == "rollback":
-            with sqlite3.connect(path) as db:
-                db.execute("DROP TRIGGER deny_marker")
+        if scenario in ("rollback", "defer"):
+            if scenario == "rollback":
+                with sqlite3.connect(path) as db:
+                    db.execute("DROP TRIGGER deny_marker")
             self.run_probe(args, "retry")
             with sqlite3.connect(path) as db:
                 self.assertEqual(db.execute("SELECT * FROM desktop_grid_v1").fetchall(), [(1, 2)])

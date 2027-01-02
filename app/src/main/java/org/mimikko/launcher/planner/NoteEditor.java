@@ -319,7 +319,7 @@ final class NoteEditor {
         try {
             NoteDocument draft = field.document();
             if (draft.same(saved)) return true;
-            if (draft.title().isEmpty()) {
+            if (item == null && draft.title().isEmpty()) {
                 field.setError(activity.getString(R.string.note_empty));
                 return false;
             }

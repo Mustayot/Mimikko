@@ -23,6 +23,9 @@ final class NotebookArchive {
     static final int MAX_BYTES = 2 * 1024 * 1024;
     static final int ITEM_LIMIT = 128;
     static final int FOLDER = 0, MEMO = 1, CHECKLIST = 2;
+    // Wire discriminator only: older readers reject this row instead of silently
+    // losing it; archives without an erased Memo remain byte-for-byte MNB1.
+    private static final int ERASED_MEMO = 3;
     private static final int MAGIC = 0x4d4e4201;
     private static final int NOTES = 8;
     private static final int HASH_BYTES = 32;
@@ -50,7 +53,8 @@ final class NotebookArchive {
         final List<Task> tasks;
 
         private Entry(int kind, int parent, String title, String memo, List<Task> tasks) {
-            if (title == null || title.trim().isEmpty() || title.length() > 1024 || title.indexOf(0) >= 0) {
+            boolean erased = kind == MEMO && "".equals(title) && memo != null;
+            if (title == null || (!erased && title.trim().isEmpty()) || title.length() > 1024 || title.indexOf(0) >= 0) {
                 throw new IllegalArgumentException();
             }
             this.kind = kind;
@@ -65,9 +69,16 @@ final class NotebookArchive {
         }
 
         static Entry memo(int parent, String title, String document) {
-            if (document == null) throw new IllegalArgumentException();
+            if (title == null || title.trim().isEmpty() || document == null) throw new IllegalArgumentException();
             NoteDocument note = NoteDocument.decode(document);
             if (note.title().isEmpty() || !note.encode().equals(document)) throw new IllegalArgumentException();
+            return new Entry(MEMO, parent, title, document, Collections.emptyList());
+        }
+
+        static Entry erasedMemo(int parent, String title, String document) {
+            if (!"".equals(title) || document == null) throw new IllegalArgumentException();
+            NoteDocument note = NoteDocument.decode(document);
+            if (!note.title().isEmpty() || !document.equals(note.encode())) throw new IllegalArgumentException();
             return new Entry(MEMO, parent, title, document, Collections.emptyList());
         }
 
@@ -156,7 +167,7 @@ final class NotebookArchive {
             output.writeByte(NOTES);
             output.writeShort(entries.size());
             for (Entry entry : entries) {
-                output.writeByte(entry.kind);
+                output.writeByte(entry.kind == MEMO && entry.title.isEmpty() ? ERASED_MEMO : entry.kind);
                 output.writeShort(entry.parent);
                 writeText(output, entry.title, TITLE_BYTES);
                 if (entry.kind == MEMO) writeText(output, entry.memo, DOCUMENT_BYTES);
@@ -193,6 +204,7 @@ final class NotebookArchive {
                 String title = readText(in, TITLE_BYTES);
                 if (kind == FOLDER) entries.add(Entry.folder(parent, title));
                 else if (kind == MEMO) entries.add(Entry.memo(parent, title, readText(in, DOCUMENT_BYTES)));
+                else if (kind == ERASED_MEMO) entries.add(Entry.erasedMemo(parent, title, readText(in, DOCUMENT_BYTES)));
                 else if (kind == CHECKLIST) {
                     int rows = in.readUnsignedShort();
                     if (rows == 0 || rows > TodoDocument.MAX_ROWS) throw new IOException("Invalid checklist size");

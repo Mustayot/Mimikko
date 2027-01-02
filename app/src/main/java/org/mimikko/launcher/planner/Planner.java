@@ -472,8 +472,15 @@ final class Planner extends SQLiteOpenHelper {
         int parent = store.editorParent(old, Reminder.Kind.NOTE, folder);
         requireNotebookParent(parent, visit);
         // A collision suffix belongs to the list, never to rich text. Keep it on body-only edits.
-        String title = old != null && store.hasNote(old) && doc.title().equals(readNote(old, visit).title())
-                ? old.text : store.fileTitle(parent, doc.title(), old);
+        NoteDocument stored = old != null && store.hasNote(old) ? readNote(old, visit) : null;
+        String requested = doc.title();
+        if (requested.isEmpty() && stored == null) throw new IllegalArgumentException();
+        if (requested.isEmpty() && doc.same(stored)) return old;
+        // A resolved, writable Memo may be erased without erasing its row. A missing
+        // document, a fresh editor, or a generic journal write has no such authority.
+        String title = requested.isEmpty() ? ""
+                : stored != null && requested.equals(stored.title()) ? old.text
+                : store.fileTitle(parent, requested, old);
         long version = old == null ? 1 : old.version + 1;
         Reminder next = new Reminder(old == null ? 0 : old.id, version, Reminder.Kind.NOTE, title, 0, LOCAL);
         long id = write(old, next, doc.encode(), parent);
@@ -602,9 +609,12 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private long write(Reminder old, Reminder next, String document, int parent, AlarmTone tone) {
-        // Only typed Custom events own an optional, verbatim schedule document.
+        // Blank generic records remain invalid. Only an existing typed Memo update
+        // may have a deliberately empty list title alongside its versioned document.
+        boolean erasedMemo = old != null && next.kind == Reminder.Kind.NOTE
+                && document != null && "".equals(next.text);
         if (next.text == null || next.text.length() > 1024
-                || (next.template != Roster.Template.CUSTOM && next.text.trim().isEmpty())
+                || (next.template != Roster.Template.CUSTOM && !erasedMemo && next.text.trim().isEmpty())
                 || (next.state == WAITING && next.week == 0 && next.deliveryTime() <= System.currentTimeMillis())) {
             throw new IllegalArgumentException();
         }

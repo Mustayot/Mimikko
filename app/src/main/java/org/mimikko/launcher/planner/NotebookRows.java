@@ -47,7 +47,7 @@ final class NotebookRows {
         title.setText(assets == null ? accessible : name);
         TextView detail = row.findViewById(R.id.book_row_summary);
         detail.setText(summary);
-        row.setContentDescription(summary.isEmpty() ? accessible : accessible + "\n" + summary);
+        row.setContentDescription(description(accessible, summary));
         ImageView icon = row.findViewById(R.id.book_row_image);
         ImageView arrow = row.findViewById(R.id.book_row_arrow);
         if (assets != null) {
@@ -64,6 +64,11 @@ final class NotebookRows {
         }
         rows.addView(row);
         return row;
+    }
+
+    static String description(String label, String summary) {
+        if (label.isEmpty()) return summary;
+        return summary.isEmpty() ? label : label + "\n" + summary;
     }
 
     View empty(Kind state, int text) {

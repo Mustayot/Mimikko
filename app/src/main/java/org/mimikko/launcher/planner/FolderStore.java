@@ -196,7 +196,10 @@ final class FolderStore {
             throw new IllegalArgumentException();
         }
         ContentValues values = new ContentValues();
-        values.put("body", fileTitle(destination, file.text, file));
+        // parent(file, true) above requires a typed document. The original title
+        // resolver keeps an empty base title when another empty Memo is present.
+        values.put("body", file.kind == Reminder.Kind.NOTE && file.text.isEmpty()
+                ? "" : fileTitle(destination, file.text, file));
         values.put("note_parent", destination);
         values.put("note_updated", System.currentTimeMillis());
         values.put("version", Math.addExact(file.version, 1L));

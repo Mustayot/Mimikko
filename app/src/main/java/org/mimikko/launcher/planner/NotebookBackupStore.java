@@ -71,7 +71,9 @@ final class NotebookBackupStore {
                     String title = records.getString(1);
                     if ("NOTE".equals(records.getString(0))) {
                         String document = records.isNull(3) ? NoteDocument.plain(title).encode() : records.getString(3);
-                        entries.add(NotebookArchive.Entry.memo(parent, title, document));
+                        entries.add("".equals(title) && !records.isNull(3)
+                                ? NotebookArchive.Entry.erasedMemo(parent, title, document)
+                                : NotebookArchive.Entry.memo(parent, title, document));
                     } else {
                         List<NotebookArchive.Task> rows = new ArrayList<>();
                         if (records.isNull(4)) {

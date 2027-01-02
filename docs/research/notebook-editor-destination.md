@@ -32,3 +32,25 @@ explicit saves and reads them back into their original or selected category;
 it is not the app's SQLite engine, real IME, device cold start or paired
 official comparison. The existing independent editor save and Back tests
 remain applicable. Android and official 2.7.6 checks are **NOT_RUN**.
+
+## Clearing an existing Memo
+
+The [archived editor bridge](../../archived/decoded/assets/note_edit/app.js#L935-L960)
+returns the first nonblank rendered line and trimmed HTML. In headless desktop Chromium,
+the unmodified script returned an empty title and empty document for the fresh editor;
+Select All/Delete on a populated contenteditable returned an empty title and `<br>`.
+An explicit `&nbsp;` or `<div><br></div>` remained distinct. These are desktop DOM
+observations, not installed Android observations. The [ready/writable fragment](../../reference/source/com/mimikko/mimikkoui/note/ui/edit/NoteEditFragment.java#L488-L501)
+compares title and content, and the [database update](../../archived/decoded/smali_classes3/def/bat.smali#L444-L594)
+retains the row. An empty sibling does not force a title suffix.
+
+The native editor preserves its own exact typed document (including whitespace,
+paragraph and run styles), not the original HTML byte stream. Clearing an existing
+ordinary typed Memo does not create a new record, delete the old record, or make
+a title for display. Reopens, moves and private Notes copies preserve that distinction.
+MNB1 uses a dedicated wire tag for an erased Memo so older readers fail closed;
+nonempty archives keep their original encoding. Folder and Checklist names,
+fresh blank editors, damaged records and protected scopes are not relaxed.
+[File-backed regression](../../tests/analysis/MemoClearSqliteProbe.java.in) and
+[codec controls](../../tests/analysis/NotebookArchiveProbe.java.in) use synthetic data.
+Official paired Android, IME, pixel and accessibility service comparisons are **NOT_RUN**.

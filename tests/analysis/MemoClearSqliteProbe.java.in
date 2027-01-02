@@ -9,6 +9,28 @@ import static org.mimikko.launcher.planner.CustomScheduleSqliteProbe.Store;
 
 /** Synthetic data only. Real production admission, row writer, codec and restore over cold SQLite. */
 final class MemoClearSqliteProbe {
+    // Only widget/error presentation is substituted; the save callback and SQLite writer are production bodies.
+    static final class Editor {
+        final Store planner;
+        Reminder item;
+        NoteDocument saved;
+        FolderIndex.Folder folder;
+        NotebookLockIndex.Visit visit;
+        final Field field=new Field();
+        static final class Field {
+            NoteDocument draft; String error;
+            NoteDocument document(){return draft;}
+            void setError(String value){error=value;}
+        }
+        static final class Activity { String getString(int id){return Integer.toString(id);} }
+        static final class R { static final class string { static final int note_empty=1,note_failed=2,note_stale=3; } }
+        final Activity activity=new Activity();
+        Editor(Store p, Reminder row, NoteDocument original, NoteDocument draft) {
+            planner=p; item=row; saved=original; field.draft=draft;
+        }
+        $EDITOR_SAVE
+    }
+    $DESCRIPTION
     static int checks;
     static void check(boolean result, String failure) {
         if (!result) throw new AssertionError(failure);
@@ -34,14 +56,24 @@ final class MemoClearSqliteProbe {
             Store s=new Store(db,0); FolderStore folders=new FolderStore(db);
             folders.createFolder(folders.index(),Notebook.MEMOS,"Group");
             FolderIndex.Folder group=folders.folders(Notebook.MEMOS,null).get(0);
+            Editor fresh=new Editor(s,null,erased,erased);
+            check(fresh.save() && fresh.item==null,"untouched blank editor must close without insert");
+            fresh.field.draft=whitespace;
+            check(!fresh.save() && fresh.item==null,"fresh all-whitespace draft created a row");
             refuse(()->s.saveNote(null,erased,group,null),"created fresh empty memo");
             check(s.entries().isEmpty(),"fresh invalid row written");
             first=s.saveNote(null,original,group,null); id=first.id;
             second=s.saveNote(null,original,group,null);
             check(second.text.equals("Ordinary memo(1)"),"nonblank siblings no longer disambiguated");
-            Reminder cleared=s.saveNote(first,erased,null,null);
+            Editor editor=new Editor(s,first,original,erased);
+            check(editor.save() && editor.field.error==null,"Back/save refused a deliberate existing Memo clear");
+            Reminder cleared=editor.item;
+            check(editor.save() && editor.item.version==cleared.version,"unchanged second callback wrote");
+            check(description(cleared.text,"Updated today").equals("Updated today") &&
+                    description("Named","Today").equals("Named\nToday"),"blank list label invented title");
             check(cleared.id==id && cleared.version==first.version+1 && cleared.text.equals(""),"not an in-place clear");
             check(folders.parent(cleared,true)==group.id && s.readNote(cleared,null).same(erased),"lost parent/document");
+            check(s.saveNote(cleared,erased,null,null).version==cleared.version,"unchanged erase rewrote row");
             refuse(()->s.saveNote(first,original,null,null),"stale generation wrote");
             s.saveNote(second,whitespace,null,null);
         }
@@ -52,6 +84,10 @@ final class MemoClearSqliteProbe {
             s.noteProtection.locks=new NotebookLockIndex(Collections.singletonMap(NotebookLockIndex.file(a.id),1L));
             refuse(()->s.saveNote(a,original,null,null),"wrote protected row without visit");
             check(s.entries().size()==1,"private row exposed");
+            Planner privateOwner=new Planner(db); privateOwner.lock();
+            refuse(()->ManagedNotesBackup.capture(new android.content.Context(),new ManagedNotesBackup.Lease()),
+                    "backup exposed protected cleared memo");
+            privateOwner.unlock();
             s.noteProtection.locks=new NotebookLockIndex(Collections.emptyMap());
             db.execSQL("CREATE TRIGGER synthetic_failure BEFORE UPDATE ON entries BEGIN SELECT RAISE(ABORT,'fault'); END");
             refuse(()->s.saveNote(a,original,null,null),"fault did not propagate");
@@ -77,6 +113,12 @@ final class MemoClearSqliteProbe {
             refuse(()->folders.moveFile(folders.index(),moved,Notebook.CHECKLISTS),"cross-category move");
             s.saveNote(moved,original,null,null);
             check(find(s,id).text.equals("Ordinary memo"),"could not re-edit cleared memo");
+            db.execSQL("UPDATE entries SET note_document='bad' WHERE id="+id);
+            refuse(()->s.saveNote(find(s,id),erased,null,null),"overwrote failed decode");
+            db.execSQL("UPDATE entries SET note_document=NULL WHERE id="+id);
+            refuse(()->s.saveNote(find(s,id),erased,null,null),"treated untyped title-only row as typed erase");
+            db.execSQL("UPDATE entries SET body='' WHERE id="+id);
+            refuse(()->store.snapshot(),"accepted forged blank legacy record");
         }
         System.out.println("Memo clear: "+checks+" cold SQLite checks passed");
     }

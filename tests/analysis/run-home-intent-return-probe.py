@@ -24,7 +24,9 @@ def main():
     parser.add_argument("--modal-only", choices=("quick-menu", "bottom-panel", "notes-drawer"))
     args = parser.parse_args()
     source = args.launcher.read_text(encoding="utf-8")
-    native = method(source, "onNewIntent") + "\n" + method(source, "canRetargetHomeIntent", True)
+    native = "\n".join((method(source, "onNewIntent"), method(source, "canRetargetHomeIntent", True),
+                        method(source, "cancelManualPinLanding")))
+    landing = method((launcher_dir / "ManualPinPageLanding.java").read_text(encoding="utf-8"), "retire")
     owner = args.workspace_menu.read_text(encoding="utf-8")
     menus = "\n".join(method(owner, name, optional=name in ("hasHomeIntentOverlay", "hasShowingQuickMenu"))
                       for name in ("hasFloatingModeMenu", "retireFloatingModeMenu", "retireExplicitDrawerVisit", "dismiss",
@@ -43,7 +45,8 @@ def main():
                         .replace("/* MENU OWNER METHODS */", menus)
                         .replace("/* NOTES TOUCH METHODS */", notes)
                         .replace("/* SECURE NOTES QUERY */", note_owner)
-                        .replace("/* GUIDE OWNER QUERY */", guide), encoding="utf-8")
+                        .replace("/* GUIDE OWNER QUERY */", guide)
+                        .replace("/* LANDING RETIRE */", landing), encoding="utf-8")
         subprocess.run(["java", str(path), *([args.modal_only] if args.modal_only else [])], check=True)
 
 

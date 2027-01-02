@@ -7,6 +7,7 @@ import android.widget.LinearLayout;
 
 import com.android.launcher3.BuildConfig;
 import com.android.launcher3.R;
+import com.android.launcher3.PrivatePageSkin;
 
 import java.io.IOException;
 import java.io.StringWriter;
@@ -179,13 +180,17 @@ final class ReviewedClassicCatalogProbe {
             return true;
         });
         chooser.show();
+        PrivatePageSkin skin = PrivatePageSkin.bindings.get(chooser.getWindow());
+        check(skin != null && skin.paper == chooser.panel && !skin.closed,
+                "Actual reviewed chooser did not bind its exact page skin");
         LinearLayout rows = chooser.panel.findViewById(R.id.classic_role_candidates);
         check(rows.rows.size() == 2, "Roster lost its native ordered chooser rows");
         Button current = rows.rows.get(0).findViewById(R.id.classic_role_choice);
         Button target = rows.rows.get(1).findViewById(R.id.classic_role_choice);
         check(!current.isEnabled() && target.isEnabled(), "Wrong current role in native chooser");
         target.tap();
-        check(staged[0] != null && !chooser.isShowing(), "Explicit chooser action did not stage target");
+        check(staged[0] != null && !chooser.isShowing() && skin.closed,
+                "Explicit chooser action did not stage target or retire its page skin");
         return staged[0];
     }
 

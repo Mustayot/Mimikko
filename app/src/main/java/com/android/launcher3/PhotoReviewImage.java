@@ -228,8 +228,8 @@ final class PhotoReviewImage extends ImageView {
                 // A zoomed photo may consume substantial motion before reaching an
                 // edge. Do not count that already consumed pan toward a pager turn.
                 if (edge && !edgeReleased && viewport.zoom() > 1
-                        && getParent() instanceof PhotoAlbumPager) {
-                    ((PhotoAlbumPager) getParent()).rebaseAtPhotoEdge(event);
+                        && getParent() instanceof PhotoReviewPager) {
+                    ((PhotoReviewPager) getParent()).rebaseAtPhotoEdge(event);
                 }
                 edgeReleased = edge;
                 getParent().requestDisallowInterceptTouchEvent(!edge);

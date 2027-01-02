@@ -25,6 +25,11 @@ import android.widget.Toast;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Collections;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -986,7 +991,7 @@ public final class PhotoReviewProbe {
 
     // The host executes the actual page adapter, child input gate and owner callbacks.
     // The ViewPager double supplies event dispatch/offset/selection, not Android physics.
-    private static void dragAlbum(PhotoAlbumPager pager, boolean cancel, boolean secondFinger)
+    private static void dragAlbum(PhotoReviewPager pager, boolean cancel, boolean secondFinger)
             throws Exception {
         PhotoReviewImage image=(PhotoReviewImage)pager.selectedView();
         int before=pager.getCurrentItem();
@@ -1242,7 +1247,300 @@ public final class PhotoReviewProbe {
         review.close();
     }
 
+    private static FeedbackMediaReview openMixed(FeedbackDraftActivity owner,
+            Map<Uri,Bitmap> images, Map<Uri,Long> videos, List<List<Uri>> commits) {
+        FeedbackMediaReview review=new FeedbackMediaReview(owner,images,videos,
+                (sender, chosen)-> {
+                    require(((AlbumStage)sender.window.root).viewport.children.isEmpty(),
+                            "mixed commit retained mounted private pixels");
+                    require(images.keySet().containsAll(chosen),"mixed commit lost admitted offered map");
+                    commits.add(chosen);
+                });
+        owner.active=review;
+        Dialog window=review.window;
+        window.setOnDismissListener(ignored->{
+            if(owner.active==review){owner.active=null;owner.offeredCapture=null;}
+            review.release();
+        });
+        window.show();
+        window.window.getDecorView().tree.focus.accept(true);
+        return review;
+    }
+
+    private static PhotoReviewPager mixedPager(Dialog window) {
+        View stage=((AlbumStage)window.root).viewport.children.get(0);
+        require(stage instanceof ViewPager,"M207 mixed preview mounted one release-swap image, not native pager");
+        return (PhotoReviewPager)stage;
+    }
+
+    private static Map<Uri,Bitmap> mix(Bitmap still, Bitmap poster, Bitmap neighbour) {
+        Map<Uri,Bitmap> images=new LinkedHashMap<>();
+        images.put(A,still);images.put(B,poster);
+        if(neighbour!=null)images.put(C,neighbour);
+        return images;
+    }
+
+    private static void focusMixed(Dialog window, boolean focused) {
+        View decor=window.window.getDecorView();
+        decor.focused=focused;
+        decor.tree.focus.accept(focused);
+    }
+
+    private static void mixedReviewNativeJourney() throws Exception {
+        FeedbackDraftActivity owner=new FeedbackDraftActivity();
+        List<List<Uri>> commits=new ArrayList<>();
+        Bitmap still=new Bitmap(0x112233),poster=new Bitmap(0x556677),tail=new Bitmap(0xabcdef);
+        Map<Uri,Long> videos=Collections.singletonMap(B,3661001L);
+        FeedbackMediaReview review=openMixed(owner,mix(still,poster,tail),videos,commits);
+        Dialog window=review.window;
+        require(window.secureAtShow && window.heightAtShow==-1 && !window.cancelOutside,
+                "mixed review not secured/full-window before showing");
+        PhotoReviewPager pager=mixedPager(window);
+        PhotoReviewImage first=(PhotoReviewImage)pager.viewAt(0);
+        PhotoReviewImage second=(PhotoReviewImage)pager.viewAt(1);
+        CheckBox checked=window.root.findViewById(R.id.photo_album_review_checked);
+        TextView pos=window.root.findViewById(R.id.photo_album_review_position);
+        TextView duration=window.root.findViewById(R.id.photo_album_review_status);
+        Button done=finish(window);
+        Button back=window.root.findViewById(R.id.photo_album_review_back);
+        require(first.image==still && second.image==poster && first!=second
+                && pos.text.equals(owner.getString(R.string.photo_album_review_position,1,3))
+                && duration.visibility==View.GONE && duration.text.equals("") && checked.checked
+                && done.text.equals(owner.getString(R.string.photo_album_review_done,3,3))
+                && commits.isEmpty(),"initial distinct granted still/poster, controls or prechecks incorrect");
+        first.tap();
+        PhotoReviewViewport transform=(PhotoReviewViewport)field(first,"viewport");
+        float zoom=transform.zoom(),left=transform.left(),top=transform.top();
+        require(zoom>1,"mixed image zoom fixture not activated");
+        checked.tap();
+        require(field(first,"viewport")==transform && transform.zoom()==zoom
+                && transform.left()==left && transform.top()==top && first.image==still,
+                "M207 check/uncheck reset the selected photo viewport instead of only changing selection");
+        require(!checked.checked && done.text.equals(owner.getString(R.string.photo_album_review_done,2,3))
+                && commits.isEmpty(),"checkbox committed attachment or failed to uncheck");
+        checked.tap();
+        require(field(first,"viewport")==transform && transform.zoom()==zoom && checked.checked,
+                "M207 recheck reset the inspection transform");
+        checked.tap(); // final chosen list must contain the two prechecked remaining items in order
+        first.tap();first.tap(); // normal double-tap/accessibility cycle returns to fit
+        require(transform.zoom()==1,"mixed fit cycle fixture");
+        dragAlbum(pager,true,false);
+        dragAlbum(pager,false,true);
+        require(pager.getCurrentItem()==0 && !checked.checked && commits.isEmpty()
+                && duration.visibility==View.GONE,"cancel/pinch takeover changed mixed membership or metadata");
+        MotionEvent down=new MotionEvent(MotionEvent.ACTION_DOWN,150,100,1);
+        pager.onInterceptTouchEvent(down);first.onTouchEvent(down);
+        first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN,150,100,2,1,220,160));
+        scale(first,2);
+        first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP,150,100,2,1,220,160));
+        MotionEvent pan=new MotionEvent(MotionEvent.ACTION_MOVE,140,100,1);
+        require(pager.disallowed && !pager.onInterceptTouchEvent(pan) && first.onTouchEvent(pan),
+                "mixed pinch tail escaped to native page");
+        first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,140,100,1));
+        require(pager.getCurrentItem()==0 && !checked.checked,"photo-owned pinch paged or changed selection");
+        first.tap();first.tap(); // 2 -> 3 -> 1
+        // A posted checkbox tap cannot mutate the page which replaces this still.
+        checked.postTap();
+        java.util.function.Consumer<View> oldCheck=checked.click;
+        dragAlbum(pager,false,false);
+        checked.deliverPostedTap();oldCheck.accept(checked);
+        require(pager.getCurrentItem()==1 && ((PhotoReviewImage)pager.selectedView()).image==poster
+                && pos.text.equals(owner.getString(R.string.photo_album_review_position,2,3))
+                && duration.visibility==View.VISIBLE && duration.text.equals("01:01:01")
+                && checked.checked && done.text.equals(owner.getString(R.string.photo_album_review_done,2,3)),
+                "native video selection/ordinal/duration/count or stale checkbox was wrong");
+        PhotoReviewImage third=(PhotoReviewImage)pager.viewAt(2);
+        require(third.image==tail,"mixed pager did not mount admitted neighbouring still");
+        // The same metadata callback serves step and keyboard/accessibility page change.
+        window.root.findViewById(R.id.photo_album_review_next).tap();
+        require(pos.text.equals(owner.getString(R.string.photo_album_review_position,3,3))
+                && duration.visibility==View.GONE && duration.text.equals("") && checked.checked,
+                "video-only duration survived on still page");
+        pager.setCurrentItem(1,true);
+        require(duration.visibility==View.VISIBLE && duration.text.equals("01:01:01"),"reverse lost video duration");
+        java.util.function.Consumer<View> oldFinish=done.click,oldBack=back.click;
+        focusMixed(window,false);
+        require(first.image==null && second.image==null && third.image==null && pager.children.isEmpty()
+                && !checked.enabled && !done.enabled && !back.enabled && commits.isEmpty(),
+                "cover retained mixed frames or actionable controls");
+        oldFinish.accept(done);oldBack.accept(back);
+        require(window.isShowing() && commits.isEmpty(),"covered stale control finished or dismissed");
+        focusMixed(window,true);
+        PhotoReviewPager replacement=mixedPager(window);
+        require(replacement!=pager && replacement.getCurrentItem()==1 && checked.checked
+                && duration.text.equals("01:01:01") && !replacement.children.isEmpty(),
+                "focused return lost exact mixed page or check state");
+        oldFinish.accept(done);oldBack.accept(back);
+        pager.setCurrentItem(0,true);
+        require(window.isShowing() && commits.isEmpty() && replacement.getCurrentItem()==1,
+                "retired pager/callback changed replacement visit");
+        done.tap();done.tap();
+        require(!window.isShowing() && commits.equals(Collections.singletonList(Arrays.asList(B,C)))
+                && owner.active==null && owner.resolver.reads.isEmpty() && owner.resolver.writes.isEmpty(),
+                "explicit mixed Finish did not deliver exactly chosen ordered subset once");
+    }
+
+    private static void mixedReviewRetainsDonorOffscreenPages() throws Exception {
+        List<String> failures=new ArrayList<>();
+        for (int count : new int[]{3,4,5}) {
+            FeedbackDraftActivity owner=new FeedbackDraftActivity();
+            List<List<Uri>> commits=new ArrayList<>();
+            List<Uri> ids=Arrays.asList(A,B,C,new Uri("content://fixture/d"),new Uri("content://fixture/e"));
+            Map<Uri,Bitmap> images=new LinkedHashMap<>();
+            for(int i=0;i<count;i++) images.put(ids.get(i),new Bitmap(0x100+i));
+            Dialog window=openMixed(owner,images,Collections.singletonMap(B,61000L),commits).window;
+            int limit=count==3 ? 2:3;
+            PhotoReviewPager pager=mixedPager(window);
+            PhotoReviewImage first=(PhotoReviewImage)pager.viewAt(0);
+            Bitmap firstBitmap=first.image;
+            first.tap();
+            PhotoReviewViewport transform=(PhotoReviewViewport)field(first,"viewport");
+            float centeredLeft=transform.left(),centeredTop=transform.top();
+            MotionEvent down=new MotionEvent(MotionEvent.ACTION_DOWN,150,100,1);
+            pager.onInterceptTouchEvent(down);first.onTouchEvent(down);
+            first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,160,90,1));
+            first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,160,90,1));
+            float zoom=transform.zoom(),left=transform.left(),top=transform.top();
+            require(zoom>1 && (left!=centeredLeft || top!=centeredTop) && pager.getCurrentItem()==0,
+                    "offscreen zoom/pan fixture must actually pan as well as zoom");
+            CheckBox check=window.root.findViewById(R.id.photo_album_review_checked);
+            TextView pos=window.root.findViewById(R.id.photo_album_review_position);
+            TextView duration=window.root.findViewById(R.id.photo_album_review_status);
+            Button next=window.root.findViewById(R.id.photo_album_review_next);
+            Button prev=window.root.findViewById(R.id.photo_album_review_previous);
+            Button done=finish(window);
+            check.tap(); // uncheck only the first frame
+            require(!check.checked && field(first,"viewport")==transform,"offscreen check reset viewport");
+            for(int page=1;page<=limit;page++) {
+                next.tap();
+                require(pager.getCurrentItem()==page && check.checked
+                        && pos.text.equals(owner.getString(R.string.photo_album_review_position,page+1,count))
+                        && duration.visibility==(page==1 ? View.VISIBLE:View.GONE)
+                        && duration.text.equals(page==1 ? "01:01":""),"offscreen navigation metadata at "+count+"/"+page);
+            }
+            for(int page=limit;page>0;page--)prev.tap();
+            PhotoReviewImage returned=(PhotoReviewImage)pager.selectedView();
+            if(returned!=first || returned.image!=firstBitmap || field(returned,"viewport")!=transform
+                    || transform.zoom()!=zoom || transform.left()!=left || transform.top()!=top) {
+                failures.add(count+" entries lost zoom/pan after "+limit+" Next/Previous steps");
+                window.dismiss();
+                continue;
+            }
+            require(!check.checked && done.text.equals(owner.getString(R.string.photo_album_review_done,count-1,count))
+                    && duration.visibility==View.GONE && commits.isEmpty(),
+                    "retained first page changed selection, metadata or draft");
+            if(count==5) {
+                require(pager.children.size()==4,"five offered rows must follow donor radius three at edge");
+                for(int n=0;n<4;n++)next.tap();
+                require(first.image==null && pager.children.size()==4,
+                        "beyond the donor radius three old page art not retired");
+                for(int n=0;n<4;n++)prev.tap();
+                require(pager.selectedView()!=first && ((PhotoReviewImage)pager.selectedView()).image==firstBitmap
+                        && ((PhotoReviewViewport)field(pager.selectedView(),"viewport")).zoom()==1,
+                        "beyond-radius return must remount, not retain an unbounded inspection view");
+            }
+            // A centrally selected page includes every donor-qualified mounted view;
+            // each exact frame must be present before secure retirement.
+            pager.setCurrentItem(1,true);
+            List<PhotoReviewImage> mounted=new ArrayList<>();
+            for(int i=0;i<count;i++){
+                PhotoReviewImage member=(PhotoReviewImage)pager.viewAt(i);
+                require(member.image==images.get(ids.get(i)),"wrong admitted mixed frame "+count+"/"+i);
+                mounted.add(member);
+            }
+            java.util.function.Consumer<View> retiredFinish=done.click;
+            focusMixed(window,false);
+            require(pager.children.isEmpty() && mounted.stream().allMatch(view->view.image==null)
+                    && !check.enabled && !done.enabled,"cover retained farther mixed poster/controls");
+            focusMixed(window,true);
+            PhotoReviewPager rebound=mixedPager(window);
+            require(rebound!=pager && rebound.getCurrentItem()==1 && check.checked
+                    && duration.text.equals("01:01") && done.text.equals(owner.getString(R.string.photo_album_review_done,count-1,count)),
+                    "cover/reentry changed restored mixed ordinal or choices");
+            retiredFinish.accept(done);
+            pager.setCurrentItem(0,true);
+            require(window.isShowing() && commits.isEmpty(),"retired owner delivered a stale Finish");
+            List<PhotoReviewImage> remounted=new ArrayList<>();
+            for(int i=0;i<count;i++)remounted.add((PhotoReviewImage)rebound.viewAt(i));
+            // Revoke the farthest extra mounted page while looking at the video poster.
+            owner.revoked=ids.get(count-1);
+            rebound.redraw();
+            require(remounted.stream().allMatch(view->view.image==null) && !done.enabled
+                    && owner.resolver.reads.isEmpty() && owner.resolver.writes.isEmpty() && commits.isEmpty(),
+                    "farther revoked mixed page disclosed a frame or admitted another read/commit");
+            owner.drain();
+            require(!window.isShowing() && rebound.children.isEmpty() && commits.isEmpty(),
+                    "whole-visit revoke did not retire all extra mounted views");
+        }
+        require(failures.isEmpty(),"M207 donor offscreen inspection retention: "+failures);
+        System.out.println("M207 donor offscreen thresholds 3/4/5 retain transforms and securely retire");
+    }
+
+    private static void mixedReviewRefusalAndCapture() throws Exception {
+        FeedbackDraftActivity owner=new FeedbackDraftActivity();
+        List<List<Uri>> commits=new ArrayList<>();
+        Bitmap still=new Bitmap(1),poster=new Bitmap(2);
+        Map<Uri,Long> videos=Collections.singletonMap(B,61000L);
+        // Back never commits and stale Finish on that owner cannot commit afterwards.
+        Dialog back=openMixed(owner,mix(still,poster,null),videos,commits).window;
+        back.root.findViewById(R.id.photo_album_review_next).tap();
+        java.util.function.Consumer<View> oldFinish=finish(back).click;
+        back.onBackPressed();oldFinish.accept(finish(back));
+        require(!back.isShowing() && commits.isEmpty(),"Back or retired Finish published mixed selection");
+        // A grant loss before presentation refuses the whole visit.
+        owner.revoked=B;
+        Dialog denied=openMixed(owner,mix(still,poster,null),videos,commits).window;
+        require(!denied.isShowing() && ((AlbumStage)denied.root).viewport.children.isEmpty() && commits.isEmpty(),
+                "initial denied grant exposed a frame or published");
+        owner.revoked=null;
+        Dialog revoked=openMixed(owner,mix(still,poster,null),videos,commits).window;
+        PhotoReviewPager pager=mixedPager(revoked);
+        PhotoReviewImage first=(PhotoReviewImage)pager.viewAt(0),second=(PhotoReviewImage)pager.viewAt(1);
+        java.util.function.Consumer<View> finishBeforeLoss=finish(revoked).click;
+        owner.revoked=B; // loss of even an offscreen neighbour refuses the whole review
+        pager.redraw();
+        require(first.image==null && second.image==null && !finish(revoked).enabled && commits.isEmpty(),
+                "draw after neighbour grant loss showed cached art or enabled Finish");
+        finishBeforeLoss.accept(finish(revoked));focusMixed(revoked,false);focusMixed(revoked,true);
+        owner.drain(); // deferred dismissal must not reopen/publish the old visit
+        require(!revoked.isShowing() && commits.isEmpty() && pager.children.isEmpty(),
+                "deferred whole-visit refusal let a stale callback commit or rebind");
+        owner.revoked=null;
+        Dialog covered=openMixed(owner,mix(still,poster,null),videos,commits).window;
+        focusMixed(covered,false);owner.revoked=A;focusMixed(covered,true);
+        require(!covered.isShowing() && commits.isEmpty(),"covered revoked review was repainted or committed");
+        owner.revoked=null;
+
+        // In-memory still capture is an exact visit identity, never a widened URI grant.
+        Uri local=new Uri("urn:mimikko-capture:local"),forged=new Uri("urn:mimikko-capture:forged");
+        owner.offeredCapture=local;
+        require(owner.attachmentAvailable(local) && !owner.attachmentAvailable(forged),
+                "only exact local capture identity can be admitted");
+        Map<Uri,Bitmap> offered=new LinkedHashMap<>();offered.put(local,still);
+        Dialog capture=openMixed(owner,offered,Collections.emptyMap(),commits).window;
+        require(((PhotoReviewImage)mixedPager(capture).selectedView()).image==still
+                && finish(capture).text.equals(owner.getString(R.string.photo_album_review_done,1,1))
+                && commits.isEmpty(),"capture not prechecked or prematurely committed");
+        java.util.function.Consumer<View> staleCapture=finish(capture).click;
+        capture.root.findViewById(R.id.photo_album_review_back).tap();
+        require(commits.isEmpty()&&!owner.attachmentAvailable(local),"capture Back did not retire identity");
+        Uri fresh=new Uri("urn:mimikko-capture:fresh");
+        owner.offeredCapture=fresh;
+        offered=new LinkedHashMap<>();offered.put(fresh,poster);
+        Dialog freshCapture=openMixed(owner,offered,Collections.emptyMap(),commits).window;
+        staleCapture.accept(finish(capture));
+        require(commits.isEmpty(),"stale capture Finish committed");
+        finish(freshCapture).tap();
+        require(commits.equals(Collections.singletonList(Collections.singletonList(fresh)))
+                && owner.resolver.reads.isEmpty() && owner.resolver.writes.isEmpty(),
+                "explicit capture Finish was not exact/no read");
+        System.out.println("M207 mixed native pager, transform and exact draft receipt controls passed");
+    }
+
     public static void main(String[] args) throws Exception {
+        mixedReviewNativeJourney();
+        mixedReviewRetainsDonorOffscreenPages();
+        mixedReviewRefusalAndCapture();
         editAlbumWhilePreviewLoads();
         failedPreviewAndPendingLimit();
         revokedBeforePendingCheck();

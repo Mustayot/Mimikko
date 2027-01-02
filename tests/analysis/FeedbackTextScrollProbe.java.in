@@ -77,7 +77,10 @@ public final class FeedbackTextScrollProbe extends DraftOwner {
     EditText text;
     ViewParent editorGestureParent;
     boolean resumed=true, finishing, destroyed;
-    Object attachments;
+    Object attachments, read;
+    int pickRequest;
+    void advanceAlbum(){capture.deliver();}
+    void cancelAlbum(){}
     int redraws;
     void displayPhotos() { redraws++; }
     final CapturePeer capture=new CapturePeer();
@@ -85,6 +88,7 @@ public final class FeedbackTextScrollProbe extends DraftOwner {
         int deliveries, cancellations;
         boolean decoding;
         void deliver() { deliveries++; }
+        boolean pending(){return false;}
         boolean cancelDecode() {
             cancellations++;
             boolean prior=decoding;

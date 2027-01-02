@@ -40,8 +40,11 @@ class FeedbackDraftRoute(unittest.TestCase):
                             "openOutputStream", "Build.MODEL", "getAccount", "startService(",
                             "getFilesDir(", "Log.", "ACTION_IMAGE_CAPTURE"):
             self.assertNotIn(unsupported, source)
-        self.assertIn('button(body, R.string.feedback_capture_video, this::takeVideo)', source,
-                      "mixed feedback cannot reach the donor's video-camera source")
+        album = (JAVA / "FeedbackAlbumDialog.java").read_text(encoding="utf-8")
+        self.assertIn("add.setOnClickListener(v -> openAlbum())", source)
+        self.assertIn("PopupMenu popup = new PopupMenu", album)
+        self.assertIn("R.string.feedback_capture_video", album)
+        self.assertIn("FeedbackAlbumVisit.Source.VIDEO", album)
         self.assertIn('Intent.ACTION_OPEN_DOCUMENT).setType("*/*")', source)
         self.assertIn("Intent.EXTRA_LOCAL_ONLY, true", source)
         self.assertIn("getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE)", source)
@@ -119,31 +122,34 @@ class FeedbackDraftRoute(unittest.TestCase):
     def test_actual_selected_source_and_lifecycle_boundaries(self):
         source = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
         names = ("private static final class PhotoRead", "private boolean alive()",
+                 "private void openAlbum()", "boolean albumGrants(FeedbackAlbumVisit visit)",
+                 "boolean ownsAlbum(FeedbackAlbumDialog sender)", "void albumDenied(FeedbackAlbumDialog sender)",
+                 "void albumCancel(FeedbackAlbumDialog sender)", "private void retireAlbumDialog()",
+                 "private void cancelAlbum()", "private void advanceAlbum()",
+                 "void albumSource(FeedbackAlbumDialog sender, FeedbackAlbumVisit.Source source)",
+                 "void albumPreview(FeedbackAlbumDialog sender, Uri target)",
+                 "void albumFinish(FeedbackAlbumDialog sender)", "private void commitAlbum(FeedbackAlbumVisit visit, List<Uri> selected)",
+                 "private void pick()", "private boolean captureForeground()", "private void takePhoto()", "private void takeVideo()",
+                 "private void offerCapture(FeedbackAlbumVisit expected, Bitmap bitmap, long duration)",
                  "@Override protected void onActivityResult(int request, int result, Intent data)",
                  "private List<Uri> selectedPhotos(Intent data, int limit)",
                  "private void addPhotoSource(LinkedHashSet<Uri> batch, Uri source)",
-                 "private Uri requirePhotoSource(Uri source)",
-                 "private void takeVideo()",
-                 "private void offerCapture(Bitmap bitmap)",
-                 "private void offerCapture(Bitmap bitmap, long duration)",
-                 "private void offerReview(PhotoRead job, Map<Uri, Bitmap> decoded)",
-                 "boolean ownsReview(FeedbackMediaReview review)",
-                 "boolean attachmentAvailable(Uri item)",
-                 "private void preparePhotos()",
-                 "private Bitmap readMedia(Uri uri, PhotoRead job) throws IOException",
-                 "private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered, Map<Uri, Long> videos)",
+                 "private Uri requirePhotoSource(Uri source)", "boolean ownsReview(FeedbackMediaReview review)",
+                 "boolean reviewAlbumGranted(FeedbackMediaReview review)", "boolean attachmentAvailable(Uri item)",
+                 "private void preparePhotos()", "private Bitmap readMedia(Uri uri, PhotoRead job) throws IOException",
+                 "private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered,\n            Map<Uri, Long> videos)",
                  "private Bitmap readPhoto(Uri uri, CancellationSignal signal) throws IOException",
-                 "private void acceptPhotos(PhotoRead job)",
-                 "private static void discardPhotos(Map<Uri, Bitmap> unowned)",
-                 "private static void recycleUnowned(Bitmap bitmap)",
-                 "private void stopRead()",
+                 "private void acceptPhotos(PhotoRead job)", "private static void discardPhotos(Map<Uri, Bitmap> unowned)",
+                 "private static void recycleUnowned(Bitmap bitmap)", "private void stopRead()",
                  "private static Bitmap previewSize(Bitmap decoded)")
         code = (ROOT / "tests/analysis/FeedbackPhotoOwnerProbe.java.in").read_text(encoding="utf-8")
+        visit = (JAVA / "FeedbackAlbumVisit.java").read_text(encoding="utf-8")
+        code = code.replace("$VISIT", "static " + visit[visit.index("final class FeedbackAlbumVisit"):])
         code = code.replace("$ROUTES", "\n".join(method(source, n) for n in names))
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "FeedbackPhotoOwnerProbe.java"
             path.write_text(code, encoding="utf-8")
-            for fixture in ("duplicate", "dispose", "journey", "mixed", "capture"):
+            for fixture in ("duplicate", "dispose", "journey", "mixed", "capture", "same-visit"):
                 with self.subTest(fixture=fixture):
                     args = [] if fixture == "journey" else [fixture]
                     subprocess.run(["java", str(path), *args], check=True, timeout=30)

@@ -110,7 +110,7 @@ final class RosterView {
                 label.setText(labels[type]);
                 repeat.setText(WeekPicker.summary(activity, item.week));
                 repeat.setVisibility(View.VISIBLE);
-                if (!item.text.equals(labels[type])) {
+                if (!item.text.trim().isEmpty() && !item.text.equals(labels[type])) {
                     document.setText(item.text);
                     document.setVisibility(View.VISIBLE);
                 }
@@ -123,12 +123,16 @@ final class RosterView {
             String status = date.format(selected == null ? time.toLocalDate() : selected)
                     + " · " + activity.getString(PlannerActivity.stateLabel(item));
             if (item.snoozeUntil != 0) status += "\n" + PlannerActivity.delayLabel(activity, item);
+            // Empty/whitespace Custom documents keep the type as their accessible identity.
+            // This is a presentation fallback; never write it back as authored text.
+            String actionLabel = item.template == Roster.Template.CUSTOM && item.text.trim().isEmpty()
+                    ? labels[item.template.ordinal()] : item.text;
             Switch enabled = row.findViewById(R.id.roster_switch);
             if (selected == null) {
                 String delay = Roster.distance(item, now, units);
                 if (!delay.isEmpty()) status += "\n" + activity.getString(R.string.roster_due, delay);
                 enabled.setChecked(item.pending());
-                enabled.setContentDescription(activity.getString(R.string.roster_toggle, item.text));
+                enabled.setContentDescription(activity.getString(R.string.roster_toggle, actionLabel));
                 int binding = rowsVersion;
                 // A thumb drag commits checked state without a click. Listen only after binding.
                 enabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -153,9 +157,9 @@ final class RosterView {
             }
             detail.setText(status);
             if (selected == null) {
-                addManagedRow(container, row, item);
+                addManagedRow(container, row, item, actionLabel);
                 if (item.alertOpen) {
-                    container.addView(button(activity.getString(R.string.alarm_alert_open, item.text), () -> {
+                    container.addView(button(activity.getString(R.string.alarm_alert_open, actionLabel), () -> {
                         closeOpenRow();
                         alert.accept(item);
                     }));
@@ -166,10 +170,10 @@ final class RosterView {
         }
     }
 
-    private void addManagedRow(LinearLayout container, View row, Reminder item) {
+    private void addManagedRow(LinearLayout container, View row, Reminder item, String actionLabel) {
         int version = rowsVersion;
         ViewGroup.LayoutParams layout = row.getLayoutParams();
-        RosterTaskRow managed = new RosterTaskRow(activity, row, item.text,
+        RosterTaskRow managed = new RosterTaskRow(activity, row, actionLabel,
                 () -> rowsVersion == version && !activity.isFinishing() && !activity.isDestroyed(),
                 this::claimRow, () -> {
                     closeOpenRow();

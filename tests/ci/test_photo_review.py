@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/src/main/java/com/android/launcher3"
 SOURCES = ("PhotoActivity", "PhotoSession", "PhotoReviewDialog", "PhotoReviewLoad",
            "PhotoAlbumPager", "PhotoReviewPager", "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation",
-           "PhotoAlbumSelection", "CameraProvider", "CaptureFile", "FeedbackMediaReview")
+           "PhotoAlbumSelection", "CameraProvider", "CaptureFile", "FeedbackMediaReview", "FeedbackAlbumVisit", "FeedbackAlbumDialog")
 DOUBLES = {
     "MotionEvent": """package android.view;
         public class MotionEvent {
@@ -418,6 +418,9 @@ DOUBLES = {
             public void setContentDescription(CharSequence name) {}
             public void addView(View child, Object... params) { children.add(child); child.parent=this; }
             public void removeView(View child) { children.remove(child); child.parent=null; }
+            public void removeAllViews(){for(View child:children)child.parent=null;children.clear();}
+            public void setFocusable(boolean b){}
+            public void setBackgroundColor(int color){}
             public void setEnabled(boolean value) { enabled = value; }
             public void setOnClickListener(Consumer<View> value) { click = value; }
             public void tap() { if (enabled) click.accept(this); }
@@ -427,6 +430,7 @@ DOUBLES = {
         public class ViewGroup extends View {
             public ViewGroup(android.content.Context c) { super(c); }
             protected void dispatchDraw(android.graphics.Canvas canvas) {}
+            public void redraw(){dispatchDraw(new android.graphics.Canvas());}
             public static class LayoutParams {
                 public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
                 public final int width, height;
@@ -511,6 +515,10 @@ DOUBLES = {
     "FrameLayout": """package android.widget;
         public class FrameLayout extends android.view.ViewGroup {
             public FrameLayout(android.content.Context c) { super(c); }
+            public static class LayoutParams extends android.view.ViewGroup.LayoutParams {
+                public LayoutParams(int w,int h){super(w,h);}
+                public LayoutParams(int w,int h,int gravity){super(w,h);}
+            }
         }""",
     "TextView": """package android.widget;
         public class TextView extends android.view.View {
@@ -519,9 +527,11 @@ DOUBLES = {
             public TextView(android.content.Context context) { super(context); }
             public void setText(int value) { id = value; text = getContext().getText(value); }
             public void setText(CharSequence value) { text = value; }
+            public void setGravity(int value){}
+            public void setTextColor(int value){}
         }""",
     "Button": """package android.widget;
-        public class Button extends TextView { public Button(android.content.Context c) { super(c); } }""",
+        public class Button extends TextView { public Button(android.content.Context c) { super(c); } public void setAllCaps(boolean b){} }""",
     "CheckBox": """package android.widget;
         public class CheckBox extends Button {
             public boolean checked;
@@ -539,7 +549,7 @@ DOUBLES = {
             public int imageHeight = 1;
             @Override public int desiredHeight() { return image == null ? 0 : imageHeight; }
             public ImageView(android.content.Context c) { super(c); }
-            public enum ScaleType { FIT_CENTER, MATRIX }
+            public enum ScaleType { FIT_CENTER, MATRIX, CENTER_CROP }
             public int getWidth(){ return 300; }
             public int getHeight(){ return 200; }
 
@@ -559,18 +569,43 @@ DOUBLES = {
             public void setMaxHeight(int value) {}
         }""",
     "LinearLayout": """package android.widget;
-        public class LinearLayout extends android.view.View {
+        public class LinearLayout extends android.view.ViewGroup {
             public static final int VERTICAL = 1;
             public LinearLayout(android.content.Context c) { super(c); }
             public void setOrientation(int mode) {}
             public static class LayoutParams {
                 public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
                 public LayoutParams(int width, int height, float weight) {}
+                public LayoutParams(int width, int height) {}
             }
         }""",
     "ScrollView": """package android.widget;
         public class ScrollView extends android.view.View {
             public ScrollView(android.content.Context c) { super(c); }
+        }""",
+    "Gravity": "package android.view; public final class Gravity { public static final int CENTER=1,BOTTOM=2,END=4; }",
+    "PopupMenu": """package android.widget;
+        import android.content.Context;
+        import android.view.View;
+        import java.util.*;
+        public class PopupMenu {
+            public static PopupMenu latest;
+            public boolean showing;
+            private final Menu menu=new Menu();
+            private java.util.function.Consumer<PopupMenu> dismissed;
+            private java.util.function.Predicate<Item> clicked;
+            public PopupMenu(Context context, View anchor){}
+            public Menu getMenu(){return menu;}
+            public static class Item {final int id;Item(int id){this.id=id;}public int getItemId(){return id;}}
+            public static class Menu {
+                final Map<Integer,Item> values=new LinkedHashMap<>();
+                public void add(int group,int id,int order,int label){values.put(id,new Item(id));}
+            }
+            public void setOnDismissListener(java.util.function.Consumer<PopupMenu> value){dismissed=value;}
+            public void setOnMenuItemClickListener(java.util.function.Predicate<Item> value){clicked=value;}
+            public void show(){showing=true;latest=this;}
+            public void dismiss(){if(showing){showing=false;if(dismissed!=null)dismissed.accept(this);}}
+            public boolean choose(int id){boolean result=showing&&clicked.test(menu.values.get(id));dismiss();return result;}
         }""",
     "Toast": """package android.widget;
         public class Toast {
@@ -758,12 +793,26 @@ DOUBLES = {
         import android.net.Uri;
         final class FeedbackDraftActivity extends Activity {
             FeedbackMediaReview active;
+            FeedbackAlbumDialog album;
+            FeedbackAlbumVisit.Source requested;
+            Uri previewTarget;
+            int previews, finishes, cancellations, denials;
             Uri revoked, offeredCapture;
+            boolean ownsAlbum(FeedbackAlbumDialog sender){return sender==album&&sender.window.isShowing();}
+            boolean albumGrants(FeedbackAlbumVisit visit){return album!=null&&album.visit==visit&&visit.allGranted(this::attachmentAvailable);}
+            void albumDenied(FeedbackAlbumDialog sender){if(ownsAlbum(sender)){denials++;retireAlbum(sender);}}
+            void albumCancel(FeedbackAlbumDialog sender){if(ownsAlbum(sender)){cancellations++;retireAlbum(sender);}}
+            void albumSource(FeedbackAlbumDialog sender,FeedbackAlbumVisit.Source source){if(ownsAlbum(sender)){requested=source;retireAlbum(sender);}}
+            void albumPreview(FeedbackAlbumDialog sender,Uri item){if(ownsAlbum(sender)){previewTarget=item;previews++;}}
+            void albumFinish(FeedbackAlbumDialog sender){if(ownsAlbum(sender))finishes++;}
+            void retireAlbum(FeedbackAlbumDialog sender){if(album==sender){album=null;sender.release();sender.window.dismiss();}}
             boolean ownsReview(FeedbackMediaReview review) {
                 return review==active && !isFinishing() && !isDestroyed();
             }
+            boolean wholeVisitDenied;
+            boolean reviewAlbumGranted(FeedbackMediaReview review) {return ownsReview(review)&&!wholeVisitDenied;}
             boolean attachmentAvailable(Uri item) {
-                return item!=null && (item.equals(offeredCapture)
+                return item!=null && (item.equals(offeredCapture) || (album!=null && album.visit.captured(item))
                         || ("content".equals(item.getScheme()) && !item.equals(revoked)));
             }
         }""",
@@ -884,6 +933,7 @@ class PhotoReview(unittest.TestCase):
             self.assertIn("M301 revoked neighbour resumes opposite page before native turn", result.stdout)
             self.assertIn("M207 mixed native pager, transform and exact draft receipt controls passed", result.stdout)
             self.assertIn("M207 donor offscreen thresholds 3/4/5 retain transforms and securely retire", result.stdout)
+            self.assertIn("M207 actual secure Album grid and popup controls passed", result.stdout)
 
 
 class GalleryGesturesTest(unittest.TestCase):

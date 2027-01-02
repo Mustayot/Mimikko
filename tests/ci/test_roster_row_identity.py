@@ -45,7 +45,8 @@ class CompoundButton extends View {
     OnCheckedChangeListener listener;
     void setOnCheckedChangeListener(OnCheckedChangeListener value) { listener=value; }
     void setChecked(boolean value) {}
-    void setContentDescription(String description) {}
+    String description;
+    void setContentDescription(String description) { this.description=description; }
 }
 class Switch extends CompoundButton {}
 class LinearLayout extends View {
@@ -108,7 +109,8 @@ public final class RosterRowIdentityProbe {
     Consumer<Reminder> toggle=item -> { throw new AssertionError("Unexpected toggle"); };
     Consumer<Reminder> alert=toggle;
     void closeOpenRow() {}
-    void addManagedRow(LinearLayout slot,View row,Reminder item) { live=item; slot.addView(row); }
+    String actionLabel;
+    void addManagedRow(LinearLayout slot,View row,Reminder item,String label) { live=item; actionLabel=label; slot.addView(row); }
     View text(String label,int size) { return new View(); }
     View button(String label,Runnable click) { return new View(); }
 
@@ -129,6 +131,17 @@ public final class RosterRowIdentityProbe {
         Reminder generic=new Reminder(21,1,Reminder.Kind.ALARM,"Original text",due,Reminder.State.LOCAL);
         probe.marks[Roster.Template.CUSTOM.ordinal()]=333;
         probe.marks[Roster.Template.DATE.ordinal()]=444;
+        for(String blank:Arrays.asList("","   ")){
+            Reminder empty=new Reminder(22,1,Reminder.Kind.EVENT,blank,due,Reminder.State.LOCAL,Roster.Template.CUSTOM,0);
+            probe.items=Arrays.asList(empty);
+            LinearLayout emptyRows=new LinearLayout();
+            probe.rows(emptyRows,null);
+            View row=emptyRows.rows.get(0);
+            check("Custom".equals(text(row,R.id.roster_label)) && visibility(row,R.id.roster_doc)==View.GONE
+                    && "Custom".equals(probe.actionLabel)
+                    && "Custom".equals(row.<Switch>findViewById(R.id.roster_switch).description)
+                    && blank.equals(empty.text),"blank Custom lost identity or fabricated a document");
+        }
         probe.items=Arrays.asList(custom,fixed,generic);
         LinearLayout managed=new LinearLayout();
         probe.rows(managed,null);

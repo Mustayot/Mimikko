@@ -1537,7 +1537,115 @@ public final class PhotoReviewProbe {
         System.out.println("M207 mixed native pager, transform and exact draft receipt controls passed");
     }
 
+    private static <T extends View> List<T> descendants(View root,Class<T> type) {
+        List<T> values=new ArrayList<>();
+        if(type.isInstance(root))values.add(type.cast(root));
+        for(View child:root.children)values.addAll(descendants(child,type));
+        return values;
+    }
+
+    private static void sharedMixedVisitPreview() throws Exception {
+        FeedbackDraftActivity owner=new FeedbackDraftActivity();
+        Bitmap one=new Bitmap(21),two=new Bitmap(22);
+        Map<Uri,Bitmap> offered=mix(one,two,null);
+        List<Uri> choices=new ArrayList<>();
+        List<List<Uri>> commits=new ArrayList<>();
+        FeedbackMediaReview review=new FeedbackMediaReview(owner,offered,Collections.singletonMap(B,61000L),
+                Collections.singletonList(B),(sender,item)->choices.add(item),1,(sender,list)->commits.add(list));
+        owner.active=review;
+        Dialog window=review.window;
+        window.setOnDismissListener(ignored->{owner.active=null;review.release();});
+        window.show();focusMixed(window,true);
+        PhotoReviewPager pager=mixedPager(window);
+        CheckBox checked=window.root.findViewById(R.id.photo_album_review_checked);
+        TextView duration=window.root.findViewById(R.id.photo_album_review_status);
+        require(pager.getCurrentItem()==1 && ((PhotoReviewImage)pager.selectedView()).image==two
+                && checked.checked&&duration.text.equals("01:01"),"shared preview lost exact tapped start and checked subset");
+        checked.tap();
+        pager.setCurrentItem(0,true);
+        require(!checked.checked&&duration.visibility==View.GONE,"unchecked staged page was preselected by preview");
+        checked.tap();
+        require(choices.equals(Arrays.asList(B,A))&&commits.isEmpty(),"shared preview checkbox did not publish only exact edits");
+        window.onBackPressed();
+        require(commits.isEmpty()&&choices.equals(Arrays.asList(B,A)),"child Back committed attachment or lost explicit visit edits");
+
+        // Even a revoked item outside the subset must refuse the entire mixed visit.
+        List<List<Uri>> denied=new ArrayList<>();
+        Map<Uri,Bitmap> single=new LinkedHashMap<>();single.put(A,one);
+        FeedbackMediaReview stale=new FeedbackMediaReview(owner,single,Collections.emptyMap(),Collections.singletonList(A),
+                (sender,item)->{},0,(sender,list)->denied.add(list));
+        owner.active=stale;
+        stale.window.setOnDismissListener(ignored->{owner.active=null;stale.release();});
+        stale.window.show();focusMixed(stale.window,true);
+        PhotoReviewPager shown=mixedPager(stale.window);
+        PhotoReviewImage image=(PhotoReviewImage)shown.selectedView();
+        owner.wholeVisitDenied=true;
+        shown.redraw();
+        require(image.image==null&&!finish(stale.window).enabled&&denied.isEmpty(),
+                "loss outside the preview subset exposed a frame or enabled Finish");
+        owner.drain();
+        require(!stale.window.isShowing()&&denied.isEmpty(),"whole-visit refusal did not retire selected preview");
+    }
+
+    private static void actualMixedAlbumGrid() throws Exception {
+        FeedbackDraftActivity owner=new FeedbackDraftActivity();
+        FeedbackAlbumVisit visit=new FeedbackAlbumVisit(4);
+        Bitmap still=new Bitmap(101), poster=new Bitmap(102), capture=new Bitmap(103);
+        Map<Uri,Bitmap> docs=new LinkedHashMap<>();
+        docs.put(A,still);docs.put(B,poster);
+        require(visit.append(docs,Collections.singletonMap(B,61000L),false),"grid doc fixture");
+        Uri local=new Uri("urn:mimikko-capture:album");
+        require(visit.append(Collections.singletonMap(local,capture),Collections.emptyMap(),true),"grid camera fixture");
+        FeedbackAlbumDialog album=new FeedbackAlbumDialog(owner,visit);
+        owner.album=album;album.show();
+        Dialog window=album.window;
+        require(window.secureAtShow&&window.heightAtShow==-1&&!window.cancelOutside,"Album grid not secure/full window");
+        List<ImageView> images=descendants(window.root,ImageView.class);
+        require(images.size()==3&&images.get(0).image==capture&&images.get(1).image==still&&images.get(2).image==poster,
+                "new capture not inserted directly after the camera tile");
+        List<CheckBox> boxes=descendants(window.root,CheckBox.class);
+        require(boxes.size()==3&&boxes.stream().allMatch(c->c.checked),"Album grid did not precheck new sources");
+        boxes.get(2).tap();
+        require(visit.selected().equals(Arrays.asList(A,local))&&owner.finishes==0,"actual grid checkbox changed wrong chosen entry");
+        descendants(window.root,ImageView.class).get(0).tap();
+        require(owner.previews==1&&owner.previewTarget.equals(local),"actual staged preview not exact item");
+        List<Button> deletes=new ArrayList<>();
+        for(Button control:descendants(window.root,Button.class))if(control.id==R.string.feedback_album_remove)deletes.add(control);
+        deletes.get(0).tap();
+        require(!visit.captured(local)&&visit.remaining()==2&&visit.order().equals(Arrays.asList(A,B))&&owner.finishes==0,
+                "actual staged delete did not retire capture identity and free capacity");
+        Button camera=button(window.root,R.string.feedback_album_camera);
+        java.util.function.Consumer<View> stale=camera.click;
+        camera.tap();
+        android.widget.PopupMenu popup=android.widget.PopupMenu.latest;
+        require(popup!=null&&popup.showing&&owner.requested==null,"camera tile launched a camera before explicit popup choice");
+        // A popup may cover its parent. Clear private frames without detaching
+        // the exact live camera anchor; explicitly choosing video remains possible.
+        focusMixed(window,false);
+        require(descendants(window.root,ImageView.class).stream().allMatch(img->img.image==null)
+                &&popup.showing,"popup cover retained private thumbnail or retired explicit source choice");
+        require(popup.choose(2)&&owner.requested==FeedbackAlbumVisit.Source.VIDEO&&owner.album==null,
+                "explicit camera popup video action was lost at cover or misrouted");
+        stale.accept(camera);
+        require(owner.requested==FeedbackAlbumVisit.Source.VIDEO&&!window.isShowing(),"retired camera tile reopened");
+
+        owner.requested=null; owner.revoked=null;
+        FeedbackAlbumDialog replacement=new FeedbackAlbumDialog(owner,visit);
+        owner.album=replacement;replacement.show();
+        List<ImageView> frames=descendants(replacement.window.root,ImageView.class);
+        owner.revoked=B;
+        ((android.view.ViewGroup)field(replacement,"grid")).redraw();
+        require(frames.stream().allMatch(img->img.image==null)&&owner.finishes==0,
+                "grant loss in actual Album grid did not withdraw private frames before drawing");
+        owner.drain();
+        require(owner.denials==1&&!replacement.window.isShowing()&&owner.album==null&&owner.resolver.reads.isEmpty(),
+                "revoked grid did not retire exact presentation or performed source read");
+        System.out.println("M207 actual secure Album grid and popup controls passed");
+    }
+
     public static void main(String[] args) throws Exception {
+        sharedMixedVisitPreview();
+        actualMixedAlbumGrid();
         mixedReviewNativeJourney();
         mixedReviewRetainsDonorOffscreenPages();
         mixedReviewRefusalAndCapture();

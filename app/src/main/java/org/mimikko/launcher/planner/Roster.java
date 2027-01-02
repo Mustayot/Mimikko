@@ -43,9 +43,9 @@ final class Roster {
 
         ZonedDateTime suggestion(ZonedDateTime now) {
             ZonedDateTime today = now.with(time);
-            // A new donor Appointment opens at today's template hour. Save, not
-            // opening the form, checks whether the chosen one-time instant is past.
-            if (this == DATE) return today;
+            // M221 seeds today's wall date; switching Custom to Once keeps that date.
+            // Weekly delivery is still calculated separately by Recurrence.next.
+            if (week == 0 || flexible()) return today;
             return today.isAfter(now) ? today : today.plusDays(1);
         }
     }

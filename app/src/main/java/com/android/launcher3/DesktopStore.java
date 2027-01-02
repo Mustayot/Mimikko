@@ -345,13 +345,18 @@ public final class DesktopStore {
         final Map<String, Long> matches;
         final List<Long> pages;
         final BackupTopology topology;
+        final DesktopGridStore.RestoreState gridState;
+        final InvariantDeviceProfile gridSource;
 
         Preview(DesktopSnapshot local, Map<String, Long> matches, List<Long> pages,
-                BackupTopology topology) {
+                BackupTopology topology, DesktopGridStore.RestoreState gridState,
+                InvariantDeviceProfile gridSource) {
             this.local = local;
             this.matches = matches;
             this.pages = pages;
             this.topology = topology;
+            this.gridState = gridState;
+            this.gridSource = gridSource;
         }
 
         boolean sameTopology(Preview other) {
@@ -377,20 +382,20 @@ public final class DesktopStore {
     }
 
     Preview previewRestore(DesktopSnapshot desired) throws IOException {
-        Preview result = scan(desired.sections, desired.options.mask);
+        Preview result = scan(desired.sections, desired.options.mask, desired.gridId != 0, desired.gridId != 0);
         result.checkDestinations(desired);
         return result;
     }
 
     Preview scan(int sections) throws IOException {
-        return scan(sections, Options.ALL);
+        return scan(sections, Options.ALL, true, false);
     }
 
-    private Preview scan(int sections, int fields) throws IOException {
-        if (db.inTransaction()) return scanInside(sections, fields);
+    private Preview scan(int sections, int fields, boolean captureGrid, boolean reviewGrid) throws IOException {
+        if (db.inTransaction()) return scanInside(sections, fields, captureGrid, reviewGrid);
         db.beginTransactionNonExclusive();
         try {
-            Preview result = scanInside(sections, fields);
+            Preview result = scanInside(sections, fields, captureGrid, reviewGrid);
             db.setTransactionSuccessful();
             return result;
         } finally {
@@ -398,15 +403,27 @@ public final class DesktopStore {
         }
     }
 
-    private Preview scanInside(int sections, int fields) throws IOException {
+    private Preview scanInside(int sections, int fields, boolean captureGrid, boolean reviewGrid) throws IOException {
         Options options = readOptions((sections & DesktopSnapshot.SETTINGS) != 0 ? fields : 0);
         int flags = (sections & DesktopSnapshot.SETTINGS) != 0 ? readFlags() : 0;
+        int gridId = captureGrid && (sections & DesktopSnapshot.SETTINGS) != 0
+                ? DesktopGridStore.selected(db) : 0;
+        DesktopGridStore.RestoreState gridState = reviewGrid
+                ? new DesktopGridStore(context, helper).reviewRestore() : null;
+        InvariantDeviceProfile gridSource = reviewGrid ? LauncherAppState.getIDP(context) : null;
+        BackupTopology topology = sections != DesktopSnapshot.SETTINGS || reviewGrid
+                ? topologyReader.read(db) : null;
+        if (reviewGrid && (gridSource.desktopGridId != gridState.selected
+                || (gridState.topology == null) != (topology == null)
+                || (topology != null && (topology.revision != gridState.topology.revision
+                        || !topology.ordinaryPages.equals(gridState.topology.legacyBackupOrder()))))) {
+            throw new IOException("Reopen desktop grid preview");
+        }
         if (sections == DesktopSnapshot.SETTINGS) {
-            return new Preview(new DesktopSnapshot(flags, false, options).select(sections),
-                    new LinkedHashMap<>(), Collections.emptyList(), null);
+            return new Preview(new DesktopSnapshot(flags, false, options, gridId).select(sections),
+                    new LinkedHashMap<>(), Collections.emptyList(), topology, gridState, gridSource);
         }
         if (sections != DesktopSnapshot.HOME && sections != DesktopSnapshot.BOTH) throw new IOException();
-        BackupTopology topology = topologyReader.read(db);
         List<Long> pages;
         if (topology != null) {
             pages = topology.ordinaryPages;
@@ -461,9 +478,9 @@ public final class DesktopStore {
         try (Cursor c = db.rawQuery(widgetQuery + " LIMIT 1", widgetArgs)) {
             widgets = c.moveToFirst();
         }
-        DesktopSnapshot local = new DesktopSnapshot(flags, widgets, options).select(sections);
+        DesktopSnapshot local = new DesktopSnapshot(flags, widgets, options, gridId).select(sections);
         for (Spot spot : spots) local.add(spot);
-        return new Preview(local, matches, pages, topology);
+        return new Preview(local, matches, pages, topology, gridState, gridSource);
     }
 
     private boolean available(LauncherApps apps, UserHandle user, ComponentName name) {
@@ -478,23 +495,57 @@ public final class DesktopStore {
     enum RestoreChange { NO_CHANGE, REBIND, REINFLATE }
 
     RestoreChange apply(DesktopSnapshot desired, Preview prior) throws IOException {
+        return apply(desired, prior, null);
+    }
+
+    /** Only DesktopGridChange supplies a validated, reviewed target profile. */
+    RestoreChange apply(DesktopSnapshot desired, Preview prior, InvariantDeviceProfile gridTarget)
+            throws IOException {
         int optionsWritten = 0;
         boolean reload = false;
-        InvariantDeviceProfile profile = desired.includes(DesktopSnapshot.HOME)
+        boolean gridRequested = desired.gridId != 0;
+        InvariantDeviceProfile profile = desired.includes(DesktopSnapshot.HOME) || gridRequested
                 ? LauncherAppState.getIDP(context) : null;
+        ClassicGridProfile chosen = gridRequested ? ClassicGridProfile.forId(desired.gridId) : null;
+        if (gridRequested && (gridTarget == null || prior.gridSource != profile
+                || chosen == null || gridTarget.desktopGridId != chosen.id
+                || gridTarget.numRows != chosen.rows || gridTarget.numColumns != chosen.columns
+                || profile.numHotseatIcons != gridTarget.numHotseatIcons
+                || profile.getAllAppsButtonRank() != gridTarget.getAllAppsButtonRank())) {
+            throw new IOException("Grid restore requires current reviewed profile");
+        }
+        boolean gridChanged = gridRequested && profile.desktopGridId != chosen.id;
         db.beginTransaction();
         try {
-            Preview now = scanInside(desired.sections, desired.options.mask);
+            Preview now = scanInside(desired.sections, desired.options.mask, gridRequested, gridRequested);
             if (!prior.sameTopology(now) || !Arrays.equals(prior.local.encode(), now.local.encode())
-                    || !prior.matches.equals(now.matches) || !prior.pages.equals(now.pages)) {
+                    || !prior.matches.equals(now.matches) || !prior.pages.equals(now.pages)
+                    || (gridRequested && (prior.gridState == null || now.gridSource != profile
+                            || !prior.gridState.same(now.gridState)))) {
                 throw new IOException("Reopen preview");
             }
             now.checkDestinations(desired);
             int sections = desired.restorableSections(now.matches.keySet());
             if (sections == 0) throw new IOException("No matching pins");
+            DesktopGridStore.RestoreGrid grid = null;
+            if (gridRequested) {
+                java.util.Set<Long> restored = new HashSet<>();
+                if ((sections & DesktopSnapshot.HOME) != 0) {
+                    for (String key : desired.spots.keySet()) {
+                        Long id = now.matches.get(key);
+                        if (id != null) restored.add(id);
+                    }
+                }
+                try {
+                    grid = new DesktopGridStore(context, helper).restoreInCallerTransaction(
+                            prior.gridState, profile, chosen, restored);
+                } catch (RuntimeException blocked) {
+                    throw new IOException("Grid cannot preserve existing layout", blocked);
+                }
+            }
             if ((sections & DesktopSnapshot.HOME) != 0) {
-                movePins(desired, now, profile);
-                reload = true;
+                boolean moved = movePins(desired, now, gridRequested ? gridTarget : profile, grid);
+                reload = !gridRequested || moved;
             }
             if (desired.includes(DesktopSnapshot.SETTINGS)) {
                 if (now.local.flags != desired.flags) {
@@ -503,6 +554,7 @@ public final class DesktopStore {
                 }
                 optionsWritten = writeOptions(desired.options, now.local.options);
             }
+            if (grid != null) grid.finish(gridChanged);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -514,12 +566,12 @@ public final class DesktopStore {
                 retireLegacy(optionsWritten);
             }
         }
-        if ((optionsWritten & (Options.ICON | Options.LABEL)) != 0) return RestoreChange.REINFLATE;
+        if (gridChanged || (optionsWritten & (Options.ICON | Options.LABEL)) != 0) return RestoreChange.REINFLATE;
         return reload || optionsWritten != 0 ? RestoreChange.REBIND : RestoreChange.NO_CHANGE;
     }
 
-    private void movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile)
-            throws IOException {
+    private boolean movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile,
+            DesktopGridStore.RestoreGrid grid) throws IOException {
         WorkspaceStore workspace = new WorkspaceStore(context, helper);
         List<Item> occupied = workspace.readItems();
         if (now.topology != null) {
@@ -527,8 +579,10 @@ public final class DesktopStore {
             occupied.removeIf(item -> !item.dock && item.page == now.topology.rolePage);
         }
         List<Item> moves = DesktopLayout.plan(desired, occupied, now.matches,
-                now.pages, profile.numColumns, profile.numRows, profile.numHotseatIcons,
+                now.pages, grid == null ? now.pages : grid.ordinaryPages(now.pages),
+                profile.numColumns, profile.numRows, profile.numHotseatIcons,
                 profile.getAllAppsButtonRank(), () -> {
+                    if (grid != null) return grid.append();
                     long page = helper.generateNewScreenId();
                     if (now.topology != null && page == now.topology.rolePage) {
                         throw new IllegalStateException("Not an ordinary screen");
@@ -541,7 +595,11 @@ public final class DesktopStore {
                     db.insertOrThrow(WorkspaceScreens.TABLE_NAME, null, values);
                     return page;
                 });
+        boolean changed = false;
         for (Item item : moves) {
+            if (grid != null && occupied.stream().anyMatch(previous -> previous.id == item.id
+                    && previous.page == item.page && previous.x == item.x && previous.y == item.y
+                    && previous.dock == item.dock)) continue;
             ContentValues values = new ContentValues();
             values.put(CONTAINER, item.dock ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP);
             values.put(SCREEN, item.page);
@@ -551,6 +609,8 @@ public final class DesktopStore {
             if (db.update(TABLE_NAME, values, "_id=?", new String[]{String.valueOf(item.id)}) != 1) {
                 throw new IOException("Layout changed");
             }
+            changed = true;
         }
+        return changed;
     }
 }

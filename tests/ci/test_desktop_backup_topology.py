@@ -320,6 +320,8 @@ class DesktopBackupTopologyTest(unittest.TestCase):
                             db.execute("SELECT * FROM favorites ORDER BY _id").fetchall(),
                             db.execute("SELECT * FROM desktop_v1 ORDER BY id").fetchall())
 
+            case("grid-settings", opened("grid-settings"))
+            case("grid-both", opened("grid-both"))
             src, target = opened("visual-src"), opened("visual-target", "parked")
             before = rows(target)
             for path, profile in ((src, 1), (target, 6)):  # 4x4 to a retained 6x5

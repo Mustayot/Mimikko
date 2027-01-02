@@ -725,7 +725,10 @@ public final class DesktopTools extends Activity {
             DesktopStore.Preview result = preview;
             runOnUiThread(() -> {
                 if (!ownsRestore(panel)) return;
-                boolean changed = result == null ? panel.state.checkFailed(plan)
+                boolean available = result != null && (plan.desktop.gridId == 0
+                        || LauncherAppState.getInstance(this).desktopGridChange()
+                                .canReviewRestore(plan.desktop, result));
+                boolean changed = !available ? panel.state.checkFailed(plan)
                         : panel.state.reviewed(plan, result);
                 if (changed) panel.render();
             });
@@ -744,6 +747,11 @@ public final class DesktopTools extends Activity {
             else applyNotesRestore(panel, plan);
             return;
         }
+        if (plan.desktop.gridId != 0) {
+            LauncherAppState.getInstance(this).desktopGridChange().restore(plan.desktop, plan.prior(),
+                    receipt -> desktopRestoreCommitted(panel, plan, picture, confirmedEpoch, receipt, true));
+            return;
+        }
         if (!new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             DesktopStore.RestoreChange changed;
             try {
@@ -752,31 +760,34 @@ public final class DesktopTools extends Activity {
                 changed = null;
             }
             DesktopStore.RestoreChange receipt = changed;
-            runOnUiThread(() -> {
-                boolean result = receipt != null;
-                if (result && receipt != DesktopStore.RestoreChange.NO_CHANGE) {
-                    LauncherAppState.getInstance(this).getModel().reloadAfterDesktopRestore(
-                            receipt == DesktopStore.RestoreChange.REINFLATE);
-                }
-                if (!ownsRestore(panel)) return;
-                if (result) {
-                    applyBackground();
-                    if (!panel.state.desktopCommitted(plan)) return;
-                    if (picture) {
-                        applyWallpaperRestore(panel, plan, confirmedEpoch);
-                        return;
-                    }
-                    if (plan.notes != null) {
-                        applyNotesRestore(panel, plan);
-                        return;
-                    }
-                }
-                if (!panel.state.applied(plan, result)) return;
-                panel.render();
-            });
+            runOnUiThread(() -> desktopRestoreCommitted(panel, plan, picture, confirmedEpoch, receipt, false));
         })) {
             if (panel.state.applied(plan, false)) panel.render();
         }
+    }
+
+    private void desktopRestoreCommitted(DesktopRestorePanel panel, DesktopRestoreSession.Plan plan,
+            boolean picture, long confirmedEpoch, DesktopStore.RestoreChange receipt, boolean reloadHandled) {
+        boolean result = receipt != null;
+        if (!reloadHandled && result && receipt != DesktopStore.RestoreChange.NO_CHANGE) {
+            LauncherAppState.getInstance(this).getModel().reloadAfterDesktopRestore(
+                    receipt == DesktopStore.RestoreChange.REINFLATE);
+        }
+        if (!ownsRestore(panel)) return;
+        if (result) {
+            applyBackground();
+            if (!panel.state.desktopCommitted(plan)) return;
+            if (picture) {
+                applyWallpaperRestore(panel, plan, confirmedEpoch);
+                return;
+            }
+            if (plan.notes != null) {
+                applyNotesRestore(panel, plan);
+                return;
+            }
+        }
+        if (!panel.state.applied(plan, result)) return;
+        panel.render();
     }
 
     private void applyWallpaperRestore(DesktopRestorePanel panel, DesktopRestoreSession.Plan plan,

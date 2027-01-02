@@ -57,15 +57,15 @@ final class DesktopGridStore {
         return selected(db);
     }
 
-    private static int selected(SQLiteDatabase db) {
+    static int selected(SQLiteDatabase db) {
         if (!tableExists(db, TABLE)) return 0;
-        try (Cursor cursor = db.rawQuery("SELECT profile FROM " + TABLE + " WHERE id=1", null)) {
+        try (Cursor cursor = db.rawQuery("SELECT profile, typeof(profile) FROM " + TABLE + " WHERE id=1", null)) {
             if (!cursor.moveToNext()) return 0;
-            int result = cursor.getInt(0);
-            if (ClassicGridProfile.forId(result) == null) {
+            long value = cursor.getLong(0);
+            if (!"integer".equals(cursor.getString(1)) || value < 1 || value > 6 || cursor.moveToNext()) {
                 throw new SQLiteException("Unsupported saved desktop grid");
             }
-            return result;
+            return (int) value;
         }
     }
 
@@ -112,15 +112,142 @@ final class DesktopGridStore {
             // Generation advances even when every item still fits: old pending placement
             // receipts were issued under a different grid and must not outlive this commit.
             if (scope != null) topology.recordGridReflowInCallerTransaction(scope, appended);
-            createProfileTable(db);
-            db.execSQL("INSERT OR REPLACE INTO " + TABLE + " (id,profile) VALUES (1,?)",
-                    new Object[]{chosen.id});
-            if (selected() != chosen.id) throw new SQLiteException("Desktop grid did not persist");
+            writeSelected(chosen.id);
             db.setTransactionSuccessful();
             return Result.APPLIED;
         } finally {
             db.endTransaction();
         }
+    }
+
+    /** Complete layout identity reviewed on the worker, never serialized into a backup. */
+    static final class RestoreState {
+        final int selected;
+        final List<Long> pages;
+        final List<Integer> ranks;
+        final List<Item> items;
+        final CompanionPageTopology.Snapshot topology;
+
+        RestoreState(int selected, List<Long> pages, List<Integer> ranks, List<Item> items,
+                CompanionPageTopology.Snapshot topology) {
+            this.selected = selected;
+            this.pages = pages;
+            this.ranks = ranks;
+            this.items = items;
+            this.topology = topology;
+        }
+
+        boolean same(RestoreState later) {
+            if (later == null || selected != later.selected
+                    || !pages.equals(later.pages) || !ranks.equals(later.ranks)
+                    || items.size() != later.items.size()) return false;
+            if (topology == null ? later.topology != null
+                    : later.topology == null || topology.revision != later.topology.revision
+                            || !topology.legacyBackupOrder().equals(later.topology.legacyBackupOrder())) {
+                return false;
+            }
+            for (int i = 0; i < items.size(); i++) {
+                Item a = items.get(i), b = later.items.get(i);
+                if (a.id != b.id || a.page != b.page || a.x != b.x || a.y != b.y
+                        || a.width != b.width || a.height != b.height || a.dock != b.dock) return false;
+            }
+            return true;
+        }
+    }
+
+    RestoreState reviewRestore() {
+        if (!db.inTransaction() || hasMissingGeometry()) {
+            throw new SQLiteException("Invalid desktop grid review");
+        }
+        CompanionPageTopology.Snapshot scope = CompanionTopologyActivation.ENABLED
+                ? new CompanionPageTopologyStore(db).readInCallerTransaction(CompanionPageTopology.MISSING)
+                : null;
+        List<Long> pages = new ArrayList<>();
+        List<Integer> ranks = new ArrayList<>();
+        try (Cursor rows = db.rawQuery("SELECT _id, screenRank FROM workspaceScreens"
+                + " ORDER BY screenRank,_id", null)) {
+            while (rows.moveToNext()) {
+                int rank = rows.getInt(1);
+                if (rows.getLong(0) < 0 || rows.isNull(1) || rank < 0 || rank == Integer.MAX_VALUE) {
+                    throw new SQLiteException("Invalid desktop rank");
+                }
+                pages.add(rows.getLong(0));
+                ranks.add(rank);
+            }
+        }
+        return new RestoreState(selected(), pages, ranks, workspace.readItems(), scope);
+    }
+
+    /** Caller owns one SQLite transaction for grid, restored matches, options and ranks. */
+    final class RestoreGrid {
+        final RestoreState current;
+        final ClassicGridProfile chosen;
+        final List<Long> appended = new ArrayList<>();
+        private final int[] nextRank;
+
+        RestoreGrid(RestoreState current, ClassicGridProfile chosen) {
+            this.current = current;
+            this.chosen = chosen;
+            nextRank = new int[]{current.ranks.isEmpty() ? 0
+                    : Math.addExact(current.ranks.get(current.ranks.size() - 1), 1)};
+        }
+
+        long append() {
+            long id = addPage(nextRank);
+            appended.add(id);
+            return id;
+        }
+
+        List<Long> ordinaryPages(List<Long> reviewed) {
+            List<Long> pages = new ArrayList<>(reviewed);
+            pages.addAll(appended);
+            return pages;
+        }
+
+        void finish(boolean selectedChanged) {
+            if (!db.inTransaction()) throw new IllegalStateException("Missing grid restore transaction");
+            if (current.topology != null && (selectedChanged || !appended.isEmpty())) {
+                new CompanionPageTopologyStore(db).recordGridReflowInCallerTransaction(
+                        current.topology, appended);
+            }
+            if (selectedChanged) writeSelected(chosen.id);
+        }
+    }
+
+    RestoreGrid restoreInCallerTransaction(RestoreState expected, InvariantDeviceProfile source,
+            ClassicGridProfile chosen, java.util.Set<Long> restoredPins) {
+        RestoreState state = reviewRestore();
+        if (expected == null || !expected.same(state) || chosen == null || source.desktopGridId != state.selected
+                || source.numHotseatIcons != 5
+                || ClassicGridProfile.forSize(source.numRows, source.numColumns) == null
+                || (state.topology != null && state.topology.revision == Long.MAX_VALUE
+                        && state.selected != chosen.id)) {
+            throw new SQLiteException("Stale or unsupported desktop grid");
+        }
+        ClassicGridProfile persisted = ClassicGridProfile.forId(state.selected);
+        if (persisted != null && (persisted.rows != source.numRows || persisted.columns != source.numColumns)) {
+            throw new SQLiteException("Stored grid changed");
+        }
+        RestoreGrid transaction = new RestoreGrid(state, chosen);
+        long reserved = state.topology == null ? -1 : CompanionPageTopology.COMPANION;
+        List<Item> next = DesktopGridPlan.reflow(source.numColumns, source.numRows, chosen,
+                source.numHotseatIcons, source.getAllAppsButtonRank(), state.pages, state.items,
+                transaction::append, reserved, restoredPins);
+        if (next == null) throw new SQLiteException("Grid cannot preserve existing layout");
+        for (Item item : next) {
+            if (!item.moved) continue;
+            if (item.dock || item.page <= 0 || item.page == reserved) {
+                throw new SQLiteException("Invalid desktop restore move");
+            }
+            move(item);
+        }
+        return transaction;
+    }
+
+    private void writeSelected(int id) {
+        createProfileTable(db);
+        db.execSQL("INSERT OR REPLACE INTO " + TABLE + " (id,profile) VALUES (1,?)", new Object[]{id});
+        if (selected() != id) throw new SQLiteException("Desktop grid did not persist");
     }
 
     private static boolean tableExists(SQLiteDatabase db, String table) {

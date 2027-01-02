@@ -24,14 +24,25 @@ final class DesktopGridPlan {
     static List<Item> reflow(int columns, int rows, ClassicGridProfile chosen,
             int dockSize, int drawerRank, List<Long> pages, List<Item> original,
             LongSupplier addPage, long typedCompanion) {
+        return reflow(columns, rows, chosen, dockSize, drawerRank, pages, original, addPage,
+                typedCompanion, java.util.Collections.emptySet());
+    }
+
+    /** Reviewed matching unit pins will claim their backup destinations after fixed occupants reflow. */
+    static List<Item> reflow(int columns, int rows, ClassicGridProfile chosen,
+            int dockSize, int drawerRank, List<Long> pages, List<Item> original,
+            LongSupplier addPage, long typedCompanion, Set<Long> restoredPins) {
         Set<Long> screenIds = new HashSet<>(pages);
         if (screenIds.size() != pages.size() || !screenIds.contains(COMPANION)
                 || (typedCompanion >= 0 && !screenIds.contains(typedCompanion))) return null;
         Set<Long> itemIds = new HashSet<>();
         List<Item> validation = new ArrayList<>();
         for (Item item : original) {
+            boolean restored = restoredPins.contains(item.id);
             if (!itemIds.add(item.id) || !fits(item, columns, rows, typedCompanion)
-                    || !fits(item, chosen.columns, chosen.rows, typedCompanion)) return null;
+                    || (restored && (item.width != 1 || item.height != 1
+                            || (!item.dock && item.page == typedCompanion)))
+                    || (!restored && !fits(item, chosen.columns, chosen.rows, typedCompanion))) return null;
             if (!item.dock && (!screenIds.contains(item.page) || item.page < 0)) return null;
             validation.add(copy(item));
         }
@@ -56,7 +67,7 @@ final class DesktopGridPlan {
         for (Item item : original) {
             Item planned = copy(item);
             next.add(planned);
-            if (item.dock || item.page != typedCompanion) ordinary.add(planned);
+            if (!restoredPins.contains(item.id) && (item.dock || item.page != typedCompanion)) ordinary.add(planned);
         }
         // Typed role items were validated above, even when parked. Keep them and their cells
         // outside the ordinary recut so neither side can change ownership during overflow.

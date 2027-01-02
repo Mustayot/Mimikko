@@ -14,13 +14,19 @@ final class DesktopLayout {
 
     static List<Item> plan(DesktopSnapshot desired, List<Item> current, Map<String, Long> matches,
             List<Long> pages, int columns, int rows, int dock, int drawer, LongSupplier newPage) {
+        return plan(desired, current, matches, pages, pages, columns, rows, dock, drawer, newPage);
+    }
+
+    static List<Item> plan(DesktopSnapshot desired, List<Item> current, Map<String, Long> matches,
+            List<Long> reviewedPages, List<Long> availablePages, int columns, int rows,
+            int dock, int drawer, LongSupplier newPage) {
         List<Item> order = new ArrayList<>();
         List<Item> changes = new ArrayList<>();
         for (Spot spot : desired.spots.values()) {
             Long id = matches.get(spot.fingerprint);
             if (id == null) continue;
             boolean inDock = spot.page == DesktopSnapshot.DOCK;
-            long page = inDock ? spot.x : spot.page < pages.size() ? pages.get(spot.page) : -1;
+            long page = inDock ? spot.x : spot.page < reviewedPages.size() ? reviewedPages.get(spot.page) : -1;
             changes.add(new Item(id, page, spot.x, spot.y, 1, 1, inDock));
         }
         for (Item item : current) {
@@ -33,7 +39,7 @@ final class DesktopLayout {
         }
         int fixed = order.size();
         order.addAll(changes);
-        new WorkspaceGrid(columns, rows, dock, drawer, pages, newPage).place(order);
+        new WorkspaceGrid(columns, rows, dock, drawer, availablePages, newPage).place(order);
         for (int i = 0; i < fixed; i++) {
             if (order.get(i).moved) throw new IllegalStateException("Existing layout needs attention");
         }

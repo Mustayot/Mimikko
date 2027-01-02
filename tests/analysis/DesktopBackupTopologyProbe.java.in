@@ -101,6 +101,24 @@ public final class DesktopBackupTopologyProbe {
                     companion = DesktopSnapshot.Options.COMPANION_SCROLL;
             DesktopSnapshot.Options empty = DesktopSnapshot.Options.EMPTY;
             switch (args[0]) {
+                case "grid-settings":
+                case "grid-both": {
+                    boolean combined = args[0].equals("grid-both");
+                    db.execSQL("CREATE TABLE desktop_grid_v1 (id INTEGER PRIMARY KEY, profile INTEGER NOT NULL)");
+                    db.execSQL("INSERT INTO desktop_grid_v1 VALUES(1,2)");
+                    db.execSQL("UPDATE favorites SET cellY=4 WHERE _id=1");
+                    DesktopSnapshot captured = store.scan(combined?BOTH:SETTINGS).local;
+                    byte[] encoded = captured.encode();
+                    db.execSQL("UPDATE desktop_grid_v1 SET profile=1 WHERE id=1");
+                    db.execSQL("UPDATE favorites SET cellY=3 WHERE _id=1");
+                    DesktopSnapshot restored = DesktopSnapshot.read(new ByteArrayInputStream(encoded));
+                    store.apply(restored,store.previewRestore(restored));
+                    check(android.database.DatabaseUtils.longForQuery(db,"SELECT profile FROM desktop_grid_v1 WHERE id=1",null)==2,
+                            "restoring reviewed Settings did not restore selected 5x4 grid");
+                    if(combined)check(android.database.DatabaseUtils.longForQuery(db,"SELECT cellY FROM favorites WHERE _id=1",null)==4,
+                            "combined backup did not restore fifth-row pin");
+                    break;
+                }
                 case "menu-absent":
                     HomeMenuPreferences defaults = new HomeMenuPreferences(context);
                     check(defaults.version() == HomeMenuVersion.SHORTCUT && defaults.speed() == 0

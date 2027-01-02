@@ -184,6 +184,57 @@ public class MixedManagedBackupProbe {
         System.out.println("6 grid IDs x 4 option masks x 7 scopes, canonical v15/v16, old-envelope rejection and full record PASS");
     }
 
+    static void repeatedCopies(File dir, DesktopSnapshot image) throws Exception {
+        for (int grid=0;grid<=6;grid++) for (DesktopSnapshot.Options opts : new DesktopSnapshot.Options[]{
+                DesktopSnapshot.Options.EMPTY,DesktopSnapshot.Options.EMPTY.with(32,1).with(256,2)}) {
+            DesktopSnapshot desktop=new DesktopSnapshot(5,false,opts,grid);
+            desktop.add(new DesktopSnapshot.Spot("synthetic/Main",2,2,3));
+            desktop.add(new DesktopSnapshot.Spot("synthetic/Main",1,1,0));
+            DesktopSnapshot mixed=DesktopSnapshot.combine(desktop,image);
+            for(int scope=1;scope<=7;scope++){
+                DesktopSnapshot selected=mixed.select(scope);
+                byte[] wire=selected.encode();
+                DesktopSnapshot decoded=parse(wire);
+                check(decoded.spots.size()==((scope&1)==0?0:2));
+                check(decoded.gridId==((scope&2)==0?0:grid));
+                check(decoded.options.mask==((scope&2)==0?0:opts.mask));
+                check(Arrays.equals(wire,decoded.encode()));
+                check(DesktopSnapshot.declaredSections(new ByteArrayInputStream(wire),wire.length)==scope);
+                if((scope&1)!=0) check(wire[3]==((scope&4)==0?18:19));
+                LocalBackupShelf shelf=new LocalBackupShelf(dir);
+                LocalBackupRequest request=new LocalBackupRequest("repeat"+grid+"_"+opts.mask+"_"+scope,scope);
+                shelf.save(request,selected);
+                check(Arrays.equals(wire,shelf.read(request.documentTitle).encode()));
+            }
+        }
+        DesktopSnapshot desktop=new DesktopSnapshot(0,false,DesktopSnapshot.Options.EMPTY,2);
+        desktop.add(new DesktopSnapshot.Spot("synthetic/Main",1,0,0));
+        desktop.add(new DesktopSnapshot.Spot("synthetic/Main",1,1,0));
+        byte[] wire=desktop.encode();
+        byte[] body=Arrays.copyOf(wire,wire.length-32);
+        byte[] old=body.clone();old[3]=15;reject(()->parse(packet(old)));
+        byte[] duplicate=body.clone();
+        System.arraycopy(duplicate,body.length-38,duplicate,body.length-3,3);
+        reject(()->parse(packet(duplicate)));
+        byte[] wrongGrid=body.clone();wrongGrid[7]=7;reject(()->parse(packet(wrongGrid)));
+        byte[] wrongScope=body.clone();wrongScope[4]=2;reject(()->parse(packet(wrongScope)));
+        for(int count:new int[]{0,1,513}){
+            byte[] wrong=body.clone();wrong[10]=(byte)(count>>8);wrong[11]=(byte)count;
+            reject(()->parse(packet(wrong)));
+        }
+        byte[] singleton=Arrays.copyOf(body,body.length-35);singleton[11]=1;
+        reject(()->parse(packet(singleton)));
+        byte[] mixed=DesktopSnapshot.combine(desktop,image).encode();
+        for(int version:new int[]{4,6,8,11,13,14,16,17,20}){
+            byte[] wrong=Arrays.copyOf(mixed,mixed.length-32);wrong[3]=(byte)version;
+            reject(()->parse(packet(wrong)));
+        }
+        DesktopSnapshot full=new DesktopSnapshot(0,false,DesktopSnapshot.Options.EMPTY,6);
+        for(int i=0;i<512;i++) full.add(new DesktopSnapshot.Spot("synthetic/Main",i/16,i%16,0));
+        check(Arrays.equals(full.encode(),parse(full.encode()).encode()));
+        System.out.println("MMD18/19 repeated positions: 7 grids x 2 options x 7 selections, malformed/legacy rejection, 512-record bound PASS");
+    }
+
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);
         DesktopSnapshot desktop = new DesktopSnapshot(135, true);
@@ -192,6 +243,7 @@ public class MixedManagedBackupProbe {
         testNativeOptions(dir, image);
         testMenuOptions(dir,image);
         testGridOptions(dir,image);
+        repeatedCopies(dir,image);
         DesktopSnapshot all = DesktopSnapshot.combine(desktop, image);
         for (int mask = 1; mask <= 7; mask++) {
             DesktopSnapshot copy = all.select(mask);

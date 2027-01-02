@@ -124,6 +124,36 @@ final class ManagedNotesEnvelopeProbe {
             }
         }
     }
+    static void repeatedCopies(ManagedNotesArchive notes) throws Exception {
+        DesktopSnapshot jpeg=DesktopSnapshot.wallpaper(new byte[]{-1,-40,17,18,-1,-39});
+        DesktopSnapshot webp=DesktopSnapshot.wallpaper(java.util.Base64.getDecoder().decode(WEBP[0]));
+        for(int grid=0;grid<=6;grid++) for(DesktopSnapshot image:new DesktopSnapshot[]{jpeg,webp}){
+            DesktopSnapshot desktop=new DesktopSnapshot(5,false,DesktopSnapshot.Options.EMPTY.with(32,1),grid);
+            desktop.add(new DesktopSnapshot.Spot("synthetic/Main",2,0,1));
+            desktop.add(new DesktopSnapshot.Spot("synthetic/Main",1,1,0));
+            DesktopSnapshot mixed=DesktopSnapshot.combine(desktop,image);
+            byte[] wire=mixed.encode();
+            check(wire[3]==(image==jpeg?19:20));
+            ManagedBackupCopy all=new ManagedBackupCopy(mixed,notes);
+            for(int scope=1;scope<=15;scope++){
+                ManagedBackupCopy part=all.select(scope);
+                byte[] selected=part.encode();
+                ManagedBackupCopy reopened=read(selected);
+                check(reopened.sections==scope&&Arrays.equals(selected,reopened.encode()));
+                check(reopened.desktop==null||(reopened.desktop.spots.size()==((scope&1)==0?0:2)
+                        &&reopened.desktop.gridId==((scope&2)==0?0:grid)));
+                check(ManagedBackupCopy.declaredSections(new ByteArrayInputStream(selected),selected.length)==scope);
+                if((scope&8)!=0){
+                    reject(()->DesktopSnapshot.read(prefixOnly(selected,4)));
+                    check(ManagedBackupCopy.declaredSections(prefixOnly(selected,13),selected.length)==scope);
+                }
+            }
+            for(int version:new int[]{11,14,16,17,image==jpeg?20:19}){
+                byte[] wrong=Arrays.copyOf(wire,wire.length-32);wrong[3]=(byte)version;
+                reject(()->read(packet(wrong)));
+            }
+        }
+    }
     public static void main(String[] args) throws Exception {
         byte[] notesWire = ManagedNotesFixture.wire();
         ManagedNotesArchive notes = ManagedNotesArchive.decode(notesWire);
@@ -132,6 +162,7 @@ final class ManagedNotesEnvelopeProbe {
 
         webp(notes);
         gridCopies(notes);
+        repeatedCopies(notes);
         DesktopSnapshot home = new DesktopSnapshot(135, true,
                 DesktopSnapshot.Options.EMPTY.with(1, 100).with(32, 1));
         home.add(new DesktopSnapshot.Spot("synthetic/Only", 2, 1, 3));

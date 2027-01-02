@@ -64,6 +64,8 @@ public final class ComponentName {
 public final class Intent {
     private final ComponentName name;
     private Intent(ComponentName name) { this.name = name; }
+    public String toUri(int flags) { return name.flattenToString(); }
+    public static Intent fromComponent(ComponentName name) { return new Intent(name); }
     public ComponentName getComponent() { return name; }
     public static Intent parseUri(String value, int flags) throws java.net.URISyntaxException {
         if (!value.contains("/")) throw new java.net.URISyntaxException(value, "fixture component");
@@ -131,9 +133,28 @@ public final class LauncherProvider {
 }""",
     "com/android/launcher3/LauncherAppState.java": """package com.android.launcher3;
 class LauncherAppState {
+    static LauncherAppState getInstance(android.content.Context c) { return new LauncherAppState(); }
+    IconCache getIconCache() { return new IconCache(); }
     static InvariantDeviceProfile profile = new InvariantDeviceProfile(0,4,4);
     static InvariantDeviceProfile getIDP(android.content.Context c) { return profile; }
 }""",
+    "com/android/launcher3/AppInfo.java": """package com.android.launcher3;
+import android.content.Intent;
+import android.content.pm.LauncherActivityInfo;
+import android.os.UserHandle;
+final class AppInfo {
+    String title; byte[] iconBitmap;
+    AppInfo(LauncherActivityInfo info, UserHandle user, boolean quiet){}
+    static Intent makeLaunchIntent(LauncherActivityInfo info){return Intent.fromComponent(info.getComponentName());}
+}
+""",
+    "com/android/launcher3/IconCache.java": """package com.android.launcher3;
+final class IconCache {
+    void getTitleAndIcon(AppInfo app,android.content.pm.LauncherActivityInfo info,boolean low){
+        app.title=info.getComponentName().getPackageName();app.iconBitmap=new byte[]{1,2,3};
+    }
+}
+""",
     "com/android/launcher3/InvariantDeviceProfile.java": """package com.android.launcher3;
 class InvariantDeviceProfile {
     final int desktopGridId, numColumns, numRows; int numHotseatIcons = 5;
@@ -142,6 +163,7 @@ class InvariantDeviceProfile {
 }""",
     "com/android/launcher3/Utilities.java": """package com.android.launcher3;
 class Utilities implements android.content.SharedPreferences {
+    static byte[] flattenBitmap(byte[] icon){return icon;}
     static final java.util.Map<String,Object> legacy = new java.util.HashMap<>();
     static Utilities getPrefs(android.content.Context c) { return new Utilities(); }
     public boolean contains(String key) { return legacy.containsKey(key); }
@@ -248,11 +270,14 @@ def initialize(db, role=None):
         CREATE TABLE workspaceScreens(_id INTEGER PRIMARY KEY, screenRank INTEGER NOT NULL);
         CREATE TABLE favorites(_id INTEGER PRIMARY KEY, itemType INTEGER, container INTEGER,
              screen INTEGER, cellX INTEGER, cellY INTEGER, spanX INTEGER, spanY INTEGER,
-             profileId INTEGER, intent TEXT, appWidgetId INTEGER, modified INTEGER);
+             profileId INTEGER, intent TEXT, appWidgetId INTEGER, modified INTEGER,
+             title TEXT, iconPackage TEXT, iconResource TEXT, icon BLOB,
+             restored INTEGER NOT NULL DEFAULT 0, rank INTEGER NOT NULL DEFAULT 0,
+             options INTEGER NOT NULL DEFAULT 0, appWidgetProvider TEXT);
         CREATE TABLE desktop_v1(id INTEGER PRIMARY KEY, flags INTEGER NOT NULL);
         INSERT INTO desktop_v1 VALUES (1,37);
         INSERT INTO workspaceScreens VALUES (0,0),(8,1),(13,2);
-        INSERT INTO favorites VALUES
+        INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES
           (1,0,-100,8,0,0,1,1,7,'alpha/Main',-1,0),
           (2,0,-100,13,2,1,1,1,7,'beta/Main',-1,0),
           (3,0,-101,2,2,0,1,1,7,'dock/Main',-1,0),
@@ -274,7 +299,7 @@ def add_role(db, role):
         INSERT INTO workspaceScreens VALUES (1000,0);
         CREATE TABLE desktop_companion_topology_v1(id INTEGER PRIMARY KEY, revision INTEGER, present INTEGER, defaultHome INTEGER);
         INSERT INTO desktop_companion_topology_v1 VALUES (1,1,1,1000);
-        INSERT INTO favorites VALUES
+        INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES
           (30,0,-100,1000,0,0,1,1,7,'alpha/Main',-1,0),
           (31,4,-100,1000,1,0,7,2,7,NULL,704,0),
           (32,0,-100,1000,0,3,1,1,7,'not-an-ordinary-component',-1,0);
@@ -329,6 +354,16 @@ class DesktopBackupTopologyTest(unittest.TestCase):
                             db.execute("SELECT * FROM favorites ORDER BY _id").fetchall(),
                             db.execute("SELECT * FROM desktop_v1 ORDER BY id").fetchall())
 
+            case("repeat-save", opened("repeat-save"))
+            case("repeat-old-preview", opened("repeat-old-preview"))
+            repeat_roundtrip = opened("repeat-roundtrip")
+            case("repeat-roundtrip", repeat_roundtrip)
+            case("repeat-cold", repeat_roundtrip)
+            for repeated in ("repeat-custom","repeat-ambiguous","repeat-fewer","repeat-extra",
+                             "repeat-stale-metadata","repeat-stale-id","repeat-rollback","repeat-readback",
+                             "repeat-grid"):
+                case(repeated, opened(repeated))
+            case("repeat-typed", opened("repeat-typed", "parked"))
             grid_settings = opened("grid-settings")
             grid_both = opened("grid-both")
             case("grid-settings", grid_settings)
@@ -541,7 +576,7 @@ class DesktopBackupTopologyTest(unittest.TestCase):
                 db.executescript("""
                     UPDATE favorites SET itemType=1 WHERE _id IN (1,2,21);
                     DELETE FROM favorites WHERE _id IN (1,2,20,21);
-                    INSERT INTO favorites VALUES
+                    INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES
                       (40,4,-100,8,0,0,4,4,7,NULL,707,0),
                       (41,4,-100,13,0,0,4,4,7,NULL,708,0);
                 """)

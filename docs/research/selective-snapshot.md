@@ -11,8 +11,76 @@
 ## Local contract
 
 - [Picker and preview](../../app/src/main/java/com/android/launcher3/DesktopTools.java): default Home and Settings on, Wallpaper opt-in; never proceed with none. The [named copy form](#named-backup-creation) owns the output document. The [M160 panel](#restore-preview-and-result) reads and validates the selected local source before offering supported sections and requiring a separate confirmation.
-- [Format](../../app/src/main/java/com/android/launcher3/DesktopSnapshot.java): without explicit native visual options, both sections retain v1 byte-for-byte. Single-section v2 changes the version word to 0x4d4d4402 and adds one category byte before the v1 flags byte. Only **1** (Home, flags zero) and **2** (Settings, widget bit and pin count zero) are valid. Both retain the existing bounded fixed-width positions, duplicate checks and SHA-256 trailer. No category widening. A legacy settings-only file is 41 bytes. The checksum cannot authenticate a file. Component fingerprints can reveal which apps are pinned.
+- [Format](../../app/src/main/java/com/android/launcher3/DesktopSnapshot.java): without explicit native visual options or repeated app placements, both sections retain v1 byte-for-byte. Single-section v2 changes the version word to 0x4d4d4402 and adds one category byte before the v1 flags byte. Only **1** (Home, flags zero) and **2** (Settings, widget bit and pin count zero) are valid. Both retain the existing bounded fixed-width positions, duplicate checks and SHA-256 trailer. No category widening. A legacy settings-only file is 41 bytes. The checksum cannot authenticate a file. Component fingerprints can reveal which apps are pinned.
 - [Apply](../../app/src/main/java/com/android/launcher3/DesktopStore.java): only Home resolves the current profile's individually pinned apps and reads a widget reminder. Still-pinned matches use the existing allocator. With no matches, Home alone shows a notice without an apply action. A widget reminder is shown only for a restorable Home scope. A mixed restore can still apply Settings without planning moves. No import of raw widget IDs, intents, folder contents, credentials or app data. Only Settings reads and writes the eight personalization switches and the [explicit native options](#native-settings-in-a-selective-copy). Compare the selected state again inside the same launcher transaction; settings, flags and eligible pin writes commit or roll back together. Shortcut pool and changes outside the selected scope are not overwritten. Only an explicit versioned saved Settings grid can change the selected profile; earlier copies or Home-only cannot.
+
+### Repeated ordinary app positions in a selective Home copy
+
+**PROVISIONAL #14 / #12 / #33, M159–M161.** The original
+[accessibility Add action](../../reference/source/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java#L139-L159)
+creates a fresh shortcut for an app and inserts it through the launcher model.
+[MimikkoBackupManager.agr](../../reference/source/def/MimikkoBackupManager.java#L41-L45)
+registers the native launcher database alongside other databases. These paths
+support retaining distinct ordinary placements; they do not establish that our
+local position-only format is an original archive or authorize copying the
+original database.
+
+The maintained Home copy previously required a unique component fingerprint.
+Two eligible rows representing the same app (including a desktop and dock
+placement) made the entire save fail. Reviewing an older, singleton copy could
+also fail merely because the current Home contained both rows. The new
+record retains each distinct occupied destination, not a single row per app.
+
+**Local MMD18 (0x4d4d4412).** A repeated-only version requires at least one
+repeated component digest, unique coordinates and 2–512 records. Its
+explicit Home or Home+Settings scope, two-byte options mask with the same
+ordered unsigned option values, optional selected grid ID (0 for absent),
+flags, widget-notice bit and two-byte count precede the existing 35-byte
+digest/page/x/y records. Records are sorted by unsigned digest, then
+normalized page, x and y. SHA-256 bounds/integrity and the existing valid
+position restrictions remain. Home-only drops all Settings fields. Older
+MMD1–17 encodings and their rejection of repeated digests remain unchanged.
+MMD19 and MMD20 use only the canonical MMD18 desktop child and the existing
+MMD3 JPEG or MMD10 WebP child respectively, with the existing length and hash
+scheme. The private MMD9 Notes wrapper retains its separate managed entry,
+canonical category projection and external-decoder refusal.
+
+**Review and apply.** Capture positions for all eligible distinct rows
+without exporting native IDs, labels, intents, icons, local metadata or
+other private data. On review, reserve same-component exact-coordinate
+matches first, including customized rows. A unique remaining pair may move
+while retaining its own metadata. Multiple remaining candidates must be
+interchangeable from their local native metadata; a singleton with several
+possible saved destinations must have the ordinary native default identity
+witness before deterministic matching. Ambiguous customized assignments
+cannot proceed as a Home restore; a separately chosen Settings-only restore
+remains available. If fewer rows exist than saved positions, only actual
+matched rows count; restore never recreates missing shortcuts. Extra current
+rows, folder contents, widgets and protected role/profile rows remain outside
+the matched move set.
+
+The existing model-thread transaction rechecks the reviewed wire, every
+eligible local identity and metadata, exact current placement, page topology
+and grid state before writes, then verifies repeated row identity and
+placement/readback before commit. The chosen-grid path uses the existing
+combined allocation and commit; a conflicting fixed occupant is not
+displaced to invent a saved placement. A failed or stale restore rolls back
+and requires fresh review. No user app list, label, raw native row or icon
+is serialized; component fingerprints retain the existing disclosure caveat.
+
+[Verified, isolated host] Actual disposable file SQLite against the maintained
+Java store (source/target 8) reproduced both parent failures and verifies
+dock+desktop repeated save, review, move, restore and cold reopen. Controls
+include exact customized no-op and unique movement, ambiguity refusal,
+fewer/extra candidates, metadata and identity changes, rollback and failed
+readback, grid change, protected role/profile/folder rows, and an older
+singleton document against repeated current rows. The mixed shelf and private
+Notes probes verify MMD18–20 canonical versions, 98 repeated JPEG projections,
+malformed records, the 512-position bound and private MMD9 projections.
+JUnit checks strict old/new decoding and canonical ordering. The adjacent
+native M160 Activity scope compiles against API 35 with isolated peers.
+Installed provider behavior, actual gesture/restart on Android, complete APK
+and paired official 2.7.6 fidelity remain **NOT_RUN**.
 
 ### Native settings in a selective copy
 

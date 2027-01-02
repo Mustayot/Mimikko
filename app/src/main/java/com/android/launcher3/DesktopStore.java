@@ -22,6 +22,9 @@ import com.android.launcher3.WorkspaceGrid.Item;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -29,6 +32,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /** The settings row lives in the same transaction as position updates, not a preferences mirror. */
 public final class DesktopStore {
@@ -340,19 +345,154 @@ public final class DesktopStore {
         current = value;
     }
 
+    /** Native row identity is private transient review evidence, never part of the wire. */
+    private static final class LocalPin {
+        final Spot spot;
+        final long id, owner, screen;
+        final int container, cellX, cellY;
+        // Intent, title, icon package/resource/digest, restored, rank, options,
+        // widget ID/provider. The icon bytes themselves are not retained.
+        final List<String> metadata;
+        final LauncherActivityInfo activity;
+
+        LocalPin(Spot spot, long id, long owner, long screen, int container, int cellX, int cellY,
+                List<String> metadata, LauncherActivityInfo activity) {
+            this.spot = spot;
+            this.id = id;
+            this.owner = owner;
+            this.screen = screen;
+            this.container = container;
+            this.cellX = cellX;
+            this.cellY = cellY;
+            this.metadata = Collections.unmodifiableList(new ArrayList<>(metadata));
+            this.activity = activity;
+        }
+
+        boolean interchangeable(LocalPin other) {
+            return owner == other.owner && spot.fingerprint.equals(other.spot.fingerprint)
+                    && metadata.equals(other.metadata);
+        }
+
+        @Override public boolean equals(Object object) {
+            if (!(object instanceof LocalPin)) return false;
+            LocalPin other = (LocalPin) object;
+            return id == other.id && owner == other.owner && screen == other.screen
+                    && container == other.container && cellX == other.cellX && cellY == other.cellY
+                    && spot.key().equals(other.spot.key()) && metadata.equals(other.metadata);
+        }
+
+        @Override public int hashCode() {
+            return Objects.hash(id, owner, screen, container, cellX, cellY, spot.key(), metadata);
+        }
+    }
+
+    private static String digest(String value) {
+        if (value == null) return null;
+        try {
+            return new String(MessageDigest.getInstance("SHA-256").digest(
+                    value.getBytes(StandardCharsets.UTF_8)), StandardCharsets.ISO_8859_1);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    private static String iconDigest(byte[] bytes) {
+        if (bytes == null) return null;
+        char[] hex = new char[bytes.length * 2];
+        final String digits = "0123456789ABCDEF";
+        for (int i = 0; i < bytes.length; i++) {
+            hex[i * 2] = digits.charAt((bytes[i] & 255) >>> 4);
+            hex[i * 2 + 1] = digits.charAt(bytes[i] & 15);
+        }
+        return digest(new String(hex));
+    }
+
+    // Only needed for a singleton live candidate with several non-exact saved
+    // destinations. The current native AppInfo/icon-cache witness is local;
+    // never infer a customized item's old destination from its digest alone.
+    private boolean ordinary(LocalPin pin) {
+        try {
+            List<String> m = pin.metadata;
+            AppInfo app = new AppInfo(pin.activity, pin.activity.getUser(), false);
+            if (!Objects.equals(m.get(0), AppInfo.makeLaunchIntent(pin.activity).toUri(0))
+                    || m.get(2) != null || m.get(3) != null
+                    || !"0".equals(m.get(5)) || !"0".equals(m.get(6)) || !"0".equals(m.get(7))
+                    || !"-1".equals(m.get(8)) || m.get(9) != null) return false;
+            LauncherAppState.getInstance(context).getIconCache().getTitleAndIcon(app, pin.activity, false);
+            return (m.get(1) == null || Objects.equals(m.get(1), app.title == null ? null : app.title.toString()))
+                    && (m.get(4) == null || (app.iconBitmap != null
+                            && m.get(4).equals(iconDigest(Utilities.flattenBitmap(app.iconBitmap)))));
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    /** Match exact positions first across every digest, then only distinct provably safe rows. */
+    private Preview assign(DesktopSnapshot desired, Preview current) throws IOException {
+        Map<String, Long> assigned = new LinkedHashMap<>();
+        Map<String, List<Spot>> requested = new LinkedHashMap<>();
+        Map<String, List<LocalPin>> candidates = new LinkedHashMap<>();
+        java.util.Set<Long> used = new HashSet<>();
+        List<Spot> ordered = new ArrayList<>(desired.spots.values());
+        ordered.sort(DesktopSnapshot.SPOT_ORDER);
+        for (Spot spot : ordered) {
+            LocalPin exact = current.pins.get(spot.key());
+            if (exact != null) {
+                if (!used.add(exact.id)) throw new IOException("Invalid reviewed pin identity");
+                assigned.put(spot.key(), exact.id);
+            } else {
+                requested.computeIfAbsent(spot.fingerprint, key -> new ArrayList<>()).add(spot);
+            }
+        }
+        for (LocalPin pin : current.pins.values()) {
+            if (!used.contains(pin.id)) {
+                candidates.computeIfAbsent(pin.spot.fingerprint, key -> new ArrayList<>()).add(pin);
+            }
+        }
+        for (Map.Entry<String, List<Spot>> entry : requested.entrySet()) {
+            List<Spot> destinations = entry.getValue();
+            List<LocalPin> rows = candidates.get(entry.getKey());
+            if (rows == null || rows.isEmpty()) continue;
+            rows.sort((left, right) -> {
+                int order = DesktopSnapshot.SPOT_ORDER.compare(left.spot, right.spot);
+                return order != 0 ? order : Long.compare(left.id, right.id);
+            });
+            if (rows.size() == 1 && destinations.size() > 1) {
+                if (!ordinary(rows.get(0))) throw new IOException("Ambiguous repeated app positions");
+            } else if (rows.size() > 1) {
+                LocalPin first = rows.get(0);
+                for (LocalPin row : rows) {
+                    if (!first.interchangeable(row)) throw new IOException("Ambiguous repeated app positions");
+                }
+            }
+            // Exact matches are already reserved. A single residual pair may
+            // move even a customized row, preserving its unexported metadata.
+            for (int i = 0; i < Math.min(rows.size(), destinations.size()); i++) {
+                if (!used.add(rows.get(i).id)) throw new IOException("Invalid reviewed pin identity");
+                assigned.put(destinations.get(i).key(), rows.get(i).id);
+            }
+        }
+        return new Preview(current.local, assigned, current.pins, current.pages,
+                current.topology, current.gridState, current.gridSource, desired.encode());
+    }
+
     static final class Preview {
         final DesktopSnapshot local;
         final Map<String, Long> matches;
+        private final Map<String, LocalPin> pins;
+        private final byte[] reviewedWire;
         final List<Long> pages;
         final BackupTopology topology;
         final DesktopGridStore.RestoreState gridState;
         final InvariantDeviceProfile gridSource;
 
-        Preview(DesktopSnapshot local, Map<String, Long> matches, List<Long> pages,
+        Preview(DesktopSnapshot local, Map<String, Long> matches, Map<String, LocalPin> pins, List<Long> pages,
                 BackupTopology topology, DesktopGridStore.RestoreState gridState,
-                InvariantDeviceProfile gridSource) {
+                InvariantDeviceProfile gridSource, byte[] reviewedWire) {
             this.local = local;
-            this.matches = matches;
+            this.matches = Collections.unmodifiableMap(new LinkedHashMap<>(matches));
+            this.pins = Collections.unmodifiableMap(new LinkedHashMap<>(pins));
+            this.reviewedWire = reviewedWire == null ? null : reviewedWire.clone();
             this.pages = pages;
             this.topology = topology;
             this.gridState = gridState;
@@ -368,7 +508,7 @@ public final class DesktopStore {
         void checkDestinations(DesktopSnapshot desired) throws IOException {
             if (topology == null) return; // Keep the explicit legacy placement fallback.
             for (Spot spot : desired.spots.values()) {
-                if (spot.page >= pages.size() && matches.containsKey(spot.fingerprint)) {
+                if (spot.page >= pages.size() && matches.containsKey(spot.key())) {
                     throw new IOException("Ordinary backup page is no longer available");
                 }
             }
@@ -382,7 +522,8 @@ public final class DesktopStore {
     }
 
     Preview previewRestore(DesktopSnapshot desired) throws IOException {
-        Preview result = scan(desired.sections, desired.options.mask, desired.gridId != 0, desired.gridId != 0);
+        Preview result = assign(desired, scan(desired.sections, desired.options.mask,
+                desired.gridId != 0, desired.gridId != 0));
         result.checkDestinations(desired);
         if (desired.gridId != 0) checkGridSpots(desired, result.gridSource);
 
@@ -435,7 +576,7 @@ public final class DesktopStore {
         }
         if (sections == DesktopSnapshot.SETTINGS) {
             return new Preview(new DesktopSnapshot(flags, false, options, gridId).select(sections),
-                    new LinkedHashMap<>(), Collections.emptyList(), topology, gridState, gridSource);
+                    Collections.emptyMap(), Collections.emptyMap(), Collections.emptyList(), topology, gridState, gridSource, null);
         }
         if (sections != DesktopSnapshot.HOME && sections != DesktopSnapshot.BOTH) throw new IOException();
         List<Long> pages;
@@ -459,9 +600,12 @@ public final class DesktopStore {
         LauncherApps apps = context.getSystemService(LauncherApps.class);
         if (apps == null) throw new IOException();
         Map<String, Long> matches = new LinkedHashMap<>();
+        Map<String, LocalPin> pins = new LinkedHashMap<>();
+        Set<Long> nativeIds = new HashSet<>();
         boolean widgets = false;
         List<Spot> spots = new ArrayList<>();
-        try (Cursor c = db.rawQuery("SELECT _id,itemType,container,screen,cellX,cellY,intent "
+        try (Cursor c = db.rawQuery("SELECT _id,itemType,container,screen,cellX,cellY,intent,title,iconPackage,iconResource,"
+                + "CASE WHEN icon IS NULL THEN NULL ELSE hex(icon) END,restored,rank,options,appWidgetId,appWidgetProvider "
                 + "FROM favorites WHERE profileId=? AND container IN (?,?) AND spanX=1 AND spanY=1 "
                 + "AND itemType=? ORDER BY _id", new String[]{String.valueOf(owner),
                 String.valueOf(CONTAINER_DESKTOP), String.valueOf(CONTAINER_HOTSEAT),
@@ -471,13 +615,23 @@ public final class DesktopStore {
                 if ((!dock && topology != null && c.getLong(3) == topology.rolePage)
                         || c.isNull(6)) continue;
                 ComponentName name = Intent.parseUri(c.getString(6), 0).getComponent();
-                if (name == null || !available(apps, user, name)) continue;
+                LauncherActivityInfo activity = name == null ? null : available(apps, user, name);
+                if (activity == null) continue;
                 int page = dock ? DesktopSnapshot.DOCK : pages.indexOf(c.getLong(3));
                 if (!dock && page < 0) throw new IOException();
                 Spot spot = new Spot(name.flattenToString(), page, dock ? c.getInt(3) : c.getInt(4),
                         dock ? 0 : c.getInt(5));
+                List<String> metadata = new ArrayList<>(10);
+                for (int column = 6; column <= 15; column++) {
+                    String value = c.isNull(column) ? null : c.getString(column);
+                    metadata.add(column == 10 ? digest(value) : value);
+                }
+                long id = c.getLong(0);
+                if (id < 0 || !nativeIds.add(id) || pins.put(spot.key(), new LocalPin(spot,
+                        id, owner, c.getLong(3), c.getInt(2), c.getInt(4), c.getInt(5),
+                        metadata, activity)) != null) throw new IOException("Invalid desktop pin identity");
                 spots.add(spot);
-                matches.put(spot.fingerprint, c.getLong(0));
+                matches.put(spot.key(), id);
             }
         } catch (URISyntaxException badRow) {
             throw new IOException(badRow);
@@ -494,16 +648,20 @@ public final class DesktopStore {
         }
         DesktopSnapshot local = new DesktopSnapshot(flags, widgets, options, gridId).select(sections);
         for (Spot spot : spots) local.add(spot);
-        return new Preview(local, matches, pages, topology, gridState, gridSource);
+        if (helper.getDefaultUserSerial() != owner || !user.equals(users.getUserForSerialNumber(owner))
+                || !users.isUserUnlocked(user) || users.isQuietModeEnabled(user)) {
+            throw new IOException("Desktop profile changed during review");
+        }
+        return new Preview(local, matches, pins, pages, topology, gridState, gridSource, null);
     }
 
-    private boolean available(LauncherApps apps, UserHandle user, ComponentName name) {
+    private LauncherActivityInfo available(LauncherApps apps, UserHandle user, ComponentName name) {
         // Only resolve local pinned targets, never enumerate based on data from a document.
         for (LauncherActivityInfo info : apps.getActivityList(name.getPackageName(), user)) {
             if (user.equals(info.getUser()) && name.equals(info.getComponentName())
-                    && apps.isActivityEnabled(name, user)) return true;
+                    && apps.isActivityEnabled(name, user)) return info;
         }
-        return false;
+        return null;
     }
 
     enum RestoreChange { NO_CHANGE, REBIND, REINFLATE }
@@ -531,13 +689,16 @@ public final class DesktopStore {
         boolean gridChanged = gridRequested && profile.desktopGridId != chosen.id;
         db.beginTransaction();
         try {
-            Preview now = scanInside(desired.sections, desired.options.mask, gridRequested, gridRequested);
-            if (!prior.sameTopology(now) || !Arrays.equals(prior.local.encode(), now.local.encode())
-                    || !prior.matches.equals(now.matches) || !prior.pages.equals(now.pages)
-                    || (gridRequested && (prior.gridState == null || now.gridSource != profile
-                            || !prior.gridState.same(now.gridState)))) {
+            Preview current = scanInside(desired.sections, desired.options.mask, gridRequested, gridRequested);
+            if (prior == null || !Arrays.equals(prior.reviewedWire, desired.encode())
+                    || !prior.sameTopology(current) || !Arrays.equals(prior.local.encode(), current.local.encode())
+                    || !prior.pins.equals(current.pins) || !prior.pages.equals(current.pages)
+                    || (gridRequested && (prior.gridState == null || current.gridSource != profile
+                            || !prior.gridState.same(current.gridState)))) {
                 throw new IOException("Reopen preview");
             }
+            Preview now = assign(desired, current);
+            if (!prior.matches.equals(now.matches)) throw new IOException("Reopen preview");
             now.checkDestinations(desired);
             if (gridRequested) checkGridSpots(desired, profile);
             int sections = desired.restorableSections(now.matches.keySet());
@@ -557,8 +718,7 @@ public final class DesktopStore {
                 if (grid != null) {
                     reload = grid.moved;
                 } else {
-                    movePins(desired, now, profile);
-                    reload = true;
+                    reload = movePins(desired, now, profile);
                 }
             }
             if (desired.includes(DesktopSnapshot.SETTINGS)) {
@@ -570,6 +730,7 @@ public final class DesktopStore {
             }
             if (grid != null) {
                 grid.finish(gridChanged);
+                if (desired.repeatedPins() || now.local.repeatedPins()) verifyRepeatedPins(now, null);
                 if (LauncherAppState.getIDP(context) != profile) throw new IOException("Reopen desktop grid preview");
             }
             db.setTransactionSuccessful();
@@ -587,7 +748,7 @@ public final class DesktopStore {
         return reload || optionsWritten != 0 ? RestoreChange.REBIND : RestoreChange.NO_CHANGE;
     }
 
-    private void movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile) throws IOException {
+    private boolean movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile) throws IOException {
         WorkspaceStore workspace = new WorkspaceStore(context, helper);
         List<Item> occupied = workspace.readItems();
         if (now.topology != null) {
@@ -610,7 +771,16 @@ public final class DesktopStore {
                     db.insertOrThrow(WorkspaceScreens.TABLE_NAME, null, values);
                     return page;
                 });
+        boolean repeated = desired.repeatedPins() || now.local.repeatedPins();
+        boolean changed = false;
+        Map<Long, Item> expected = new LinkedHashMap<>();
         for (Item item : moves) {
+            if (expected.put(item.id, item) != null) throw new IOException("Invalid reviewed pin identity");
+            // Repeated copies may have distinct customization, so exact positions
+            // remain fixed without rewriting them. Keep the legacy unique-wire path.
+            if (repeated && occupied.stream().anyMatch(previous -> previous.id == item.id
+                    && previous.page == item.page && previous.x == item.x && previous.y == item.y
+                    && previous.dock == item.dock)) continue;
             ContentValues values = new ContentValues();
             values.put(CONTAINER, item.dock ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP);
             values.put(SCREEN, item.page);
@@ -619,6 +789,33 @@ public final class DesktopStore {
             values.put(MODIFIED, System.currentTimeMillis());
             if (db.update(TABLE_NAME, values, "_id=?", new String[]{String.valueOf(item.id)}) != 1) {
                 throw new IOException("Layout changed");
+            }
+            changed = true;
+        }
+        if (repeated) verifyRepeatedPins(now, expected);
+        return changed;
+    }
+
+    /** Verify all ordinary reviewed identities and metadata before the caller commits.
+     * A grid restore already verifies every native rectangle/rank in RestoreGrid.finish. */
+    private void verifyRepeatedPins(Preview prior, Map<Long, Item> expected) throws IOException {
+        Preview stored = scanInside(DesktopSnapshot.HOME, 0, false, false);
+        Map<Long, LocalPin> rows = new LinkedHashMap<>();
+        for (LocalPin pin : stored.pins.values()) {
+            if (rows.put(pin.id, pin) != null) throw new IOException("Repeated pin readback changed");
+        }
+        if (rows.size() != prior.pins.size()) throw new IOException("Repeated pin count changed");
+        for (LocalPin before : prior.pins.values()) {
+            LocalPin after = rows.get(before.id);
+            if (after == null || !before.interchangeable(after)) throw new IOException("Repeated pin identity changed");
+            if (expected == null) continue;
+            Item move = expected.get(before.id);
+            long page = move == null ? before.screen : move.page;
+            int container = move == null ? before.container : move.dock ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP;
+            int x = move == null ? before.cellX : move.x;
+            int y = move == null ? before.cellY : move.y;
+            if (after.screen != page || after.container != container || after.cellX != x || after.cellY != y) {
+                throw new IOException("Repeated pin placement changed");
             }
         }
     }

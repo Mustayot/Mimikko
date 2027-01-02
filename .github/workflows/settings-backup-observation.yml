@@ -1,0 +1,59 @@
+name: Installed candidate settings backup observation
+on:
+  push:
+    branches: [probe/settings-shelf-forward-ae3b87d]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: [.github/workflows/settings-backup-observation.yml, 'tests/settings-backup-observation/**']
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.ref == 'refs/heads/probe/settings-shelf-forward-ae3b87d' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'probe/settings-shelf-forward-ae3b87d')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            app
+            gradle
+            tests/settings-backup-observation
+            tests/analysis
+            tests/ci
+            tools/analysis
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Verify exact source and isolate synthetic probe
+        run: |
+          test "$(git rev-parse HEAD:app)" = "$(git rev-parse ae3b87da889d499cd1b8890c4a04ce01946fdd42:app)"
+          git diff --exit-code --quiet ae3b87da889d499cd1b8890c4a04ce01946fdd42 HEAD -- . ':!tests/settings-backup-observation' ':!.github/workflows/settings-backup-observation.yml'
+          git archive HEAD -- archived/decoded/assets/china_cities.db $(cat app/guide-inputs.txt) | tar -x
+          python3 -B tools/build/ci_compiler.py
+      - name: Reproduce parent RED and run the scoped forward shelf host test
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          base=$(mktemp -d "$RUNNER_TEMP/shelf-parent.XXXXXX")
+          trap 'rm -rf -- "$base"' EXIT
+          git archive HEAD -- app tests/ci/test_backup_shelf_actions.py tests/analysis/BackupShelfActionsProbe.java.in tests/analysis/ManagedNotesFixture.java.in tools/analysis/java-recovery.py | tar -x -C "$base"
+          for path in app/src/main/java/com/android/launcher3/DesktopTools.java app/src/main/java/com/android/launcher3/BackupShelfView.java; do
+            git show 3338f3f0e854080414c44e140d136748af3b02b4:"$path" > "$base/$path"
+          done
+          if (cd "$base" && python3 -B -m unittest discover -s tests/ci -p test_backup_shelf_actions.py -k test_record_list_actions > "$base/red.log" 2>&1); then
+            echo 'Unexpected parent PASS'; exit 1
+          fi
+          grep -F 'same-started Activity resume omitted or duplicated shelf listing' "$base/red.log"
+          echo 'Parent RED reproduced: same-started shelf omitted a listing'
+          python3 -B -m unittest discover -s tests/ci -p test_backup_shelf_actions.py -k test_record_list_actions
+      - name: Build and run candidate-only settings backup on a clean offline API 28 AVD
+        run: bash tests/settings-backup-observation/run.sh

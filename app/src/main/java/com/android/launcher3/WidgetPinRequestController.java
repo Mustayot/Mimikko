@@ -78,6 +78,7 @@ public final class WidgetPinRequestController {
     private boolean started;
     private boolean consentIssued;
     private int consentSequence;
+    private java.util.function.IntConsumer manualAccepted;
 
     public WidgetPinRequestController(Context ownerContext, Intent incoming) {
         context = ownerContext.getApplicationContext();
@@ -148,7 +149,13 @@ public final class WidgetPinRequestController {
     // The native Home owns the exact rectangle and must recheck it at admission
     // and result delivery. No Activity/view predicate survives in this controller.
     Next beginManual(WidgetPinDestination destination, BooleanSupplier currentDestination) {
-        if (destination == null || !destinationValid(destination, currentDestination)) return Next.FAILED;
+        return beginManual(destination, currentDestination, null);
+    }
+
+    Next beginManual(WidgetPinDestination destination, BooleanSupplier currentDestination,
+            java.util.function.IntConsumer accepted) {
+        if (destination == null || started || !destinationValid(destination, currentDestination)) return Next.FAILED;
+        manualAccepted = accepted;
         return begin(destination, currentDestination);
     }
 
@@ -293,12 +300,17 @@ public final class WidgetPinRequestController {
                         return request.accept(result);
                     }, id -> discardUnused(context, id));
             if (queued) {
+                // Visual identity is published before the native queue can consume the durable
+                // receipt. A failed optional visual handoff cannot revoke a genuine acceptance.
+                try { if (manualAccepted != null) manualAccepted.accept(exact.target.id); }
+                catch (RuntimeException unavailable) { }
                 try { InstallShortcutReceiver.flushInstallQueue(context); }
                 catch (RuntimeException unavailable) { /* The durable receipt remains queued. */ }
             }
             return queued ? Next.QUEUED : Next.FAILED;
         } finally {
             finished = true;
+            manualAccepted = null;
             attempt = null;
             consent = null;
             consentIssued = false;
@@ -315,6 +327,7 @@ public final class WidgetPinRequestController {
 
     public void cancel() {
         finished = true;
+        manualAccepted = null;
         retireAttempt();
     }
 

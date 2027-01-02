@@ -419,3 +419,53 @@ resource linking and Java source/target 8 compilation cover the changed
 native classes with their generated R tables and checked support-compat
 dependency. Full local Gradle, installed pixels, real-device focus/IME
 timing, paired official 2.7.6 and signed-in behavior remain **NOT_RUN**.
+
+### Assistant profile, settings and qualified chooser windows
+
+**PROVISIONAL #11/#15/#33; M122/M123/M124/M126/M127 on Home and dedicated M128.**
+The archived [BaseSkinActivity](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseSkinActivity.java)
+paints committed Custom on its own decor, then delivers its four color roles.
+[MyServantActivity.o](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+sets seven ListItem icon colors, two section marks, the conditional upgrade icon/text
+and exchange normal/pressed colors. The exact archived ax/h3 row mappings are
+ud/f3 role, ue/dg outfit, uf/dh color, uk/l6 voice level, uj/gl language,
+ul/l7 nickname and ui/eg settings. Original h3 style fk is 20dp, with default
+color ge (#fff7657c). The debug-only existing private-art projection pins each
+source vector; stock keeps its existing no-icon fallback. No substitute
+art is introduced.
+
+The maintained profile now colors those admitted row icons and section marks,
+and applies the selected accent to its existing exchange pill, retaining its
+native ripple and refusal semantics. The press-color interpolation of the
+original StateButton remains provisional. The hidden upgrade indicator is not
+invented; the separate Lv 1 label and read-only values remain unchanged. Existing
+white information/data panels are kept as in archived ax. M123
+[MyServantSettingActivity](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java),
+M126 ServantNoticeSettingActivity, M124
+[ServantChooseActivity](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)
+and M127
+[AppearanceListActivity](../../reference/source/com/mimikko/servant/function/appearance/AppearanceListActivity.java)
+inherit the committed page decor. M123's conditional original shake-slider
+accent does not imply recoloring the candidate's existing native switches.
+M124 declares an empty color callback; neither chooser selection marks nor
+status controls are recolored without evidence. Lightweight rules/voice/color
+dialogs remain unchanged.
+
+Each exact full-screen dialog binds the existing PrivatePageSkin owner,
+observes committed revisions while attached/focused, withdraws the private
+paint on cover/detach and closes the lease at dismissal or route retirement.
+Its own window must acquire sticky FLAG_SECURE before private pixels or
+custom chrome are submitted; Home, M128's GL renderer, and unrelated dialogs
+are not painted. This does not admit a role, change its checked outfit,
+promote progression, or modify voice/renderer ownership. The same local
+committed image can reappear on a fresh qualified profile/child owner.
+
+The actual Assistant route's Android-signature harness reproduced the parent
+failure "M122 did not bind committed skin to its exact dialog" on both-route
+navigation. The forward route and chooser probes assert exact separate
+window binding, disposition and existing role/checked/reading-position
+controls. The real PrivatePageSkin/SettingsThemeSurface host scenario
+exercises M203 Apply, original row icons/tints, parent cover, the four child
+windows, late return after native focus loss, secure refusal and Default.
+These are static archived-source and host observations, not installed Android
+pixels, physical role playback, or paired official 2.7.6 acceptance (NOT_RUN).

@@ -1,17 +1,36 @@
 package com.android.launcher3;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 
-/** Exact ordinary-page widget drop. It never chooses another rectangle or creates a screen. */
+/** Exact ordinary pin rectangle; an explicit extra-page drop also freezes its predecessor order. */
 public final class WidgetPinDestination {
+    public static final long NEW_PAGE = -201;
+    private final List<Long> priorPages;
     public final long screen;
     public final int cellX, cellY, columns, rows, spanX, spanY;
 
     public WidgetPinDestination(long screen, int cellX, int cellY, int columns, int rows,
             int spanX, int spanY) {
-        if (screen <= 0 || !fits(cellX, cellY, columns, rows, spanX, spanY)) {
+        this(screen, cellX, cellY, columns, rows, spanX, spanY, null);
+    }
+
+    private WidgetPinDestination(long screen, int cellX, int cellY, int columns, int rows,
+            int spanX, int spanY, List<Long> priorPages) {
+        if ((priorPages == null ? screen <= 0 : screen != NEW_PAGE)
+                || !fits(cellX, cellY, columns, rows, spanX, spanY)) {
             throw new IllegalArgumentException();
         }
+        if (priorPages != null && (priorPages.isEmpty() || priorPages.size() > 1024
+                || !priorPages.contains(0L) || new HashSet<>(priorPages).size() != priorPages.size()
+                || priorPages.stream().anyMatch(id -> id == null || id < 0))) {
+            throw new IllegalArgumentException();
+        }
+        this.priorPages = priorPages == null ? null
+                : Collections.unmodifiableList(new ArrayList<>(priorPages));
         this.screen = screen;
         this.cellX = cellX;
         this.cellY = cellY;
@@ -20,6 +39,16 @@ public final class WidgetPinDestination {
         this.spanX = spanX;
         this.spanY = spanY;
     }
+
+    public static WidgetPinDestination newPage(List<Long> priorPages, int x, int y,
+            int columns, int rows, int spanX, int spanY) {
+        if (priorPages == null) throw new IllegalArgumentException();
+        return new WidgetPinDestination(NEW_PAGE, x, y, columns, rows, spanX, spanY, priorPages);
+    }
+
+    public boolean isNewPage() { return priorPages != null; }
+
+    public List<Long> priorPages() { return priorPages; }
 
     private static boolean fits(int x, int y, int cols, int rows, int sx, int sy) {
         return x >= 0 && y >= 0 && cols > 0 && rows > 0 && sx > 0 && sy > 0
@@ -64,10 +93,11 @@ public final class WidgetPinDestination {
         if (!(other instanceof WidgetPinDestination)) return false;
         WidgetPinDestination d = (WidgetPinDestination) other;
         return screen == d.screen && cellX == d.cellX && cellY == d.cellY
-                && columns == d.columns && rows == d.rows && spanX == d.spanX && spanY == d.spanY;
+                && columns == d.columns && rows == d.rows && spanX == d.spanX && spanY == d.spanY
+                && Objects.equals(priorPages, d.priorPages);
     }
 
     @Override public int hashCode() {
-        return Objects.hash(screen, cellX, cellY, columns, rows, spanX, spanY);
+        return Objects.hash(screen, cellX, cellY, columns, rows, spanX, spanY, priorPages);
     }
 }

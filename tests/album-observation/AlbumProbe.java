@@ -155,7 +155,18 @@ public final class AlbumProbe extends Instrumentation {
             check(auto.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK));return;
         }
         stage="documents-select";
-        docClick(awaitDocText(SyntheticDocuments.title(item)));
+        AccessibilityNodeInfo selected=awaitDocText(SyntheticDocuments.title(item));
+        check(DOCS.contentEquals(selected.getPackageName())&&selected.isVisibleToUser());
+        Rect bounds=new Rect();selected.getBoundsInScreen(bounds);
+        check(!bounds.isEmpty()&&bounds.left>=0&&bounds.top>=0
+            &&bounds.right<=1080&&bounds.bottom<=1920);
+        stage="documents-tap";
+        long t=SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+            MotionEvent e=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,bounds.centerX(),bounds.centerY(),0);
+            e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            sendPointerSync(e);e.recycle();
+        }
         // A single click normally returns an ACTION_OPEN_DOCUMENT result. If
         // multi-select UI is present, only its exact enabled menu-open control is accepted.
         SystemClock.sleep(450);

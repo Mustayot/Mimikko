@@ -55,7 +55,9 @@ public final class ProtectionProbe extends Instrumentation {
             check(ctx.checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED);
             String phase = options.getString("phase", "");
             launchNotebook();
-            if (phase.equals("author")) author(); else if (phase.equals("cold")) cold(); else throw new AssertionError();
+            if (phase.equals("seed")) {seed();stage="backup-before-lock";saveBeforeLock();}
+            else if (phase.equals("author")) author(); else if (phase.equals("backup")) backup();
+            else if (phase.equals("cold")) cold(); else throw new AssertionError();
             stage = "cleanup";
             check(ctx.getContentResolver().getPersistedUriPermissions().isEmpty());
             ui(() -> { page.finish(); return true; });
@@ -460,8 +462,7 @@ public final class ProtectionProbe extends Instrumentation {
         click(this::page,text(page.getString(android.R.string.ok)));await(this::page,namedShelf());finishPage();
     }
     private void author() throws Exception {
-        seed();stage="backup-before-lock";saveBeforeLock();
-        stage="lock-setup";launchNotebook();row(string("book_memos"));list(MARK);
+        stage="lock-setup";row(string("book_memos"));list(MARK);
         lockAction(MARK,"book_lock_action");submitPin("book_pin_setup",true);submitPin("book_pin_again",true);
         redacted();
         stage="protected-search";noSearchLeak();
@@ -477,7 +478,10 @@ public final class ProtectionProbe extends Instrumentation {
         }
         check(refused);click(this::pinWindow,text(page.getString(android.R.string.cancel)));redacted();
         stage="ordinary-unlock-visit";openProtected();back();redacted();
-        stage="ordinary-cover-retires";openProtected();checkCover();finishPage();
+        stage="ordinary-cover-retires";openProtected();checkCover();
+    }
+    private void backup() throws Exception {
+        stage="backup-cold-redaction";row(string("book_memos"));redacted();finishPage();
         stage="refuse-locked-export";refuseExport();
         stage="restore-prior-private-copy";restoreBeforeLock();
         stage="copy-separate";launchNotebook();row(string("book_memos"));

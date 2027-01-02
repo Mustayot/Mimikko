@@ -11,13 +11,13 @@ run_candidate_fixture() {
     expected=$(sha256sum "$work/probe.apk" | cut -d' ' -f1) || return 2
     [[ "$observed" == "$expected" ]] || return 2
     # Exercise private synthetic notes without any permission grant.
-    for phase in author cold; do
+    for phase in seed author backup cold; do
         guest_offline || { report_offline_failure notebook-phase; return 2; }
-        if [[ "$phase" == cold ]]; then adb shell am force-stop org.mimikko.launcher || return 2; fi
+        if [[ "$phase" != seed ]]; then adb shell am force-stop org.mimikko.launcher || return 2; fi
         adb shell am instrument -w -r -e phase "$phase" org.mimikko.observation/.ProtectionProbe > "$work/$phase.log" || return 2
         # Print only fixed test stages and counts. Never output raw Android logs, DB or hierarchy.
         tr -d '\r' < "$work/$phase.log" > "$work/$phase.result"
-        grep -E '^INSTRUMENTATION_RESULT: (probe=(PASS_(author|cold)|FAIL_[a-z-]+)|(checks|line)=[0-9]+)$' "$work/$phase.result" || true
+        grep -E '^INSTRUMENTATION_RESULT: (probe=(PASS_(seed|author|backup|cold)|FAIL_[a-z-]+)|(checks|line)=[0-9]+)$' "$work/$phase.result" || true
         grep -Fqx "INSTRUMENTATION_RESULT: probe=PASS_$phase" "$work/$phase.result" &&
             grep -Fqx 'INSTRUMENTATION_CODE: -1' "$work/$phase.result" || return 1
     done

@@ -83,6 +83,11 @@ final class PhotoReviewViewport {
         return overflow < 0 ? 1 : -1;
     }
 
+    boolean atHorizontalEdge(float dx) {
+        float space = width - imageWidth * scale();
+        return space >= 0 || (dx >= 1 && left >= 0) || (dx <= -1 && left <= space);
+    }
+
     int horizontalRange() { return Math.max(0, Math.round(imageWidth * scale() - width)); }
     int verticalRange() { return Math.max(0, Math.round(imageHeight * scale() - height)); }
 

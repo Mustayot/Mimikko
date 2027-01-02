@@ -114,8 +114,9 @@ A denied check in the single-photo theme album leaves the original choice
 alone and reports the limit. Covered or detached controls do not act;
 focus loss clears the staged pixels and check presentation without changing
 the album. The status overlay and translucent toolbar improve contrast and
-the step buttons preserve accessibility instead of adding original prefetch
-or reproducing support-ViewPager physics. The final **Use this photo** dialog,
+the step buttons preserve accessibility alongside the native pager. See the
+[connected native page journey](photo-review.md#native-album-page-journey) for
+current-first, bounded neighbouring reads and the focus/permission boundary. The final **Use this photo** dialog,
 camera, picker and any actual editor/crop remain separate.
 
 The stage is direct match-parent content in a nonfloating Dialog, not the

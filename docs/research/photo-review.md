@@ -31,10 +31,11 @@ supports those stops, pinch and bounded pan. An accessibility click cycles
 about the center. Only unconsumed outward horizontal drag can change pages;
 pinch, cancellation, and a normal pan cannot confirm a photo. The
 [viewport](../../app/src/main/java/com/android/launcher3/PhotoReviewViewport.java)
-uses a local release threshold rather than reproducing support ViewPager
-inertia. It resets on a new image or size. Zoom is display-only: Use still
+uses a local release threshold in the separate final editor/attachment
+inspection route; Album Preview delegates horizontal movement to Support
+ViewPager instead (below). It resets on a new image or size. Zoom is display-only: Use still
 chooses the full bounded preview, not its visible rectangle. Previous and
-Next also work when an image cannot be read. No adjacent photo is prefetched.
+Next also work when an image cannot be read. The final editor confirmation does not prefetch adjacent photos.
 
 [verified, L3 static] The same attacher’s inner fling runnable sets horizontal and vertical
 scroll bounds from the cropped display rectangle and translates by each scroller update. It
@@ -88,6 +89,59 @@ finger lifts, then displays 0.875× on the middle rebound frame and returns
 to fit. UP, CANCEL and a late frame after interruption do not turn a page
 or add any provider read, pan fling or edit. Android gesture recognition,
 animation frame timing, TalkBack and paired official 2.7.6 are NOT_RUN.
+
+### Native album page journey
+
+[Verified, L1 static structure / L3 static detail] The pinned GalleryActivity
+mQ attaches a Support ViewPager adapter and sets its selected item; the
+[L3 Java listener and bounded offscreen policy](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/GalleryActivity.java)
+synchronize the current check and toolbar ordinal on onPageSelected.
+The folder preview uses its own [page adapter](../../archived/decoded/smali_classes3/def/bcr.smali).
+The album-specific [attacher's drag callback](../../reference/source/com/mimikko/mimikkoui/photo_process/album/widget/photoview/d.java#L329-L346)
+releases the parent intercept at a horizontal boundary, but not while scaling.
+The original [FixViewPager](../../reference/source/com/mimikko/mimikkoui/photo_process/album/widget/photoview/FixViewPager.java)
+guards invalid pointer indexes in interception.
+
+[Provisional] Both maintained granted Album Preview entrances now mount
+[PhotoAlbumPager](../../app/src/main/java/com/android/launcher3/PhotoAlbumPager.java)
+over the existing secure full-window stage. Its Support28 adapter hosts
+independent photo views, so a qualifying horizontal drag moves the native
+page instead of replacing a single bitmap only after release. Native
+selection, Previous/Next and accessibility paging share the same ordinal,
+checkbox and Finish update. Pinch and consumed zoom-pan remain
+photo-owned; an outward zoom edge rebases the native intercept sample so
+already consumed motion cannot turn the page. A second finger after a pager
+drag cancels it to its selected page. These safeguards are provisional,
+not measured original touch thresholds.
+
+The admitted current page receives read priority, followed by at most
+one adjacent source on each side of that selected index. One admitted album read
+is outstanding at a time in the existing bounded executor; a retired provider
+may still be finishing an aborted read. This is a
+deliberately narrower pre-mount limit than the original; page order and
+membership remain immutable for the visit and never enumerate other
+content. Off-range frames are cleared, cancelled reads cannot publish,
+and each presentation checks current grants, including neighbours.
+Cover closes the owner and removes every frame; a focused return creates
+a fresh pager at the remembered ordinal. Explicit Check, Back, and
+the second Finish after a grant loss retain the current selection
+transaction. The separate final Use this photo editor confirmation,
+camera, crop and attachment review retain their single-image behavior.
+No new grant, permission, media playback, or provider destination.
+
+[Verified, host and scoped compile] The photo-review probe exercises actual
+candidate adapter/read/gesture/selection callbacks with synthetic URI,
+motion and pager contract doubles: distinct adjacent frames, offset
+before release, selection on snap, CANCEL/second-finger and zoom-pan
+ownership, rapid reversal, cover/reopen, revoked/stale adjacent frames,
+and explicit Finish. The parent mounted only one photo view and failed
+the native mount assertion. The pinned Support 28.0.0 AAR digest matches
+the repository dependency verification metadata; an isolated JVM
+witness executed the actual library target-selection arithmetic
+(six cases) and OnPageChangeListener dispatch (1, 0, 1), and bytecode
+inspection establishes MOVE scroll/selection separation. Android
+window/event delivery, real provider/codec pixels, native gesture
+physics and paired official 2.7.6 remain **NOT_RUN**.
 
 ## Verification
 

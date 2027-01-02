@@ -12,14 +12,15 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/src/main/java/com/android/launcher3"
 SOURCES = ("PhotoActivity", "PhotoSession", "PhotoReviewDialog", "PhotoReviewLoad",
-           "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation",
+           "PhotoAlbumPager", "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation",
            "PhotoAlbumSelection", "CameraProvider", "CaptureFile")
 DOUBLES = {
     "MotionEvent": """package android.view;
         public class MotionEvent {
             public static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3;
             public static final int ACTION_POINTER_DOWN=5, ACTION_POINTER_UP=6;
-            private final int action, x, y, fingers, secondX, secondY, index;
+            private int action;
+            private final int x, y, fingers, secondX, secondY, index;
             public MotionEvent(int action, int x, int y, int fingers) {
                 this(action,x,y,fingers,0,x,y);
             }
@@ -27,6 +28,9 @@ DOUBLES = {
                 this.action=action; this.x=x; this.y=y; this.fingers=fingers;
                 this.index=index; this.secondX=secondX; this.secondY=secondY;
             }
+            public static MotionEvent obtain(MotionEvent e){ return new MotionEvent(e.action,e.x,e.y,e.fingers,e.index,e.secondX,e.secondY); }
+            public void setAction(int a){ action=a; }
+            public void recycle(){}
             public int getActionMasked(){ return action; }
             public int getPointerCount(){ return fingers; }
             public int getActionIndex(){ return index; }
@@ -169,11 +173,20 @@ DOUBLES = {
             public void setContentView(View view) { content = view; }
             public void startActivityForResult(Intent value, int code) { sent = value; request = code; }
             public void runOnUiThread(Runnable event) { ui.add(event); }
-            public void drain() throws Exception {
+            public void drainUntil(java.util.function.BooleanSupplier ready) throws Exception {
+                long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                while(!ready.getAsBoolean()) {
+                    Runnable event=ui.poll(Math.max(0,end-System.nanoTime()), TimeUnit.NANOSECONDS);
+                    if(event==null) throw new AssertionError("missing selected UI completion");
+                    event.run();
+                }
+            }
+            public Runnable takeUi() throws Exception {
                 Runnable event = ui.poll(5, TimeUnit.SECONDS);
                 if (event == null) throw new AssertionError("missing UI completion");
-                event.run();
+                return event;
             }
+            public void drain() throws Exception { takeUi().run(); }
             public void finish() { finished = true; }
             public boolean isDestroyed() { return destroyed; }
             public boolean isFinishing() { return finished; }
@@ -364,6 +377,9 @@ DOUBLES = {
         public class View {
             private final Context context;
             public final List<View> children = new ArrayList<>();
+            public View parent;
+            public View getParent(){ return parent==null ? this : parent; }
+            public void requestDisallowInterceptTouchEvent(boolean b){ if(parent!=null)parent.requestDisallowInterceptTouchEvent(b); }
             public static final int VISIBLE = 0, GONE = 8;
             public int viewId, visibility = VISIBLE;
             public int top, bottom;
@@ -399,19 +415,97 @@ DOUBLES = {
             public void setPadding(int a, int b, int c, int d) {}
             public void setFitsSystemWindows(boolean fits) {}
             public void setContentDescription(CharSequence name) {}
-            public void addView(View child, Object... params) { children.add(child); }
+            public void addView(View child, Object... params) { children.add(child); child.parent=this; }
+            public void removeView(View child) { children.remove(child); child.parent=null; }
             public void setEnabled(boolean value) { enabled = value; }
             public void setOnClickListener(Consumer<View> value) { click = value; }
             public void tap() { if (enabled) click.accept(this); }
         }""",
+    "Canvas": "package android.graphics; public class Canvas {}",
     "ViewGroup": """package android.view;
         public class ViewGroup extends View {
             public ViewGroup(android.content.Context c) { super(c); }
+            protected void dispatchDraw(android.graphics.Canvas canvas) {}
             public static class LayoutParams {
                 public static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
                 public final int width, height;
                 public LayoutParams(int width, int height) { this.width = width; this.height = height; }
             }
+        }""",
+    "PagerAdapter": """package android.support.v4.view;
+        import android.view.*;
+        public abstract class PagerAdapter {
+            public abstract int getCount();
+            public abstract boolean isViewFromObject(View v,Object o);
+            public abstract Object instantiateItem(ViewGroup parent,int pos);
+            public abstract void destroyItem(ViewGroup parent,int pos,Object o);
+        }""",
+    "ViewPager": """package android.support.v4.view;
+        import android.content.Context;
+        import android.graphics.Canvas;
+        import android.view.*;
+        import java.util.*;
+        public class ViewPager extends ViewGroup {
+            private PagerAdapter adapter;
+            private final Map<Integer,Object> pages=new TreeMap<>();
+            private SimpleOnPageChangeListener listener;
+            private int current, limit=1;
+            private float down;
+            public boolean disallowed, dragging;
+            public int offset;
+            public ViewPager(Context c){super(c);}
+            public static class SimpleOnPageChangeListener {
+                public void onPageSelected(int position){}
+                public void onPageScrolled(int position,float fraction,int pixels){}
+            }
+            public void addOnPageChangeListener(SimpleOnPageChangeListener l){listener=l;}
+            public void setOffscreenPageLimit(int n){limit=n;}
+            public void setAdapter(PagerAdapter value){
+                if(adapter!=null)for(Map.Entry<Integer,Object> p:pages.entrySet())
+                    adapter.destroyItem(this,p.getKey(),p.getValue());
+                pages.clear(); adapter=value;current=0;
+                if(adapter!=null)populate();
+            }
+            private void populate(){
+                for(int i=Math.max(0,current-limit);i<Math.min(adapter.getCount(),current+limit+1);i++)
+                    if(!pages.containsKey(i))pages.put(i,adapter.instantiateItem(this,i));
+                for(Iterator<Map.Entry<Integer,Object>> it=pages.entrySet().iterator();it.hasNext();){
+                    Map.Entry<Integer,Object> p=it.next();
+                    if(Math.abs(p.getKey()-current)>limit){adapter.destroyItem(this,p.getKey(),p.getValue());it.remove();}
+                }
+            }
+            public void onWindowFocusChanged(boolean focused){this.focused=focused;}
+            public int getCurrentItem(){return current;}
+            public void setCurrentItem(int index,boolean smooth){
+                if(adapter==null||index<0||index>=adapter.getCount()||index==current)return;
+                current=index;populate();offset=0;
+                if(listener!=null)listener.onPageSelected(index);
+            }
+            public View selectedView(){return viewAt(current);}
+            public View viewAt(int index){
+                for(View child:children) if(adapter.isViewFromObject(child,pages.get(index)))return child;
+                throw new AssertionError("no mounted selected page");
+            }
+            public int desiredHeight(){return children.stream().mapToInt(View::desiredHeight).max().orElse(0);}
+            public void layoutHeight(int top,int height){super.layoutHeight(top,height);for(View child:children)child.layoutHeight(top,height);}
+            @Override public void requestDisallowInterceptTouchEvent(boolean b){disallowed=b;}
+            public boolean onInterceptTouchEvent(MotionEvent e){
+                if(e.getActionMasked()==MotionEvent.ACTION_DOWN){down=e.getX();dragging=false;disallowed=false;}
+                return e.getActionMasked()==MotionEvent.ACTION_MOVE && !disallowed && Math.abs(e.getX()-down)>18;
+            }
+            public boolean onTouchEvent(MotionEvent e){
+                switch(e.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:down=e.getX();break;
+                    case MotionEvent.ACTION_MOVE:dragging=true;offset=(int)(down-e.getX());
+                        if(listener!=null)listener.onPageScrolled(current,Math.abs(offset)/300f,Math.abs(offset));break;
+                    case MotionEvent.ACTION_UP:
+                        if(dragging&&Math.abs(offset)>50)setCurrentItem(current+(offset>0?1:-1),true);
+                        offset=0;dragging=false;break;
+                    case MotionEvent.ACTION_CANCEL:offset=0;dragging=false;break;
+                }
+                return true;
+            }
+            public void redraw(){dispatchDraw(new Canvas());}
         }""",
     "FrameLayout": """package android.widget;
         public class FrameLayout extends android.view.ViewGroup {
@@ -447,8 +541,7 @@ DOUBLES = {
             public enum ScaleType { FIT_CENTER, MATRIX }
             public int getWidth(){ return 300; }
             public int getHeight(){ return 200; }
-            public ImageView getParent(){ return this; }
-            public void requestDisallowInterceptTouchEvent(boolean b) {}
+
             public boolean onTouchEvent(android.view.MotionEvent event){ return false; }
             public float renderScale;
             public void setImageMatrix(android.graphics.Matrix m) { renderScale=m.scaleX; }
@@ -754,7 +847,7 @@ class PhotoReview(unittest.TestCase):
             (work / "launcher").mkdir()
             (work / "launcher/R.java").write_text(ids, encoding="utf-8")
             for command in (
-                [java, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8",
+                [java, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8", "-source", "8", "-target", "8", "-Xlint:-options",
                  "-d", ".", *sorted(str(p.relative_to(work)) for p in work.rglob("*.java"))],
                 [java, "-cp", ".", "com.android.launcher3.PhotoReviewProbe"],
             ):
@@ -762,6 +855,7 @@ class PhotoReview(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Album direct host mount: 752dp for loading, unavailable, tiny and normal", result.stdout)
             self.assertIn("M301 pinch from zoom through fit and rebound passed", result.stdout)
+            self.assertIn("M301 native pager adapter/edge, selection and revoked-neighbour controls passed", result.stdout)
 
 
 class GalleryGesturesTest(unittest.TestCase):

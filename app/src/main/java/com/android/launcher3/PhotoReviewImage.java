@@ -18,6 +18,7 @@ import java.util.function.IntConsumer;
 final class PhotoReviewImage extends ImageView {
     private final Matrix matrix = new Matrix();
     private final IntConsumer turn;
+    private final boolean nativePager;
     private final int threshold;
     private final float minimum;
     private GestureDetector taps;
@@ -25,7 +26,7 @@ final class PhotoReviewImage extends ImageView {
     private PhotoReviewViewport viewport;
     private ValueAnimator animator;
     private OverScroller glide;
-    private boolean tracking, singleDrag;
+    private boolean tracking, singleDrag, edgeReleased;
     private int velocityX, velocityY;
     private float lastX, lastY;
 
@@ -33,8 +34,13 @@ final class PhotoReviewImage extends ImageView {
         this(context, turn, 1f);
     }
 
+    PhotoReviewImage(Context context) {
+        this(context, null, 1f);
+    }
+
     PhotoReviewImage(Context context, IntConsumer turn, float minimum) {
         super(context);
+        nativePager = turn == null;
         this.minimum = minimum;
         this.turn = turn;
         threshold = ViewConfiguration.get(context).getScaledPagingTouchSlop();
@@ -191,11 +197,12 @@ final class PhotoReviewImage extends ImageView {
             stopZoom();
             fitImmediately();
             singleDrag = true;
+            edgeReleased = false;
             tracking = true;
             viewport.begin();
             lastX = event.getX();
             lastY = event.getY();
-            if (viewport.zoom() > 1) getParent().requestDisallowInterceptTouchEvent(true);
+            if (nativePager || viewport.zoom() > 1) getParent().requestDisallowInterceptTouchEvent(true);
         }
         if (!tracking) return false;
         if (event.getPointerCount() > 1) {
@@ -214,7 +221,19 @@ final class PhotoReviewImage extends ImageView {
             lastY = event.getY(remaining);
             if (viewport.zoom() > 1) viewport.begin();
         } else if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
-            viewport.drag(event.getX() - lastX, event.getY() - lastY);
+            float dx = event.getX() - lastX;
+            viewport.drag(dx, event.getY() - lastY);
+            if (nativePager && singleDrag) {
+                boolean edge = viewport.atHorizontalEdge(dx);
+                // A zoomed photo may consume substantial motion before reaching an
+                // edge. Do not count that already consumed pan toward a pager turn.
+                if (edge && !edgeReleased && viewport.zoom() > 1
+                        && getParent() instanceof PhotoAlbumPager) {
+                    ((PhotoAlbumPager) getParent()).rebaseAtPhotoEdge(event);
+                }
+                edgeReleased = edge;
+                getParent().requestDisallowInterceptTouchEvent(!edge);
+            }
             lastX = event.getX();
             lastY = event.getY();
             render();
@@ -228,7 +247,7 @@ final class PhotoReviewImage extends ImageView {
                 return true;
             }
             int delta = viewport.release(Math.max(threshold, getWidth() / 6f));
-            if (delta != 0) turn.accept(delta);
+            if (delta != 0 && !nativePager) turn.accept(delta);
             else if (action == MotionEvent.ACTION_UP && singleDrag) glideAfterRelease();
         }
         return true;

@@ -39,9 +39,12 @@ $RESULT
     AlarmTone alertTone(AlarmTarget target) { return target.find(rows) == null ? null : setting; }
     int writes, clears;
     long scheduleClock;
-    boolean deny, failClose;
+    boolean deny, failClose, failRead, failWrite;
 
-    List<Reminder> entries() { return new ArrayList<>(rows); }
+    List<Reminder> entries() {
+        if (failRead) throw new IllegalStateException("synthetic journal read refused");
+        return new ArrayList<>(rows);
+    }
     String[] key(Reminder item) { return new String[]{"" + item.id, "" + item.version}; }
     void changed() { }
     void removeNotice(Reminder item) { clears++; }
@@ -62,6 +65,7 @@ $RESULT
         return 0;
     }
     void write(Reminder prior, Reminder next) {
+        if (failWrite) throw new IllegalStateException("synthetic transaction failure");
         Reminder saved = new Reminder(prior == null ? rows.size() + 1 : next.id,
                 next.version, next.kind, next.text, next.due,
                 next.state == WAITING ? (deny ? BLOCKED : REQUESTED) : next.state,
@@ -194,12 +198,15 @@ public final class PlannerAlarmProbe {
         }
         Stage s = new Stage(row, true);
         s.screen.resume(); s.focus(true); s.drain();
-        Handler.advance(90000); s.focus(false); Handler.advance(50000);
+        Handler.advance(90_000); s.focus(false); Handler.advance(20_000);
         check(s.work.isEmpty(), "unfocused view scheduled a snooze");
-        s.focus(true); Handler.advance(119999);
-        check(s.work.isEmpty(), "resumed timer included background time");
-        s.tap(R.id.alarm_alert_clear); Handler.advance(1); s.drain();
-        check(s.planner.rows.get(0).snoozeUntil == 0, "manual clear raced unanswered delay");
+        s.focus(true); Handler.advance(9_999); s.drain();
+        check(s.planner.writes == 0, "automatic Delay preceded the original visit deadline");
+        Handler.advance(1); s.drain();
+        check(s.planner.writes == 1 && s.planner.rows.get(0).snoozeUntil != 0,
+                "M222 90s + 20s cover + 10s return restarted the original two-minute deadline");
+        s.focus(true); s.screen.resume(); Handler.advance(120_000); s.drain();
+        check(s.planner.writes == 1, "one live delivered visit issued multiple automatic Delays");
         Stage stale = new Stage(row, true);
         stale.screen.resume(); stale.focus(true); stale.drain();
         Reminder replaced = alert(15, 2, false);
@@ -210,6 +217,136 @@ public final class PlannerAlarmProbe {
         back.screen.resume(); back.focus(true); back.drain();
         back.tap(R.id.alarm_alert_back); Handler.advance(120000);
         check(back.work.isEmpty(), "Back scheduled snooze");
+    }
+
+    private static void deliveredDeadlineRaces() {
+        Reminder original = alert(83, 7, true);
+        // Delayed worker/UI startup still belongs to the same screen creation.
+        Stage waiting = new Stage(original, true);
+        Handler.advance(119_000);
+        waiting.screen.resume(); waiting.focus(true); waiting.drain();
+        Handler.advance(999); waiting.drain();
+        check(waiting.planner.writes == 0, "initial journal admission consumed the deadline early");
+        Handler.advance(1); waiting.drain();
+        check(waiting.planner.writes == 1, "initial admission restarted the creation deadline");
+
+        Stage weekly = new Stage(original, true);
+        weekly.screen.resume(); weekly.focus(true); weekly.drain();
+        Handler.advance(30_000);
+        weekly.focus(false); weekly.screen.pause(); Handler.advance(25_000);
+        weekly.focus(true); weekly.screen.resume(); weekly.drain();
+        Handler.advance(20_000);
+        weekly.focus(false); weekly.screen.pause(); Handler.advance(46_000);
+        check(weekly.work.isEmpty() && weekly.planner.writes == 0,
+                "covered elapsed deadline submitted in the background");
+        weekly.screen.resume(); weekly.drain(); Handler.advance(0);
+        check(weekly.work.isEmpty(), "resumed but unfocused visit attempted automatic Delay");
+        weekly.focus(true); Handler.advance(0); weekly.drain();
+        Reminder delayed = weekly.planner.rows.get(0);
+        check(weekly.planner.writes == 1 && delayed.version == original.version+1
+                && delayed.due == original.due && delayed.snoozeUntil > 0 && !delayed.alertOpen,
+                "repeated pause/cover lost weekly next due or committed multiple Delays");
+        weekly.focus(true); weekly.screen.resume(); Handler.advance(120_000); weekly.drain();
+        check(weekly.planner.writes == 1, "repeated callback accepted expired receipt twice");
+
+        // Persist these actual source-derived transition values in the separate
+        // disposable SQLite witness in the Python harness.
+        Reminder next = AlarmAction.claim(delayed, delayed.snoozeUntil);
+        check(next.version == delayed.version+1 && next.due == original.due
+                && next.snoozeUntil == 0 && next.alertOpen,
+                "next due occurrence no longer claims after the single Delay");
+        System.out.println("M222_SQL " + original.id + " " + original.version + " " + original.due
+                + " " + original.week + " " + delayed.version + " " + delayed.snoozeUntil
+                + " " + next.version + " " + next.due + " " + next.snoozeUntil);
+
+        for (String changed : new String[]{"edit", "delete", "read-refused", "destroyed", "stale-focus"}) {
+            Stage stage = new Stage(original, true);
+            stage.screen.resume(); stage.focus(true); stage.drain();
+            Handler.advance(120_000);
+            check(stage.work.size() == 1, "deadline did not queue exactly one fresh journal read");
+            if ("edit".equals(changed)) stage.planner.rows.set(0, alert(original.id, original.version+1, true));
+            if ("delete".equals(changed)) stage.planner.rows.clear();
+            if ("read-refused".equals(changed)) stage.planner.failRead = true;
+            stage.work.remove().run(); // fresh read completed; publication still queued
+            if ("destroyed".equals(changed)) stage.activity.destroyed = true;
+            if ("stale-focus".equals(changed)) stage.activity.focused = false;
+            Handler.drain(); stage.drain();
+            check(stage.planner.writes == 0 && stage.planner.clears == 0,
+                    "retired/read-refused occurrence acted: " + changed);
+            if ("stale-focus".equals(changed)) {
+                stage.focus(false); stage.focus(true); Handler.advance(0); stage.drain();
+                check(stage.planner.writes == 1, "focus loss before publication permanently consumed deadline");
+            } else {
+                stage.focus(false); stage.screen.pause();
+                Handler.advance(120_000); stage.drain();
+                check(stage.planner.writes == 0, "retired visit acted after subsequent clock advance");
+            }
+        }
+
+        for (int action : new int[]{R.id.alarm_alert_clear,R.id.alarm_alert_snooze}) {
+            Stage winner = new Stage(original, true);
+            winner.screen.resume(); winner.focus(true); winner.drain();
+            Handler.advance(120_000);
+            winner.work.remove().run(); // timeout recheck completed, UI callback queued
+            winner.tap(action);
+            Handler.drain(); winner.drain();
+            check(action == R.id.alarm_alert_clear
+                    ? winner.planner.writes == 0 && winner.planner.clears == 1
+                    : winner.planner.writes == 1,
+                    "exact manual answer lost to a queued automatic recheck");
+            Handler.advance(120_000); winner.drain();
+            check(action == R.id.alarm_alert_clear ? winner.planner.writes == 0
+                    : winner.planner.writes == 1, "queued timeout repeated an already answered command");
+        }
+
+        Stage focusBetweenGates = new Stage(original, true);
+        focusBetweenGates.screen.resume(); focusBetweenGates.focus(true); focusBetweenGates.drain();
+        Handler.advance(120_000); focusBetweenGates.work.remove().run();
+        focusBetweenGates.activity.focusReadsBeforeLoss = 1;
+        Handler.drain(); focusBetweenGates.drain();
+        check(focusBetweenGates.planner.writes == 0,
+                "native focus lost between recheck and submit still wrote");
+        focusBetweenGates.focus(false); focusBetweenGates.focus(true);
+        Handler.advance(0); focusBetweenGates.drain();
+        check(focusBetweenGates.planner.writes == 1,
+                "native focus lost between recheck and submission permanently retired the unanswered receipt");
+
+        Stage editedAfterRead = new Stage(original, true);
+        editedAfterRead.screen.resume(); editedAfterRead.focus(true); editedAfterRead.drain();
+        Handler.advance(120_000);
+        editedAfterRead.work.remove().run();
+        Handler.drain(); // foreground receipt accepted, exact action worker pending
+        Reminder successor = alert(original.id, original.version+1, true);
+        editedAfterRead.planner.rows.set(0, successor);
+        editedAfterRead.drain();
+        check(editedAfterRead.planner.writes == 0 && editedAfterRead.planner.rows.get(0) == successor,
+                "edit after fresh qualification defeated immutable journal compare");
+        editedAfterRead.screen.pause();
+
+        Stage explicitFailure = new Stage(original, true);
+        explicitFailure.screen.resume(); explicitFailure.focus(true); explicitFailure.drain();
+        Handler.advance(119_999);
+        explicitFailure.planner.failWrite = true;
+        explicitFailure.tap(R.id.alarm_alert_snooze);
+        explicitFailure.drain(); // transaction fails, exact row remains readable
+        explicitFailure.planner.failWrite = false;
+        Handler.advance(120_000); explicitFailure.drain();
+        check(explicitFailure.planner.writes == 0,
+                "an answered but refused transaction became an unexpected automatic Delay");
+        explicitFailure.tap(R.id.alarm_alert_snooze); explicitFailure.drain();
+        check(explicitFailure.planner.writes == 1,
+                "retiring the automatic deadline blocked deliberate retry");
+
+        Stage refusal = new Stage(original, true);
+        refusal.planner.deny = true;
+        refusal.screen.resume(); refusal.focus(true); refusal.drain();
+        Handler.advance(120_000); refusal.drain();
+        check(refusal.planner.writes == 1 && refusal.planner.rows.get(0).state == BLOCKED
+                && !refusal.activity.isFinishing(), "scheduler refusal incorrectly reported Delay success");
+        refusal.focus(false); refusal.focus(true); Handler.advance(120_000); refusal.drain();
+        check(refusal.planner.writes == 1, "refused auto Delay retried");
+
+        System.out.println("M222 creation deadline: repeated pause, stale recheck, manual race and refusal passed");
     }
 
     private static void exactWindowActions() {
@@ -266,11 +403,9 @@ public final class PlannerAlarmProbe {
         check(missingFocus.work.isEmpty(), "an unanswered timer won before the lost-focus callback");
         missingFocus.focus(false);
         missingFocus.focus(true);
-        Handler.advance(119999);
-        check(missingFocus.work.isEmpty(), "unfocused time counted towards a new unanswered delay");
-        Handler.advance(1); missingFocus.drain();
+        Handler.advance(0); missingFocus.drain();
         check(missingFocus.planner.writes == 1,
-                "a lost-focus timeout consumed the next uninterrupted foreground interval");
+                "expired lost-focus timeout did not resume the same single qualified receipt");
 
         for (boolean focusBeforeResume : new boolean[]{false, true}) {
             Stage paused = new Stage(item);
@@ -817,9 +952,10 @@ public final class PlannerAlarmProbe {
     }
 
     public static void main(String[] args) {
+        unansweredDelivery();
+        deliveredDeadlineRaces();
         exactWindowActions();
         notices();
-        unansweredDelivery();
         clearAndBack();
         snooze();
         signalOwner();

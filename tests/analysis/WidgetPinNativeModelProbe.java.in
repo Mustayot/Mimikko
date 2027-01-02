@@ -61,6 +61,7 @@
         void replaceCompanionTopology(CompanionTopologyRuntime.Binding b){companionTopology=b;}
     }
     static class CompanionTopologyRuntime {
+        static boolean allowsUntypedNewPinPage(){return !typed;}
         static class Binding {List<Long> durableOrder(){return List.copyOf(SCREENS);} boolean active(){return true;}}
         static ArrayList<Long> ordinaryPlacementOrder(Binding b,ArrayList<Long> order){return b==null?order:new ArrayList<>(order);}
     }
@@ -83,6 +84,14 @@
     }
     static class ModelWriter {
         boolean batch;
+        boolean addConfirmedPinOnNewPage(ItemInfo item, WidgetPinDestination destination){
+            check(destination.isNewPage()&&item instanceof ConfirmedWidgetPin,"native worker lost exact new-page receipt");
+            if(failRank||failWrite||typed||!SCREENS.equals(destination.priorPages()))return false;
+            long screen=++screenCounter;
+            SCREENS.add(screen);
+            editPlacement(()->addItemToDatabase(item,-100,screen,destination.cellX,destination.cellY));
+            return true;
+        }
         void editPlacement(Runnable work){batch=true;try{work.run();}finally{batch=false;}}
         void addItemToDatabase(ItemInfo item,long container,long screen,int x,int y){
             if(item instanceof ConfirmedWidgetPin) {
@@ -195,7 +204,23 @@
     static class Workspace extends View implements DropTarget {
         final Launcher mLauncher;
         Workspace(Launcher l){mLauncher=l;}
-        Map<Long,CellLayout> pages=new HashMap<>();
+        Map<Long,CellLayout> pages=new HashMap<>(),mWorkspaceScreens=pages;
+        List<Long> mScreenOrder=new ArrayList<>();
+        static final long EXTRA_EMPTY_SCREEN_ID=-201,CUSTOM_CONTENT_SCREEN_ID=-301;
+        CellLayout mManualPinPage;
+        boolean mManualPinDrag;
+        Runnable mRemoveEmptyScreenRunnable;
+        boolean addExtraEmptyScreen(){
+            if(pages.containsKey(EXTRA_EMPTY_SCREEN_ID))return false;
+            CellLayout previous=mDropToLayout;
+            page(EXTRA_EMPTY_SCREEN_ID);
+            mDragTargetLayout=mDropToLayout=previous;
+            return true;
+        }
+        int indexOfChild(CellLayout page){return mScreenOrder.indexOf(page.screen);}
+        void setCurrentPage(int index){mDragTargetLayout=mDropToLayout=pages.get(mScreenOrder.get(index));}
+        void removeView(CellLayout page){page.attached=false;page.parent=null;}
+        void showPageIndicatorAtCurrentScroll(){}
         CellLayout mDropToLayout,mDragTargetLayout;
         boolean moving,otherPage,allowTransition=true;
         float[] mDragViewVisualCenter=new float[2];
@@ -203,10 +228,10 @@
         DragPreviewProvider mOutlineProvider=new DragPreviewProvider();
         SpringLoadedDragController mSpringLoadedDragController=new SpringLoadedDragController();
         CellLayout getScreenWithId(long id){return pages.get(id);}
-        CellLayout page(long id){CellLayout p=new CellLayout();p.parent=this;p.screen=id;pages.put(id,p);mDropToLayout=mDragTargetLayout=p;return p;}
+        CellLayout page(long id){CellLayout p=new CellLayout();p.parent=this;p.screen=id;pages.put(id,p);if(!mScreenOrder.contains(id))mScreenOrder.add(id);mDropToLayout=mDragTargetLayout=p;return p;}
         boolean transitionStateShouldAllowDrop(){return allowTransition;}
         boolean isSwitchingState(){return false;}boolean isPageInTransition(){return moving;}
-        int getCurrentPage(){return 0;}int getNextPage(){return otherPage?1:0;}
+        int getCurrentPage(){return mDropToLayout==null?0:mScreenOrder.indexOf(mDropToLayout.screen);}int getNextPage(){return otherPage?getCurrentPage()+1:getCurrentPage();}
         View getChildAt(int i){return mDropToLayout;}
         boolean isPointInSelfOverHotseat(int x,int y){return mLauncher.rawHotseat;}
         long getIdForScreen(CellLayout p){return p.screen;}
@@ -468,6 +493,7 @@
         manualResultNamespaceJourney();
         manualHomeJourney();
         manualDragJourney();
+        newPageJourney();
         System.out.println("Widget pin native model total controls: "+controls);
     }
 

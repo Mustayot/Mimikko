@@ -75,7 +75,8 @@ final class ManualWidgetPinConsent {
         }
 
         boolean current(Launcher home, WidgetPinDestination destination) {
-            if (!ownsHomeGrid(home, destination)) return false;
+            if (!ownsHomeGrid(home, destination)
+                    || !CompanionTopologyRuntime.allowsUntypedNewPinPage()) return false;
             Workspace ws = home.getWorkspace();
             if (workspace.get() != ws || !destination.priorPages().equals(ws.manualPinDurableOrder())) {
                 return false;

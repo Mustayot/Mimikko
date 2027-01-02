@@ -4,7 +4,7 @@
 [automatic widget confirmation](native-widget-pin.md). A still-valid genuine
 Android widget pin request can now start a native global drag from its private
 preview and choose a full vacant rectangle on an already existing ordinary
-desktop page. This is source/host recovery, not installed Android or paired
+desktop page or its explicitly offered ordinary temporary extra page. This is source/host recovery, not installed Android or paired
 official 2.7.6 acceptance.
 
 ## Source and private entry
@@ -47,11 +47,12 @@ exact shown spans and vacancy. The native outline uses that same rectangle;
 off-grid, clipped, occupied, hotseat, companion, side/moving or invalid
 surfaces cannot advertise or accept a destination. Release reprojects the
 actual final position; it cannot use a stale hover or move an existing item.
-There is no extra page allocation, automatic page hunt, folder, resize,
-nearest alternative vacancy, or ordinary widget fallback.
+There is no automatic page hunt, folder, resize, nearest alternative
+vacancy, or ordinary widget fallback. The explicit ordinary extra-page
+journey is versioned separately below.
 
 The [private Home consent owner](../../app/src/main/java/com/android/launcher3/ManualWidgetPinConsent.java)
-retains the genuine controller and exact rectangle, not an Activity or view.
+retains the genuine controller and exact rectangle, not a strong Activity or view reference.
 The [controller](../../app/src/main/java/com/android/launcher3/WidgetPinRequestController.java)
 allocates only on a qualified native drop, rechecks provider/profile/role and
 the exact native rectangle before actual Android acceptance, and uses an
@@ -87,6 +88,37 @@ collision, absent page, changed grid, retired role, rejected/failed writer
 or typed topology retires the claim without another page or cell search.
 Native reconciliation protects the exact allocated/queued/claimed IDs
 until disposition; cleanup cannot delete an already saved favorite.
+
+## Explicit ordinary new-page drop
+
+The frozen [Workspace](../../reference/source/com/android/launcher3/Workspace.java)
+`mM/mO` creates the temporary page (-201); `mS` swaps it for a positive
+durable ID and publishes rank; the external `a(DragObject)` admission invokes
+that step after vacancy/reorder admission. The donor PinItemDragListener
+constructs both pending shortcut and pending widget items. We restore the
+ordinary external-pin extra-page route without copying the original early
+rank write into the cancellable Android consent window.
+
+Each eligible private native drag offers only its own transient last page.
+The user must actually navigate to its settled visible rectangle and release;
+no existing empty page is converted or pruned on cancellation. The page
+view is removed at drag end, including denied or abandoned consent. A new-page
+consent retains weak exact Home/page anchors and ordered durable predecessors;
+a rebuilt Home or rebound predecessor is not the same uncommitted offer.
+Existing positive-screen consent retains its separate behavior.
+
+An accepted widget's canonical v3 private receipt adds exactly the prior
+ordered durable page IDs to the unchanged rectangle, and cannot be decoded as
+v1 or v2. The native model worker checks actual receipt claim, provider/profile,
+grid, role and unused widget ID. The native ModelWriter checks current model
+and database rank order, allocates a positive ID and atomically asserts the
+exact rank rows, absence of conflicting/new-page favorite and widget ID, and
+inserts the page rank and favorite in the same existing PlacementBatch/provider
+SQLite transaction. Refusal or rollback never hunts another page. The saved
+rank and item are reread through native model reload (the precise original
+transition/animation after release is unqualified). No optional typed companion
+topology is activated. An accepted OS authorization remains distinct from
+local placement.
 
 ## Verification and boundary
 
@@ -125,9 +157,18 @@ until disposition; cleanup cannot delete an already saved favorite.
   native method bodies passed. Narrow peers are not a full Gradle APK
   build.
 - The conservative ordinary-only destination excludes optional typed
-  Companion topology. The original nearest-vacancy/resizing, new-page,
-  caller RemoteViews preview, and fully matched original drag animation
+  Companion topology. The original nearest-vacancy/resizing, caller RemoteViews preview, and fully matched original drag animation
   outside this exact rectangle remain separate parity gaps.
+- Exact `def542f` native Workspace negative control fails
+  `native manual drag did not offer its own temporary page direct`.
+  The forward 2,057-control native drag/model probe, 47 receipt-store
+  controls and 225 native transaction/rollback/cold reopen controls exercise the explicitly selected
+  new page, direct and deferred consent, canceled/unowned page, changed
+  order/owner, wrong provider/grid, write failure, and cold private receipt.
+  The disposable file-backed SQLite peer checks reopened rank/favorite state;
+  this is not a real Android restart. The current source-8/API35 scoped
+  compilation, native shortcut preview/dock, native target/hover (25)
+  and adjacent shortcut queue (21) checks passed.
 - Installed Android, real global drag, task/window routing, binding consent,
   provider behavior, true process death and paired official 2.7.6 remain
   **NOT_RUN**. Test the actual requestPinAppWidget API with an authorized

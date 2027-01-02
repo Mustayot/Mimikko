@@ -190,7 +190,10 @@ def main(native):
                                 for signature in ("private int[] manualShortcutCell(DragObject drag)",
                                                   "private int[] manualShortcutCellFor(DragObject drag, CellLayout page, boolean dropping)",
                                                   "private int[] vacantOrdinaryDropCell(DragObject drag, CellLayout page)",
-                                                  "private void dropManualShortcut(DragObject drag)")),
+                                                  "private void dropManualShortcut(DragObject drag)",
+                                                  "private void offerManualPinPage(boolean manual, boolean accessible)",
+                                                  "List<Long> manualPinPageOrder(CellLayout page)",
+                                                  "List<Long> manualPinDurableOrder()")),
         "$NATIVE_PROVIDER": provider,
         "$WORKER": worker_ctor + "\n" + worker_class + "\n" + method(task,
                      "private Pair<Long, int[]> manualCellIfCurrent(LauncherAppState app, BgDataModel dataModel,\n            ArrayList<Long> workspaceScreens)"),
@@ -214,7 +217,9 @@ def main(native):
             SOURCE / "dragndrop/ClassicShortcutPinDrag.java", "ClassicShortcutPinDrag") + "\n" + body(
             SOURCE / "ShortcutDockDestination.java", "ShortcutDockDestination") + "\n" + body(
             SOURCE / "model/ManualShortcutDockTask.java", "ManualShortcutDockTask").replace(
-                "Favorites.", "LauncherSettings.Favorites.") + "\n}\n"
+                "Favorites.", "LauncherSettings.Favorites.") + "\n" + body(
+            SOURCE / "WidgetPinDestination.java", "WidgetPinDestination") + "\n" + body(
+            SOURCE / "model/ManualNewPageShortcutTask.java", "ManualNewPageShortcutTask") + "\n}\n"
     code = code.replace("    static final class ClassicShortcutPinDrag {",
                         "    static final class UnusedAutomaticDragPeer {", 1)
     code = code[:code.rfind("}")] + """

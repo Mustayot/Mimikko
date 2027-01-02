@@ -12,10 +12,15 @@ final class NativeShortcutDockWriterProbe {
         static final long CONTAINER_DESKTOP=-100, CONTAINER_HOTSEAT=-101;
         static final String CONTENT_URI="favorites",_ID="_id",ITEM_TYPE="itemType",CONTAINER="container",
                 SCREEN="screen",CELLX="cellX",CELLY="cellY",SPANX="spanX",SPANY="spanY",
-                RANK="rank",PROFILE_ID="profileId";
+                RANK="rank",PROFILE_ID="profileId",APPWIDGET_ID="appWidgetId";
         static final int ITEM_TYPE_APPLICATION=0,ITEM_TYPE_SHORTCUT=1,ITEM_TYPE_FOLDER=2,
                 ITEM_TYPE_APPWIDGET=4,ITEM_TYPE_CUSTOM_APPWIDGET=5,ITEM_TYPE_DEEP_SHORTCUT=6;
     }
+    static class WorkspaceScreens {
+        static final String CONTENT_URI="workspaceScreens",_ID="_id",SCREEN_RANK="screenRank";
+    }
+    static class ContentValues extends LinkedHashMap<String,Object>{}
+    static class CompanionTopologyRuntime { static boolean allowsUntypedNewPinPage(){return true;} }
     static class LauncherSettings {
         static class Favorites extends NativeShortcutDockWriterProbe.Favorites {}
     }
@@ -43,7 +48,15 @@ $ITEM
         }
     }
     static class FolderInfo extends ItemInfo {void add(ShortcutInfo child,boolean animate){}}
-    static class LauncherAppWidgetInfo extends ItemInfo {}
+    static class LauncherAppWidgetInfo extends ItemInfo {
+        int appWidgetId;
+        @Override public void onAddToDatabase(ContentWriter writer){super.onAddToDatabase(writer);writer.put(Favorites.APPWIDGET_ID,appWidgetId);}
+    }
+    static class ConfirmedWidgetPin extends LauncherAppWidgetInfo {
+        boolean bound=true;
+        ConfirmedWidgetPin(int id){appWidgetId=id;itemType=Favorites.ITEM_TYPE_APPWIDGET;}
+        boolean isStillBound(Context context){return bound;}
+    }
     static class Workspace {static final long EXTRA_EMPTY_SCREEN_ID=-201;}
     record ShortcutKey(String key){
         static ShortcutKey fromItemInfo(ItemInfo item){return new ShortcutKey("synthetic-pin");}
@@ -63,6 +76,7 @@ $ITEM
         final Map<ShortcutKey,MutableInt> pinnedShortcutCounts=new HashMap<>();
         final List<ItemInfo> workspaceItems=new ArrayList<>(),appWidgets=new ArrayList<>();
         Object companionTopology;
+        final List<Long> workspaceScreens=new ArrayList<>();
         FolderInfo findOrMakeFolder(long id){throw new AssertionError("No folder create");}
 $MODEL_ADD
     }
@@ -97,12 +111,15 @@ $MODEL_ADD
     static class ContentProviderResult {}
     static class SQLiteDatabase implements AutoCloseable {
         final Connection connection;
+        final java.nio.file.Path file;
         boolean successful;
         SQLiteDatabase(){
             try{
-                connection=DriverManager.getConnection("jdbc:sqlite::memory:");
-                connection.createStatement().execute("CREATE TABLE favorites(_id INTEGER PRIMARY KEY,itemType INTEGER,container INTEGER,screen INTEGER,cellX INTEGER,cellY INTEGER,spanX INTEGER,spanY INTEGER,rank INTEGER,profileId TEXT)");
-            }catch(SQLException e){throw new AssertionError(e);}
+                file=java.nio.file.Files.createTempFile("mimikko-placement-", ".sqlite");
+                connection=DriverManager.getConnection("jdbc:sqlite:"+file);
+                connection.createStatement().execute("CREATE TABLE favorites(_id INTEGER PRIMARY KEY,itemType INTEGER,container INTEGER,screen INTEGER,cellX INTEGER,cellY INTEGER,spanX INTEGER,spanY INTEGER,rank INTEGER,profileId TEXT, appWidgetId INTEGER)");
+                connection.createStatement().execute("CREATE TABLE workspaceScreens(_id INTEGER PRIMARY KEY,screenRank INTEGER NOT NULL)");
+            }catch(SQLException | java.io.IOException e){throw new AssertionError(e);}
         }
         void beginTransaction(){try{connection.setAutoCommit(false);successful=false;}catch(SQLException e){throw new SQLiteException(e);}}
         void setTransactionSuccessful(){successful=true;}
@@ -110,15 +127,18 @@ $MODEL_ADD
             try{if(successful)connection.commit();else connection.rollback();connection.setAutoCommit(true);}
             catch(SQLException e){throw new SQLiteException(e);}
         }
-        long count(String condition,String... args){
-            try(PreparedStatement p=connection.prepareStatement("SELECT count(*) FROM favorites WHERE "+condition)){
+        long count(String condition,String... args){return countTable("favorites",condition,args);}
+        long countTable(String table,String condition,String... args){
+            try(PreparedStatement p=connection.prepareStatement("SELECT count(*) FROM "+table+(condition==null?"":" WHERE "+condition))){
+                if(args==null)args=new String[0];
                 for(int i=0;i<args.length;i++)p.setString(i+1,args[i]);
                 try(ResultSet rows=p.executeQuery()){rows.next();return rows.getLong(1);}
             }catch(SQLException e){throw new SQLiteException(e);}
         }
-        void insert(Map<String,Object> values){
+        void insert(Map<String,Object> values){insertTable("favorites",values);}
+        void insertTable(String table,Map<String,Object> values){
             String keys=String.join(",",values.keySet()), marks=String.join(",",Collections.nCopies(values.size(),"?"));
-            try(PreparedStatement p=connection.prepareStatement("INSERT INTO favorites("+keys+") VALUES("+marks+")")){
+            try(PreparedStatement p=connection.prepareStatement("INSERT INTO "+table+"("+keys+") VALUES("+marks+")")){
                 int i=1;for(Object value:values.values())p.setObject(i++,value);p.executeUpdate();
             }catch(SQLException e){throw new SQLiteException(e);}
         }
@@ -129,13 +149,31 @@ $MODEL_ADD
                 return output;
             }catch(SQLException e){throw new SQLiteException(e);}
         }
-        public void close(){try{connection.close();}catch(SQLException e){throw new AssertionError(e);}}
+        void reopenProbe(boolean placed,int expectedItems){
+            try(Connection cold=DriverManager.getConnection("jdbc:sqlite:"+file);
+                    Statement statement=cold.createStatement()){
+                try(ResultSet ranks=statement.executeQuery("SELECT count(*) FROM workspaceScreens WHERE _id=43")){
+                    check(ranks.next()&&ranks.getInt(1)==(placed?1:0),"cold durable page outcome");
+                }
+                try(ResultSet items=statement.executeQuery("SELECT count(*) FROM favorites")){
+                    check(items.next()&&items.getInt(1)==expectedItems,"cold durable favorites outcome");
+                }
+            }catch(SQLException e){throw new AssertionError(e);}
+        }
+        public void close(){try{connection.close();java.nio.file.Files.deleteIfExists(file);}catch(SQLException|java.io.IOException e){throw new AssertionError(e);}}
     }
 $TRANSACTION
     static class Helper {
         final SQLiteDatabase db;
         Helper(SQLiteDatabase db){this.db=db;}
         SQLiteDatabase getWritableDatabase(){return db;}
+    }
+    static class Cursor implements AutoCloseable {
+        final List<long[]> rows;int index=-1;
+        Cursor(List<long[]> rows){this.rows=rows;}
+        boolean moveToNext(){return ++index<rows.size();}
+        long getLong(int column){return rows.get(index)[column];}
+        public void close(){}
     }
     static class BaseProvider {
         final Helper mOpenHelper;
@@ -144,6 +182,22 @@ $TRANSACTION
         BaseProvider(SQLiteDatabase db){mOpenHelper=new Helper(db);}
         public ContentProviderResult[] applyBatch(ArrayList<ContentProviderOperation> operations){
             attempts.add(List.copyOf(operations));
+            if(operations.get(0).uri.equals(WorkspaceScreens.CONTENT_URI)){
+                check(operations.get(0).assertion&&operations.get(0).selection==null,
+                        "full order count asserted inside transaction");
+                for(ContentProviderOperation op:operations){
+                    check(List.of(Favorites.CONTENT_URI,WorkspaceScreens.CONTENT_URI).contains(op.uri),"native table only");
+                    if(op.assertion){
+                        if(mOpenHelper.db.countTable(op.uri,op.selection,op.arguments)!=op.count)
+                            throw new OperationApplicationException("new-page exact order or vacancy changed");
+                    }else{
+                        mOpenHelper.db.insertTable(op.uri,op.values);
+                        if(failAfterInsert&&op.uri.equals(Favorites.CONTENT_URI))
+                            throw new OperationApplicationException("failure after rank and favorite inserts");
+                    }
+                }
+                return new ContentProviderResult[operations.size()];
+            }
             check(operations.size()==2 && operations.get(0).assertion && !operations.get(1).assertion,
                     "assertion and insert share one actual provider transaction");
             for(ContentProviderOperation op:operations){
@@ -170,17 +224,29 @@ $PROVIDER
     }
     static class ContentResolver {
         final LauncherProvider provider;
-        long lastId=100;
+        long lastId=100,lastScreen=42;
+        Runnable beforeBatch;
         ContentResolver(LauncherProvider provider){this.provider=provider;}
+        Cursor query(String uri,String[] projection,String where,String[] arguments,String order){
+            check(uri.equals(WorkspaceScreens.CONTENT_URI)&&Arrays.equals(projection,new String[]{"_id","screenRank"})
+                    &&where==null&&arguments==null&&order.equals("screenRank, _id"),"exact native prior rank query");
+            List<long[]> rows=new ArrayList<>();
+            try(Statement q=provider.mOpenHelper.db.connection.createStatement();
+                    ResultSet result=q.executeQuery("SELECT _id,screenRank FROM workspaceScreens ORDER BY screenRank,_id")){
+                while(result.next())rows.add(new long[]{result.getLong(1),result.getLong(2)});
+            }catch(SQLException failure){throw new SQLiteException(failure);}
+            return new Cursor(rows);
+        }
         void insert(String uri,Map<String,Object> row){throw new AssertionError("unbatched insert");}
         void applyBatch(String authority,ArrayList<ContentProviderOperation> operations){
             check(authority.equals(LauncherProvider.AUTHORITY),"native provider authority");
+            if(beforeBatch!=null){Runnable hook=beforeBatch;beforeBatch=null;hook.run();}
             provider.applyBatch(operations);
         }
     }
     static class Settings {
-        static final String METHOD_NEW_ITEM_ID="id",EXTRA_VALUE="value";
-        static IdValue call(ContentResolver cr,String method){return new IdValue(++cr.lastId);}
+        static final String METHOD_NEW_ITEM_ID="id",METHOD_NEW_SCREEN_ID="screen",EXTRA_VALUE="value";
+        static IdValue call(ContentResolver cr,String method){return new IdValue(method.equals(METHOD_NEW_SCREEN_ID)?++cr.lastScreen:++cr.lastId);}
     }
     record IdValue(long value){long getLong(String name){return value;}}
     static class Context {
@@ -193,7 +259,7 @@ $PROVIDER
     static class HomeChoice {static boolean held(Context context){return context.home;}}
     static class FeatureFlags {static boolean NO_ALL_APPS_ICON,IS_DOGFOOD_BUILD;}
     static class InvariantDeviceProfile {
-        int numHotseatIcons=5;
+        int numHotseatIcons=5,numColumns=4,numRows=5;
 $PROFILE
     }
     static class LauncherAppState {
@@ -261,6 +327,8 @@ $BASE
 $DESTINATION
     }
 $TASK
+$NEW_TASK
+$NEW_DESTINATION
 
     static class Fixture implements AutoCloseable {
         final SQLiteDatabase db=new SQLiteDatabase();
@@ -339,6 +407,82 @@ $TASK
                 check(f.model.reloads==(reached?1:0),cause+" native failure recovery only");
             }
         }
-        System.out.println("M115 actual native model/placement/provider/SQLite dock writer: "+controls+" controls PASS");
+        newPageJourney();
+        newPageWidgetWriter();
+        System.out.println("M115 actual native model/placement/provider/SQLite dock and page writer: "+controls+" controls PASS");
+    }
+
+    static void newPageJourney(){
+        for(String cause:List.of("direct","denied","role","grid","late-role","late-grid","typed",
+                "model-order","db-order","late-order","orphan","insert-failure","unloaded")){
+            try(Fixture f=new Fixture()){
+                f.db.insertTable("workspaceScreens",Map.of("_id",0,"screenRank",0));
+                f.db.insertTable("workspaceScreens",Map.of("_id",42,"screenRank",1));
+                f.data.workspaceScreens.addAll(List.of(0L,42L));
+                switch(cause){
+                    case "denied" -> f.pin.pinned=false;
+                    case "role" -> f.context.home=false;
+                    case "grid" -> f.context.app.profile.numColumns=5;
+                    case "late-role" -> f.pin.afterSecondCheck=()->f.context.home=false;
+                    case "late-grid" -> f.pin.afterSecondCheck=()->f.context.app.profile.numRows=6;
+                    case "typed" -> f.data.companionTopology=new Object();
+                    case "model-order" -> Collections.reverse(f.data.workspaceScreens);
+                    case "db-order" -> f.db.insertTable("workspaceScreens",Map.of("_id",9,"screenRank",2));
+                    case "late-order" -> f.context.resolver.beforeBatch=()->f.db.insertTable("workspaceScreens",Map.of("_id",9,"screenRank",2));
+                    case "orphan" -> f.seed(99,Favorites.CONTAINER_DESKTOP,43,false);
+                    case "insert-failure" -> f.provider.failAfterInsert=true;
+                    case "unloaded" -> f.model.loaded=false;
+                }
+                List<String> original=f.db.rows();
+                WidgetPinDestination dest=WidgetPinDestination.newPage(List.of(0L,42L),2,3,4,5,1,1);
+                ManualNewPageShortcutTask task=new ManualNewPageShortcutTask(f.pin,dest);
+                task.init(f.context.app,f.model,f.data,new AllAppsList(),Runnable::run);
+                Looper.current=Looper.WORKER;task.run();task.run();Looper.current=null;
+                if(cause.equals("direct")){
+                    check(f.db.countTable("workspaceScreens","_id=? AND screenRank=?","43","2")==1,
+                            "exact durable new page appended");
+                    check(f.db.count("container=? AND screen=? AND cellX=? AND cellY=?","-100","43","2","3")==1,
+                            "exact accepted shortcut placed on committed page");
+                    check(f.db.rows().size()==original.size()+1&&f.db.rows().containsAll(original),"no existing rows altered");
+                    check(f.data.workspaceScreens.equals(List.of(0L,42L,43L))&&f.data.workspaceItems.contains(f.pin)
+                            &&f.provider.attempts.size()==1&&f.model.reloads==1,"one committed model/rank and reload only");
+                }else{
+                    check(f.db.countTable("workspaceScreens","_id=?","43")==0&&f.db.rows().equals(original),
+                            "failed new-page admission leaked rank or item "+cause);
+                    check(!f.data.workspaceItems.contains(f.pin)&&!f.data.workspaceScreens.contains(43L),"no false model publication "+cause);
+                }
+                f.db.reopenProbe(cause.equals("direct"),original.size()+(cause.equals("direct")?1:0));
+            }
+        }
+    }
+
+    static void newPageWidgetWriter(){
+        for(String cause:List.of("direct","duplicate-id","unbound","failure")){
+            try(Fixture f=new Fixture()){
+                f.db.insertTable("workspaceScreens",Map.of("_id",0,"screenRank",0));
+                f.db.insertTable("workspaceScreens",Map.of("_id",42,"screenRank",1));
+                f.data.workspaceScreens.addAll(List.of(0L,42L));
+                ConfirmedWidgetPin widget=new ConfirmedWidgetPin(19);widget.spanX=2;widget.spanY=2;
+                if(cause.equals("duplicate-id")){
+                    f.db.insert(Map.of("_id",99,"itemType",4,"container",-100,"screen",42,"appWidgetId",19));
+                }
+                if(cause.equals("unbound"))widget.bound=false;
+                if(cause.equals("failure"))f.provider.failAfterInsert=true;
+                List<String> original=f.db.rows();
+                WidgetPinDestination dest=WidgetPinDestination.newPage(List.of(0L,42L),1,2,4,5,2,2);
+                Looper.current=Looper.WORKER;
+                boolean saved=f.writer.addConfirmedPinOnNewPage(widget,dest);
+                Looper.current=null;
+                boolean expected=cause.equals("direct");
+                check(saved==expected,"native widget exact committed outcome "+cause);
+                check(f.db.countTable("workspaceScreens","_id=?","43")== (expected?1:0),
+                        "widget transaction rank outcome "+cause);
+                if(expected){
+                    check(f.db.count("container=? AND screen=? AND appWidgetId=? AND cellX=? AND cellY=?",
+                            "-100","43","19","1","2")==1,"native widget persisted exact ID and rectangle");
+                }else check(f.db.rows().equals(original),"widget failure preserved favorites "+cause);
+                f.db.reopenProbe(expected,original.size()+(expected?1:0));
+            }
+        }
     }
 }

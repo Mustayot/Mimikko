@@ -22,7 +22,9 @@ def method(source, marker):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("native",type=Path)
-    root=parser.parse_args().native / "src/com/android/launcher3"
+    parser.add_argument("--parent-red",action="store_true",help="negative control against the former pinned native offer")
+    args=parser.parse_args()
+    root=args.native / "src/com/android/launcher3"
     original=(ROOT / "tests/analysis/WidgetPinAndroidProbe.java.in").read_text()
     extra=(ROOT / "tests/analysis/WidgetPinNativeModelProbe.java.in").read_text()
     model=(root / "model/AddWorkspaceItemsTask.java").read_text()
@@ -98,6 +100,15 @@ def main():
                      method(workspace,"private WidgetPinDestination manualWidgetDestination("),
                      method(workspace,"private void dropManualWidget("),
                      method(workspace,"public void onDrop("),accept,hover))
+    if args.parent_red:
+        ws += "\nvoid offerManualPinPage(boolean manual, boolean accessible) {}"
+        ws += "\nList<Long> manualPinPageOrder(CellLayout page){return null;}"
+        ws += "\nList<Long> manualPinDurableOrder(){return Collections.emptyList();}"
+        ws += "\nvoid removeManualPinPage() {}"
+    else:
+        ws += "\n"+"\n".join(method(workspace,m) for m in (
+            "private void offerManualPinPage(", "List<Long> manualPinPageOrder(",
+            "List<Long> manualPinDurableOrder(", "private void removeManualPinPage("))
     extra=extra.replace("$NATIVE_WORKSPACE",ws)
     drag_probe=drag_probe.replace("$NATIVE_DROP",method(drop,"private void drop(DropTarget dropTarget, Runnable flingAnimation)")
         .replace("        final View dropTargetAsView", "        lastAccepted = accepted;\n        final View dropTargetAsView"))

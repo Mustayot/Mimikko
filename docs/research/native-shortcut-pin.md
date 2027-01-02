@@ -75,8 +75,7 @@ A native drop on a vacant cell of an attached ordinary desktop page
 requires the still-current role, source, request and exact pinned result
 before queuing placement. The existing model worker rechecks that pin, the
 loaded page topology and the exact cell. It cannot move neighboring items,
-allocate a new page, silently move to another cell or re-pin. Folder, service, companion and transient pages are not part of this
-provisional manual lane. A vacant untyped dock rank has its separate
+silently move to another cell or re-pin. An explicitly offered ordinary extra page has a separate [transactional admission](native-widget-manual-drop.md#explicit-ordinary-new-page-drop); other transient, folder, service and companion pages remain excluded. A vacant untyped dock rank has its separate
 [exact placement contract](#manual-placement-on-the-existing-dock).
 Automatic Add and widget flows are unchanged.
 A canceled, stale, detached, blocked or off-grid drop does not accept the
@@ -139,8 +138,7 @@ An accepted OS pin and local placement are separate; process death
 before the native worker commit does not replay or silently place it.
 This is not an atomic transaction with the Android shortcut service.
 
-The private source also explicitly bypasses ordinary folder/neighbor
-reorder hover and the temporary extra-page path. This matters because
+The private source still bypasses ordinary folder/neighbor reorder hover and automatic temporary-page placement. The explicitly owned tail offer described above is a separate manual admission, not the generic path. This matters because
 the previously reachable native Folder acceptance admitted a pending
 shortcut before the private exact-request release fence; generic
 `Folder.placeDrop` can call its shortcut configuration/acceptance

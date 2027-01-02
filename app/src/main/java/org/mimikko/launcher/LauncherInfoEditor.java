@@ -22,6 +22,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
+import com.android.launcher3.PrivatePageSkin;
 
 import org.mimikko.launcher.assistant.LocalProfileRegionPicker;
 
@@ -37,6 +38,8 @@ public final class LauncherInfoEditor extends AlertDialog {
     private final SharedPreferences preferences;
     private final Executor worker;
     private final LauncherInfo initial;
+    private final View paper;
+    private PrivatePageSkin pageSkin;
     private final View backAction;
     private final View saveAction;
     private final EditText name;
@@ -191,6 +194,7 @@ public final class LauncherInfoEditor extends AlertDialog {
                 date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
         setCanceledOnTouchOutside(false);
         View content = View.inflate(getContext(), R.layout.launcher_info, null);
+        paper = content;
         setView(content);
         backAction = content.findViewById(R.id.launcher_info_back);
         saveAction = content.findViewById(R.id.launcher_info_save);
@@ -273,6 +277,10 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     @Override protected void onStop() {
+        if (pageSkin != null) {
+            pageSkin.close();
+            pageSkin = null;
+        }
         // The parent may install its own dismissal listener on the P9 route.
         if (prompt != null) prompt.dismiss();
         prompt = null;
@@ -286,6 +294,8 @@ public final class LauncherInfoEditor extends AlertDialog {
         if (window != null) {
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            pageSkin = PrivatePageSkin.profile(getContext(), window, paper);
+            if (pageSkin != null) pageSkin.resume();
         }
     }
 

@@ -51,7 +51,12 @@ final class SettingsThemeSurface {
     static SettingsThemeSurface forPrivateBackground(Activity owner, View paper, View toolbar) {
         // Once private pixels have been submitted, leaving the window secure also protects
         // its last buffer while Android draws the restored Default background.
-        return new SettingsThemeSurface(owner, owner.getWindow(), paper, toolbar, null, true);
+        return forPrivateBackground(owner, owner.getWindow(), paper, toolbar, null);
+    }
+
+    static SettingsThemeSurface forPrivateBackground(Activity owner, Window window, View paper,
+            View toolbar, Chrome chrome) {
+        return new SettingsThemeSurface(owner, window, paper, toolbar, chrome, true);
     }
 
     private SettingsThemeSurface(Activity owner, Window window, View paper, View toolbar,
@@ -166,7 +171,7 @@ final class SettingsThemeSurface {
         reportedFailure = false;
         if (value.custom()) {
             if ((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
-                if (chrome != null) { clearOwnedTheme(); return; } // Roster never owns this flag.
+                if (chrome != null && !keepWindowSecure) { clearOwnedTheme(); return; } // Roster never owns this flag.
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 ownsSecure = !keepWindowSecure;
             }

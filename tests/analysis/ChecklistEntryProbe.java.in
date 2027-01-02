@@ -306,15 +306,16 @@ class ChecklistEntryProbe {
             }
         }
         OnEditor editor;
-        int flags, selection;
+        int flags, selection, lines = 1;
+        String error;
         EditText(Activity owner) { super(owner); }
         void setInputType(int mode) {}
         void setSingleLine(boolean mode) {}
         void setImeOptions(int mode) {}
         void setHint(Object hint) {}
         void setOnEditorActionListener(OnEditor action) { editor = action; }
-        void setError(String text) {}
-        int getLineCount() { return 1; }
+        void setError(String text) { error = text; }
+        int getLineCount() { return lines; }
         void setSelection(int index) { check(index >= 0 && index <= text.length()); selection = index; }
         int getPaintFlags() { return flags; }
         void setPaintFlags(int value) { flags = value; }
@@ -619,7 +620,61 @@ class ChecklistEntryProbe {
         owner.planner.verifyDatabase();
     }
 
+    static void effectiveTitleJourney() {
+        for (boolean collision : new boolean[]{false, true}) {
+            NotebookActions owner = new NotebookActions();
+            owner.planner.useDatabase(collision ? "effective-collision" : "effective");
+            owner.planner.parent = new FolderIndex.Folder();
+            if (collision) owner.planner.existingTitle = "Alpha";
+            owner.edit(Reminder.Kind.TODO, null, owner.planner.parent);
+            TodoEditor editor = owner.todo;
+            editor.fields.get(0).setText("Alpha");
+            String durable = collision ? "Alpha(1)" : "Alpha";
+            check(owner.save() && owner.planner.writes == 1 && editor.item.text.equals(durable)
+                    && editor.draft.title.equals("Alpha") && editor.title.text.isEmpty());
+            editor.title.setText("temporary");
+            editor.title.setText("");
+            if (!owner.save() || owner.planner.writes != 1 || !editor.draft.title.isEmpty()
+                    || !editor.title.text.isEmpty() || !editor.item.text.equals(durable))
+                throw new AssertionError("M258 unchanged effective title must not write or resolve the cleared live title");
+            owner.planner.verifyDatabase();
+            owner.activity.density = 2;
+            editor.fields.get(0).lines = 3;
+            check(owner.save() && owner.planner.writes == 1 && editor.draft.title.isEmpty()
+                    && editor.saved.viewport == 320 && editor.saved.rows.get(0).requiredRows == 1);
+            editor.fields.get(0).setText("Beta");
+            owner.planner.stale = true;
+            check(!owner.save() && editor.showing() && editor.draft.title.isEmpty()
+                    && editor.title.text.isEmpty() && editor.fields.get(0).text.equals("Beta")
+                    && owner.planner.writes == 1);
+            owner.planner.verifyDatabase();
+            owner.planner.stale = false;
+            check(owner.save() && owner.planner.writes == 2 && editor.item.text.equals("Beta")
+                    && editor.draft.title.equals("Beta") && editor.title.text.isEmpty());
+            editor.dialog.onBackPressed();
+            owner.edit(Reminder.Kind.TODO, editor.item, owner.planner.parent);
+            check(owner.todo.title.text.equals("Beta") && owner.todo.fields.get(0).text.equals("Beta")
+                    && owner.planner.writes == 2);
+            owner.planner.verifyDatabase();
+            // A nonempty later row with no available first-row title is not
+            // documentEmpty. The existing validation must retain the draft.
+            TodoEditor opened = owner.todo;
+            opened.title.setText("");
+            opened.fields.get(0).setText("");
+            opened.fields.get(0).requestFocus();
+            opened.fields.get(0).editor.action(opened.fields.get(0), 5, null);
+            opened.fields.get(1).setText("later content");
+            opened.dialog.onBackPressed();
+            check(owner.todo == opened && owner.planner.writes == 2
+                    && opened.fields.get(1).text.equals("later content") && opened.title.error != null);
+            opened.dialog.negative.click.run();
+            check(owner.todo == null && owner.planner.writes == 2);
+            owner.planner.verifyDatabase();
+        }
+    }
+
     public static void main(String[] args) {
+        effectiveTitleJourney();
         titleFieldJourney();
         noContentJourney();
         keyedJourney();

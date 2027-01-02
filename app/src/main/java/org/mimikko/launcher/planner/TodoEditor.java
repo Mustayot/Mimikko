@@ -145,6 +145,10 @@ final class TodoEditor {
         }
         try {
             String modelTitle = draft.displayTitle();
+            // The original compares the effective title and content before
+            // assigning the model title. An unchanged fallback must leave a
+            // deliberately cleared live title empty for the next edit.
+            if (draft.sameEdits(saved, modelTitle)) return true;
             item = visit == null ? planner.saveTodo(item, draft, folder)
                     : planner.saveTodo(item, draft, folder, visit);
             // The original passes a clone to the database, which may

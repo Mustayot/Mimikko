@@ -187,8 +187,10 @@ remains the explicit native compatibility action for discarding unsaved
 edits. The original title watcher and document callback update the mutable
 title model without rewriting its visible field; the database manager can
 uniquify the separate durable copy. The native editor preserves the same
-distinction on pause, including the first-row fallback and no redundant
-unchanged write; cold reopening reads the durable title. Paper covers the
+distinction on pause, including the first-row fallback. Explicitly clearing
+the field without changing the effective saved title/content does not write
+or resolve the cleared live model; the next actual edit may therefore use a
+different first-row fallback. Cold reopening reads the durable title. Paper covers the
 fixed title and rows without a second selection or write. M252, folder
 identity, protected visits and journal validation are unchanged.
 The platform arrow and 48 dp target adapt the donor's 40 dp header.

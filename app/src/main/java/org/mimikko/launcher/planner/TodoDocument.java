@@ -53,7 +53,11 @@ final class TodoDocument {
     }
 
     boolean sameEdits(TodoDocument other) {
-        if (!title.equals(other.title) || rows.size() != other.rows.size()) return false;
+        return sameEdits(other, title);
+    }
+
+    boolean sameEdits(TodoDocument other, String effectiveTitle) {
+        if (!effectiveTitle.equals(other.title) || rows.size() != other.rows.size()) return false;
         for (int i = 0; i < rows.size(); i++) {
             Row a = rows.get(i), b = other.rows.get(i);
             if (!a.content.equals(b.content) || a.completed != b.completed) return false;

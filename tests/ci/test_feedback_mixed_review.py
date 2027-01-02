@@ -1,4 +1,4 @@
-"""Execute the production selection, review controls and poster reader against synthetic host peers."""
+"""Execute the production poster reader; native review controls run in test_photo_review."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,10 +9,9 @@ JAVA = ROOT / "app/src/main/java/com/android/launcher3"
 
 
 class FeedbackMixedReviewTest(unittest.TestCase):
-    def test_review_and_poster_without_provider_or_media(self):
+    def test_poster_without_provider_or_media(self):
         probe = (ROOT / "tests/analysis/FeedbackMixedReviewProbe.java.in").read_text()
-        for label, name in (("SELECTION", "PhotoAlbumSelection"), ("REVIEW", "FeedbackMediaReview"),
-                            ("VIDEO", "FeedbackVideoPoster")):
+        for label, name in (("VIDEO", "FeedbackVideoPoster"),):
             source = (JAVA / (name + ".java")).read_text()
             probe = probe.replace("$" + label, "static " + source[source.index("final class " + name):])
         with tempfile.TemporaryDirectory() as tmp:

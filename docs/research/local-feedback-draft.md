@@ -153,14 +153,50 @@ track, reads duration and requests one bounded sync-frame poster; an unavailable
 unknown-length descriptor cannot be used as a URL or playback fallback. An unreadable
 item rejects the whole offer. No decoder is started for an unrelated MIME type.
 
-The [L3 gallery](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/GalleryAlbumActivity.java#L45-L57)
-initially checks every offered page. The local review reuses the M301 full-window layout:
-swipe or use the page buttons, see position and video-only duration, check/uncheck, then
-Finish to attach the chosen items. The duration format follows `bcv.cy` (optional hours,
-two-digit minutes/seconds); the [album adapter](../../reference/source/def/AlbumFileAdapter.java#L234-L254)
-binds preview and duration to the selected file. The draft does not change on Back,
-a revoked grant, retirement of the review or all items unchecked. A known video can be
-inspected as a still poster, not played. Leaving the foreground cancels an outstanding read and retires
+The [L3 gallery](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/GalleryAlbumActivity.java#L39-L57)
+initially checks every offered page. Its native ViewPager selected callback
+updates the exact checkbox, ordinal and type-2 video duration; the
+[checkbox listener](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/GalleryAlbumActivity.java#L103-L127)
+only changes that item's membership and the count. The
+[preview adapter](../../archived/decoded/smali_classes3/def/bcr.smali) loads
+an ImageView poster, not a playback session.
+
+[Provisional] The [maintained mixed review](../../app/src/main/java/com/android/launcher3/FeedbackMediaReview.java)
+now mounts the full-window native Support28 pager for this same prechecked
+offer. Independent current/adjacent views display only already-admitted
+bounded stills and video posters; there is no second provider read or
+permission request. The [shared photo gesture owner](../../app/src/main/java/com/android/launcher3/PhotoReviewPager.java)
+retains fit/zoom inspection, gives a qualifying horizontal edge drag to
+the native pager before release and cancels a paging gesture that gains
+a second finger. The same selected callback drives the step controls and
+accessibility navigation. Check/uncheck updates membership and Finish's
+count without republishing the image or losing the current zoom/pan.
+The duration format follows bcv.cy (optional hours, two-digit
+minutes/seconds), and only the video poster shows it.
+
+Cover retires every mounted image and page/control callback. Focused return
+creates a fresh pager at the retained ordinal and checked state. If any
+offered item's grant is lost, the whole review refuses: clear frames
+before a draw, disable actions, and dismiss safely after native traversal.
+A queued old checkbox, Back or Finish cannot act on a newer page or
+owner. The draft does not change on Back, a revoked grant, retirement of
+the review or all items unchecked. Only explicit Finish sends the chosen
+subset to the existing draft transaction; local camera identity and the
+separate committed M211 still/poster inspection are unchanged. No video
+playback, storage access, attachment persistence, or transmission was added.
+
+[Verified, host] Mixed review tests now exercise the actual maintained
+image viewport, pager gate, dialog/adapter and selection controls together
+using synthetic stills/posters and a native-pager callback contract double.
+The parent failed the zoom-retention assertion after unchecking. Forward
+checks include moving adjacent pages before release, canceled drag/pinch,
+video-only metadata, stale checkbox/Finish/Back, cover and revocation,
+and exactly one explicit chosen-subset receipt. The separate codec probe
+continues to test bounded poster read/cancel and copy-only capture
+admission. Real Android event delivery, codec, installed and paired
+official 2.7.6 remain **NOT_RUN**.
+
+Leaving the foreground cancels an outstanding read and retires
 an unpublished offer even if its delivery callback is queued. Rejected or
 replaced raw decode buffers and unadmitted previews are explicitly recycled.
 An admitted bitmap, shared thumbnail or visible preview is not recycled by

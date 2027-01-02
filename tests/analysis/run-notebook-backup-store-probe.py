@@ -125,15 +125,27 @@ with tempfile.TemporaryDirectory(prefix="mimikko-notes-sqlite-") as work:
                        .replace("$SCHEMA", json.dumps(schema)), encoding="utf-8")
     # The notebook and roster share the actual entries table. Exercise Custom row
     # authorship and generation ownership on separate, cold-opened SQLite files.
-    def member(signature):
-        start = source.index(signature)
-        return source[start:source.index("\n    }", start) + 6]
+    def member(signature, unit=source):
+        start = unit.index(signature)
+        return unit[start:unit.index("\n    }", start) + 6]
 
     subset = ("    synchronized void saveWithTone(", "    synchronized List<Reminder> entries()", "    private static boolean noteKind(",
               "    synchronized void saveTask(", "    synchronized void skip(", "    synchronized void toggle(",
               "    private void write(", "    private long write(Reminder old, Reminder next, String document, int parent)",
               "    private long write(Reminder old, Reminder next, String document, int parent, AlarmTone tone)",
               "    private String[] key(", "    private boolean set(")
+    subset += ("    static final class NoteChallenge", "    synchronized NoteChallenge noteChallenge(",
+               "    private static boolean allowed(", "    private void requireNotebookParent(",
+               "    private void requireNotebookFile(", "    synchronized boolean canOpenNotebookFolder(",
+               "    synchronized NoteDocument readNote(Reminder item, NotebookLockIndex.Visit visit)",
+               "    synchronized Reminder saveNote(Reminder old, NoteDocument doc, FolderIndex.Folder folder)",
+               "    synchronized Reminder saveNote(Reminder old, NoteDocument doc, FolderIndex.Folder folder,")
+    memo = directory / "MemoClearSqliteProbe.java"
+    memo.write_text((HERE / "MemoClearSqliteProbe.java.in").read_text()
+                    .replace("$EDITOR_SAVE", member("    private boolean save()", (PLANNER / "NoteEditor.java").read_text()))
+                    .replace("$DESCRIPTION", member("    static String description(", (PLANNER / "NotebookRows.java").read_text()))
+                    .replace("$SCHEMA", json.dumps(schema))
+                    .replace("$JOURNAL_VERSION", version), encoding="utf-8")
     custom = directory / "CustomScheduleSqliteProbe.java"
     custom.write_text((HERE / "CustomScheduleSqliteProbe.java.in").read_text()
                       .replace("$METHODS", "\n".join(member(sig) for sig in subset)
@@ -145,7 +157,7 @@ with tempfile.TemporaryDirectory(prefix="mimikko-notes-sqlite-") as work:
              "ScheduleDraft", "AlarmTone", "AlarmAction")
     subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8",
                     "-cp", dependencies, "-d", work, *[str(PLANNER / (name + ".java")) for name in names],
-                    *map(str, [probe, managed, custom, *stubs])], check=True)
+                    *map(str, [probe, managed, custom, memo, *stubs])], check=True)
     subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
                     "org.mimikko.launcher.planner.NotebookBackupStoreProbe", str(directory / "synthetic.db")], check=True)
     subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
@@ -153,3 +165,5 @@ with tempfile.TemporaryDirectory(prefix="mimikko-notes-sqlite-") as work:
                     str(directory / "synthetic-managed.db")], check=True)
     subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
                     "org.mimikko.launcher.planner.CustomScheduleSqliteProbe", str(directory)], check=True)
+    subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
+                    "org.mimikko.launcher.planner.MemoClearSqliteProbe", str(directory / "memo-clear.db")], check=True)

@@ -1,0 +1,215 @@
+package org.mimikko.launcher.planner;
+
+import android.database.sqlite.SQLiteDatabase;
+import java.io.IOException;
+import java.nio.file.Paths;
+import java.nio.file.Path;
+import java.util.*;
+import static org.mimikko.launcher.planner.CustomScheduleSqliteProbe.Store;
+
+/** Synthetic data only. Real production admission, row writer, codec and restore over cold SQLite. */
+final class MemoClearSqliteProbe {
+    // Only widget/error presentation is substituted; the save callback and SQLite writer are production bodies.
+    static final class Editor {
+        final Store planner;
+        Reminder item;
+        NoteDocument saved;
+        FolderIndex.Folder folder;
+        NotebookLockIndex.Visit visit;
+        final Field field=new Field();
+        static final class Field {
+            NoteDocument draft; String error;
+            NoteDocument document(){return draft;}
+            void setError(String value){error=value;}
+        }
+        static final class Activity { String getString(int id){return Integer.toString(id);} }
+        static final class R { static final class string { static final int note_empty=1,note_failed=2,note_stale=3; } }
+        final Activity activity=new Activity();
+        Editor(Store p, Reminder row, NoteDocument original, NoteDocument draft) {
+            planner=p; item=row; saved=original; field.draft=draft;
+        }
+        $EDITOR_SAVE
+    }
+    $DESCRIPTION
+    static int checks;
+    static void check(boolean result, String failure) {
+        if (!result) throw new AssertionError(failure);
+        checks++;
+    }
+    interface Operation {void run() throws Exception;}
+    static void refuse(Operation op, String label) throws Exception {
+        try { op.run(); } catch (RuntimeException | IOException expected) { checks++; return; }
+        throw new AssertionError(label);
+    }
+    static Reminder find(Store store,long id) {
+        for(Reminder r:store.entries()) if(r.id==id) return r;
+        throw new AssertionError("row missing after reopen");
+    }
+    public static void main(String[] args) throws Exception {
+        Path path=Paths.get(args[0]);
+        NoteDocument original=NoteDocument.plain("Ordinary memo");
+        NoteDocument erased=NoteDocument.plain("");
+        NoteDocument whitespace=NoteDocument.plain("\u00a0\n ").color(0,1,2).cycle(0,1);
+        long id; Reminder first, second;
+        try (SQLiteDatabase db=SQLiteDatabase.open(path)) {
+            db.execSQL($SCHEMA); FolderStore.create(db); db.execSQL("PRAGMA user_version="+$JOURNAL_VERSION);
+            Store s=new Store(db,0); FolderStore folders=new FolderStore(db);
+            folders.createFolder(folders.index(),Notebook.MEMOS,"Group");
+            FolderIndex.Folder group=folders.folders(Notebook.MEMOS,null).get(0);
+            Editor fresh=new Editor(s,null,erased,erased);
+            check(fresh.save() && fresh.item==null,"untouched blank editor must close without insert");
+            fresh.field.draft=whitespace;
+            check(!fresh.save() && fresh.item==null,"fresh all-whitespace draft created a row");
+            refuse(()->s.saveNote(null,erased,group,null),"created fresh empty memo");
+            check(s.entries().isEmpty(),"fresh invalid row written");
+            first=s.saveNote(null,original,group,null); id=first.id;
+            second=s.saveNote(null,original,group,null);
+            check(second.text.equals("Ordinary memo(1)"),"nonblank siblings no longer disambiguated");
+            Editor editor=new Editor(s,first,original,erased);
+            check(editor.save() && editor.field.error==null,"Back/save refused a deliberate existing Memo clear");
+            Reminder cleared=editor.item;
+            check(editor.save() && editor.item.version==cleared.version,"unchanged second callback wrote");
+            check(description(cleared.text,"Updated today").equals("Updated today") &&
+                    description("Named","Today").equals("Named\nToday"),"blank list label invented title");
+            check(cleared.id==id && cleared.version==first.version+1 && cleared.text.equals(""),"not an in-place clear");
+            check(folders.parent(cleared,true)==group.id && s.readNote(cleared,null).same(erased),"lost parent/document");
+            check(s.saveNote(cleared,erased,null,null).version==cleared.version,"unchanged erase rewrote row");
+            refuse(()->s.saveNote(first,original,null,null),"stale generation wrote");
+            s.saveNote(second,whitespace,null,null);
+
+        }
+        try (SQLiteDatabase db=SQLiteDatabase.open(path)) {
+            Store s=new Store(db,0); Reminder a=find(s,id), b=find(s,second.id);
+            check(a.text.isEmpty() && b.text.isEmpty() && s.entries().size()==2,"blank siblings lost or invented title");
+            check(s.readNote(a,null).same(erased) && s.readNote(b,null).same(whitespace),"cold rich whitespace mismatch");
+            s.noteProtection.locks=new NotebookLockIndex(Collections.singletonMap(NotebookLockIndex.file(a.id),1L));
+            refuse(()->s.saveNote(a,original,null,null),"wrote protected row without visit");
+            check(s.entries().size()==1,"private row exposed");
+            Planner privateOwner=new Planner(db); privateOwner.lock();
+            refuse(()->ManagedNotesBackup.capture(new android.content.Context(),new ManagedNotesBackup.Lease()),
+                    "backup exposed protected cleared memo");
+            privateOwner.unlock();
+            s.noteProtection.locks=new NotebookLockIndex(Collections.emptyMap());
+            db.execSQL("CREATE TRIGGER synthetic_failure BEFORE UPDATE ON entries BEGIN SELECT RAISE(ABORT,'fault'); END");
+            refuse(()->s.saveNote(a,original,null,null),"fault did not propagate");
+            check(find(s,id).version==a.version && s.readNote(a,null).same(erased),"fault damaged cold row");
+            db.execSQL("DROP TRIGGER synthetic_failure");
+            NotebookBackupStore store=new NotebookBackupStore(db);
+            NotebookArchive ar=store.snapshot();
+            byte[] bytes=new ManagedNotesArchive(ar).encode();
+            ManagedNotesArchive decoded=ManagedNotesArchive.decode(bytes);
+            check(decoded.memos()==2 && decoded.folders()==1 && Arrays.equals(decoded.encode(),bytes),"archive incomplete");
+            store.restoreCopies(store.preview(decoded.archive,"Restored"));
+            List<Reminder> all=s.entries();
+            check(all.size()==4,"copy lost empty rows");
+            for(NoteDocument doc:Arrays.asList(erased,whitespace)) {
+                int matches=0;
+                for(Reminder row:all) if(row.text.isEmpty() && s.readNote(row,null).same(doc)) matches++;
+                check(matches==2,"copy changed document");
+            }
+            FolderStore folders=new FolderStore(db);
+            folders.moveFile(folders.index(),a,Notebook.MEMOS);
+            Reminder moved=find(s,id);
+            check(moved.text.isEmpty() && folders.parent(moved,true)==Notebook.MEMOS,"blank identity lost on move");
+            refuse(()->folders.moveFile(folders.index(),moved,Notebook.CHECKLISTS),"cross-category move");
+            s.saveNote(moved,original,null,null);
+            check(find(s,id).text.equals("Ordinary memo"),"could not re-edit cleared memo");
+            db.execSQL("UPDATE entries SET note_document='bad' WHERE id="+id);
+            refuse(()->s.saveNote(find(s,id),erased,null,null),"overwrote failed decode");
+            db.execSQL("UPDATE entries SET note_document=NULL WHERE id="+id);
+            refuse(()->s.saveNote(find(s,id),erased,null,null),"treated untyped title-only row as typed erase");
+            db.execSQL("UPDATE entries SET body='' WHERE id="+id);
+            refuse(()->store.snapshot(),"accepted forged blank legacy record");
+        }
+        suffixCases(path.resolveSibling("memo-suffix.db"));
+        System.out.println("Memo clear: "+checks+" cold SQLite checks passed");
+    }
+    static FolderIndex.Folder group(FolderStore folders,String name) {
+        folders.createFolder(folders.index(),Notebook.MEMOS,name);
+        return folders.folders(Notebook.MEMOS,name).get(0);
+    }
+    static Reminder named(Store store,FolderIndex.Folder parent,String name) {
+        return store.saveNote(null,NoteDocument.plain(name),parent,null);
+    }
+    static Reminder clear(Store store,Reminder item,String expected) {
+        NoteDocument erased=NoteDocument.plain("");
+        Reminder saved=store.saveNote(item,erased,null,null);
+        check(saved.id==item.id && saved.version==item.version+1 && saved.text.equals(expected)
+                && store.readNote(saved,null).same(erased),"donor clear wanted '"+expected+"', got '"+saved.text+"'");
+        return saved;
+    }
+    static void suffixCases(Path path) throws Exception {
+        NoteDocument erased=NoteDocument.plain("");
+        Reminder nested, moving;
+        try (SQLiteDatabase db=SQLiteDatabase.open(path)) {
+            db.execSQL($SCHEMA); FolderStore.create(db); db.execSQL("PRAGMA user_version="+$JOURNAL_VERSION);
+            Store s=new Store(db,0); FolderStore f=new FolderStore(db);
+            FolderIndex.Folder source=group(f,"Source"), destination=group(f,"Destination");
+            FolderIndex.Folder other=group(f,"Other"), bare=group(f,"Bare"), lexical=group(f,"Lexical");
+            FolderIndex.Folder nonnumeric=group(f,"Nonnumeric"), overflow=group(f,"Overflow");
+            FolderIndex.Folder folderSibling=group(f,"Folder sibling"), self=group(f,"Self");
+            named(s,other,"(zzzz)(99)");
+            Reminder first=named(s,source,"(Inbox)"), second=named(s,source,"(Inbox)");
+            check(first.text.equals("(Inbox)") && second.text.equals("(Inbox)(1)"),"missing donor precondition");
+            nested=clear(s,named(s,source,"Victim"),"(2)");
+            check(description(nested.text,"Today").equals("(2)\nToday"),"raw numeric title hidden");
+            check(s.saveNote(nested,erased,null,null).version==nested.version,"unchanged erased suffix rewrote row");
+            Reminder stale=new Reminder(nested.id,nested.version-1,Reminder.Kind.NOTE,
+                    nested.text,0,Reminder.State.LOCAL);
+            refuse(()->s.saveNote(stale,erased,null,null),"stale suffix clear accepted");
+            named(s,bare,"(1)");
+            moving=clear(s,named(s,bare,"Victim"),"");
+            clear(s,named(s,bare,"Another victim"),"");
+            named(s,self,"(Inbox)");
+            Reminder selfOnly=named(s,self,"(Inbox)");
+            clear(s,selfOnly,""); // exclude the highest, current row from its own query.
+            named(s,lexical,"(z)(4)"); named(s,lexical,"(Z)(9)"); named(s,lexical,"(Z)(10)");
+            clear(s,named(s,lexical,"Victim"),"(10)"); // NOCASE lexical highest, not numeric max or BINARY order.
+            named(s,nonnumeric,"(Alpha)(8)"); named(s,nonnumeric,"(Zulu)(x)");
+            clear(s,named(s,nonnumeric,"Victim"),"(1)"); // highest invalid; do not fall back to Alpha.
+            named(s,overflow,"(A)(2147483647)");
+            clear(s,named(s,overflow,"Victim"),"(-2147483648)");
+            f.createFolder(f.index(),folderSibling.id,"(z)(5)");
+            clear(s,named(s,folderSibling,"Victim"),"(6)");
+            named(s,destination,"(Inbox)(1)");
+            f.moveFile(f.index(),moving,destination.id);
+            Reminder moved=find(s,moving.id);
+            check(moved.text.equals("(2)") && s.readNote(moved,null).same(erased)
+                    && f.parent(moved,true)==destination.id,"empty move lost destination title resolution");
+            Reminder retired=moving;
+            refuse(()->f.moveFile(f.index(),retired,source.id),"stale move accepted");
+            refuse(()->f.moveFile(f.index(),moved,destination.id),"same-parent move accepted");
+            f.moveFile(f.index(),nested,destination.id);
+            nested=find(s,nested.id);
+            check(nested.text.equals("(2)(1)") && s.readNote(nested,null).same(erased),"move recomputed erased request");
+            // Save, collision and move have to survive the real file-backed cold reopen.
+            moving=moved;
+        }
+        try (SQLiteDatabase db=SQLiteDatabase.open(path)) {
+            Store s=new Store(db,0); FolderStore f=new FolderStore(db);
+            Reminder a=find(s,nested.id), b=find(s,moving.id);
+            check(a.text.equals("(2)(1)") && b.text.equals("(2)") && s.readNote(a,null).same(erased)
+                    && s.readNote(b,null).same(erased),"cold suffix and typed body not retained");
+            NotebookBackupStore store=new NotebookBackupStore(db);
+            NotebookArchive original=store.snapshot();
+            byte[] bytes=new ManagedNotesArchive(original).encode();
+            ManagedNotesArchive decoded=ManagedNotesArchive.decode(bytes);
+            check(Arrays.equals(bytes,decoded.encode()),"managed erased suffix encoding changed");
+            int previous=s.entries().size();
+            store.restoreCopies(store.preview(decoded.archive,"Suffix copies"));
+            check(s.entries().size()==2*previous,"mixed suffix archive omitted rows");
+            int nestedCopies=0;
+            for(Reminder row:s.entries()) if (row.text.equals("(2)(1)") && s.readNote(row,null).same(erased)) nestedCopies++;
+            check(nestedCopies==2,"additive copy lost canonical suffix or erased document");
+            db.execSQL("CREATE TRIGGER rollback_suffix BEFORE UPDATE ON entries BEGIN SELECT RAISE(ABORT,'fault'); END");
+            refuse(()->f.moveFile(f.index(),a,Notebook.MEMOS),"move write fault ignored");
+            refuse(()->s.saveNote(a,NoteDocument.plain("new"),null,null),"edit write fault ignored");
+            check(find(s,a.id).version==a.version && find(s,a.id).text.equals(a.text)
+                    && s.readNote(a,null).same(erased),"fault damaged suffix row");
+            db.execSQL("DROP TRIGGER rollback_suffix");
+            db.execSQL("UPDATE entries SET body='Forged label' WHERE id="+a.id);
+            refuse(()->store.snapshot(),"backup accepted arbitrary erased label");
+        }
+    }
+
+}

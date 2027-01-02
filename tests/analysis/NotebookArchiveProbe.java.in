@@ -25,7 +25,17 @@ final class NotebookArchiveProbe {
         throw new AssertionError("invalid stream accepted");
     }
 
-    public static void main(String[] ignored) throws IOException {
+    // Recompute the integrity trailer so rejection proves semantic validation, not just a damaged digest.
+    private static byte[] retag(byte[] input, int kind) throws Exception {
+        byte[] data=input.clone();
+        data[7]=(byte)kind;
+        int n=data.length-32;
+        byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(Arrays.copyOf(data,n));
+        System.arraycopy(hash,0,data,n,32);
+        return data;
+    }
+
+    public static void main(String[] ignored) throws Exception {
         String memo = NoteDocument.plain("Memo\n🌱").color(0, 4, 2).encode();
         NotebookArchive.Entry folder = NotebookArchive.Entry.folder(Notebook.MEMOS, "Folder");
         NotebookArchive.Entry rich = NotebookArchive.Entry.memo(1, "Memo", memo);
@@ -53,6 +63,34 @@ final class NotebookArchiveProbe {
         rejects(() -> NotebookArchive.Entry.folder(Notebook.MEMOS, "  "));
         rejects(() -> NotebookArchive.Entry.checklist(Notebook.CHECKLISTS, "empty",
                 Arrays.asList(new NotebookArchive.Task("", false))));
+        String erased = NoteDocument.plain("").encode();
+        NotebookArchive cleared = new NotebookArchive(Collections.singletonList(
+                NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, "", erased)));
+        byte[] clearBytes = cleared.encode();
+        require(clearBytes[7] == 3 && Arrays.equals(clearBytes, NotebookArchive.read(
+                new ByteArrayInputStream(clearBytes)).encode()));
+        invalidBytes(retag(clearBytes, NotebookArchive.MEMO));
+        invalidBytes(retag(clearBytes, NotebookArchive.CHECKLIST));
+        invalidBytes(retag(clearBytes, 255));
+        byte[] titled = new NotebookArchive(Collections.singletonList(
+                NotebookArchive.Entry.memo(Notebook.MEMOS, "Named", memo))).encode();
+        require(titled[7] == NotebookArchive.MEMO);
+        invalidBytes(retag(titled, 3));
+        for (String title : Arrays.asList("(2)", "(-2147483648)", "(2)(1)")) {
+            byte[] suffixBytes = new NotebookArchive(Collections.singletonList(
+                    NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, title, erased))).encode();
+            require(suffixBytes[7] == 3 && Arrays.equals(suffixBytes,NotebookArchive.read(
+                    new ByteArrayInputStream(suffixBytes)).encode()));
+            invalidBytes(retag(suffixBytes, NotebookArchive.MEMO));
+        }
+        for (String invalid : Arrays.asList("Not generated", "(Inbox)", "(+1)", "(-0)",
+                "(01)", "(2147483648)", "(1)(0)", "(1)(-1)", "(1)(01)", "(1)(9223372036854775808)"))
+            rejects(() -> NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, invalid, erased));
+        rejects(() -> NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, "", memo));
+        rejects(() -> NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, " ", erased));
+        rejects(() -> NotebookArchive.Entry.memo(Notebook.MEMOS, "", memo));
+        rejects(() -> new NotebookArchive(Collections.singletonList(
+                NotebookArchive.Entry.erasedMemo(Notebook.CHECKLISTS, "", erased))));
         invalidBytes(Arrays.copyOf(encoded, encoded.length - 1));
         invalidBytes(Arrays.copyOf(encoded, encoded.length + 1));
         byte[] changed = encoded.clone();

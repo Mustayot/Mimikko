@@ -217,10 +217,15 @@ def registration_and_touch(launcher, cell, workspace, pager):
         ("$CHANGE", "private void changeOptionalCompanion("),
         ("$REGISTER", "public boolean setCompanionWorkspaceTouchObserver("),
         ("$DISPATCH", "public boolean dispatchTouchEvent(MotionEvent ev)"),
+        ("$CANCEL_MANUAL_PIN", "private void cancelManualPinLanding()"),
         ("$SETTLED", "private CellLayout companionTouchPage()"),
         ("$RECORD", "void recordCompanionCellTouch("),
     ):
         registration_probe = registration_probe.replace(marker, method(signature))
+
+    landing = (SOURCE.parent / "ManualPinPageLanding.java").read_text(encoding="utf-8")
+    registration_probe = registration_probe.replace(
+        "$LANDING_RETIRE", method("static synchronized void retire(Workspace workspace)", landing))
 
     registration_probe = registration_probe.replace(
         "$SCROLL_START", method("protected void determineScrollingStart(MotionEvent ev)", workspace))

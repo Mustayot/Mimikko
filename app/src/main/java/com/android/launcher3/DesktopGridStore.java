@@ -126,21 +126,23 @@ final class DesktopGridStore {
         final List<Long> pages;
         final List<Integer> ranks;
         final List<Item> items;
+        final List<List<Long>> identities;
         final CompanionPageTopology.Snapshot topology;
 
         RestoreState(int selected, List<Long> pages, List<Integer> ranks, List<Item> items,
-                CompanionPageTopology.Snapshot topology) {
+                List<List<Long>> identities, CompanionPageTopology.Snapshot topology) {
             this.selected = selected;
             this.pages = pages;
             this.ranks = ranks;
             this.items = items;
+            this.identities = identities;
             this.topology = topology;
         }
 
         boolean same(RestoreState later) {
             if (later == null || selected != later.selected
                     || !pages.equals(later.pages) || !ranks.equals(later.ranks)
-                    || items.size() != later.items.size()) return false;
+                    || !identities.equals(later.identities) || items.size() != later.items.size()) return false;
             if (topology == null ? later.topology != null
                     : later.topology == null || topology.revision != later.topology.revision
                             || !topology.legacyBackupOrder().equals(later.topology.legacyBackupOrder())) {
@@ -167,15 +169,28 @@ final class DesktopGridStore {
         try (Cursor rows = db.rawQuery("SELECT _id, screenRank FROM workspaceScreens"
                 + " ORDER BY screenRank,_id", null)) {
             while (rows.moveToNext()) {
-                int rank = rows.getInt(1);
-                if (rows.getLong(0) < 0 || rows.isNull(1) || rank < 0 || rank == Integer.MAX_VALUE) {
+                long rawRank = rows.getLong(1);
+                if (rows.getLong(0) < 0 || rows.isNull(1) || rawRank < 0 || rawRank >= Integer.MAX_VALUE
+                        || (!ranks.isEmpty() && rawRank <= ranks.get(ranks.size() - 1))) {
                     throw new SQLiteException("Invalid desktop rank");
                 }
                 pages.add(rows.getLong(0));
-                ranks.add(rank);
+                ranks.add((int) rawRank);
             }
         }
-        return new RestoreState(selected(), pages, ranks, workspace.readItems(), scope);
+        List<List<Long>> identities = new ArrayList<>();
+        // Preserve local widget ID/provider-profile ownership and item kind. This
+        // transient review identity is never serialized into a backup.
+        try (Cursor rows = db.rawQuery("SELECT _id,itemType,profileId,appWidgetId FROM favorites"
+                + " WHERE container IN (?,?) ORDER BY _id",
+                new String[]{String.valueOf(CONTAINER_DESKTOP), String.valueOf(CONTAINER_HOTSEAT)})) {
+            while (rows.moveToNext()) {
+                List<Long> identity = new ArrayList<>(4);
+                for (int i = 0; i < 4; i++) identity.add(rows.isNull(i) ? null : rows.getLong(i));
+                identities.add(identity);
+            }
+        }
+        return new RestoreState(selected(), pages, ranks, workspace.readItems(), identities, scope);
     }
 
     /** Caller owns one SQLite transaction for grid, restored matches, options and ranks. */
@@ -184,6 +199,7 @@ final class DesktopGridStore {
         final ClassicGridProfile chosen;
         final List<Long> appended = new ArrayList<>();
         private final int[] nextRank;
+        private final java.util.Map<Long, Item> expectedItems = new java.util.LinkedHashMap<>();
 
         RestoreGrid(RestoreState current, ClassicGridProfile chosen) {
             this.current = current;
@@ -211,6 +227,28 @@ final class DesktopGridStore {
                         current.topology, appended);
             }
             if (selectedChanged) writeSelected(chosen.id);
+            RestoreState stored = reviewRestore();
+            List<Long> expectedPages = new ArrayList<>(current.pages);
+            expectedPages.addAll(appended);
+            List<Integer> expectedRanks = new ArrayList<>(current.ranks);
+            for (int i = appended.size(); i > 0; i--) expectedRanks.add(nextRank[0] - i);
+            if (stored.selected != chosen.id || !expectedPages.equals(stored.pages)
+                    || !expectedRanks.equals(stored.ranks) || !stored.identities.equals(current.identities)
+                    || expectedItems.size() != stored.items.size()) {
+                throw new SQLiteException("Grid restore rank or identity readback changed");
+            }
+            for (Item row : stored.items) {
+                Item expected = expectedItems.get(row.id);
+                if (expected == null || row.page != expected.page || row.x != expected.x
+                        || row.y != expected.y || row.dock != expected.dock
+                        || row.width != expected.width || row.height != expected.height) {
+                    throw new SQLiteException("Grid restore placement did not persist");
+                }
+            }
+        }
+
+        void expect(Item item) {
+            expectedItems.put(item.id, item);
         }
     }
 
@@ -235,6 +273,7 @@ final class DesktopGridStore {
                 transaction::append, reserved, restoredPins);
         if (next == null) throw new SQLiteException("Grid cannot preserve existing layout");
         for (Item item : next) {
+            transaction.expect(item);
             if (!item.moved) continue;
             if (item.dock || item.page <= 0 || item.page == reserved) {
                 throw new SQLiteException("Invalid desktop restore move");

@@ -116,25 +116,29 @@ final class DesktopGridChange {
     }
 
     private InvariantDeviceProfile restoreTarget(DesktopSnapshot desired, DesktopStore.Preview prior) {
-        ClassicGridProfile chosen = ClassicGridProfile.forId(desired.gridId);
-        LauncherModel.Callbacks owner = app.getModel().getCallback();
-        InvariantDeviceProfile source = app.getInvariantDeviceProfile();
-        if (chosen == null || prior == null || prior.gridSource != source || !canChoose()
-                || !options().contains(chosen)
-                || (owner instanceof Launcher && !((Launcher) owner).canChangeDesktopGrid())) return null;
-        if (source.desktopGridId == chosen.id && source.numRows == chosen.rows
-                && source.numColumns == chosen.columns) return source;
-        InvariantDeviceProfile target = new InvariantDeviceProfile(app.getContext(), chosen.id);
-        Point physical = target.desktopDisplaySize;
-        return target.desktopGridId == chosen.id && target.numRows == chosen.rows
-                && target.numColumns == chosen.columns
-                && ClassicGridProfile.offered(physical.x, physical.y).contains(chosen)
-                && source.iconBitmapSize == target.iconBitmapSize
-                && source.fillResIconDpi == target.fillResIconDpi
-                && source.numFolderRows == target.numFolderRows
-                && source.numFolderColumns == target.numFolderColumns
-                && source.numHotseatIcons == target.numHotseatIcons
-                && source.getAllAppsButtonRank() == target.getAllAppsButtonRank() ? target : null;
+        try {
+            ClassicGridProfile chosen = ClassicGridProfile.forId(desired.gridId);
+            LauncherModel.Callbacks owner = app.getModel().getCallback();
+            InvariantDeviceProfile source = app.getInvariantDeviceProfile();
+            if (chosen == null || prior == null || prior.gridSource != source || !canChoose()
+                    || !options().contains(chosen)
+                    || (owner instanceof Launcher && !((Launcher) owner).canChangeDesktopGrid())) return null;
+            if (source.desktopGridId == chosen.id && source.numRows == chosen.rows
+                    && source.numColumns == chosen.columns) return source;
+            InvariantDeviceProfile target = new InvariantDeviceProfile(app.getContext(), chosen.id);
+            Point physical = target.desktopDisplaySize;
+            return target.desktopGridId == chosen.id && target.numRows == chosen.rows
+                    && target.numColumns == chosen.columns
+                    && ClassicGridProfile.offered(physical.x, physical.y).contains(chosen)
+                    && source.iconBitmapSize == target.iconBitmapSize
+                    && source.fillResIconDpi == target.fillResIconDpi
+                    && source.numFolderRows == target.numFolderRows
+                    && source.numFolderColumns == target.numFolderColumns
+                    && source.numHotseatIcons == target.numHotseatIcons
+                    && source.getAllAppsButtonRank() == target.getAllAppsButtonRank() ? target : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
     }
 
     void restore(DesktopSnapshot desired, DesktopStore.Preview prior,

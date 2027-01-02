@@ -102,21 +102,120 @@ public final class DesktopBackupTopologyProbe {
             DesktopSnapshot.Options empty = DesktopSnapshot.Options.EMPTY;
             switch (args[0]) {
                 case "grid-settings":
-                case "grid-both": {
-                    boolean combined = args[0].equals("grid-both");
+                case "grid-both":
+                case "grid-typed":
+                case "grid-typed-present":
+                case "grid-legacy-1000": {
+                    boolean combined = !args[0].equals("grid-settings");
                     db.execSQL("CREATE TABLE desktop_grid_v1 (id INTEGER PRIMARY KEY, profile INTEGER NOT NULL)");
                     db.execSQL("INSERT INTO desktop_grid_v1 VALUES(1,2)");
+                    LauncherAppState.profile = new InvariantDeviceProfile(2,5,4);
                     db.execSQL("UPDATE favorites SET cellY=4 WHERE _id=1");
                     DesktopSnapshot captured = store.scan(combined?BOTH:SETTINGS).local;
                     byte[] encoded = captured.encode();
+                    check(captured.gridId==2&&java.nio.ByteBuffer.wrap(encoded).getInt()==0x4d4d440f,
+                            "explicit original selected grid not captured");
+                    check((captured.sections & HOME)==0||captured.select(HOME).gridId==0,
+                            "HOME-only copy inherited Settings grid authority");
                     db.execSQL("UPDATE desktop_grid_v1 SET profile=1 WHERE id=1");
                     db.execSQL("UPDATE favorites SET cellY=3 WHERE _id=1");
+                    LauncherAppState.profile = new InvariantDeviceProfile(1,4,4);
                     DesktopSnapshot restored = DesktopSnapshot.read(new ByteArrayInputStream(encoded));
-                    store.apply(restored,store.previewRestore(restored));
+                    DesktopStore.Preview reviewed = store.previewRestore(restored);
+                    denied("Grid restore requires",()->store.apply(restored,reviewed));
+                    InvariantDeviceProfile target = new InvariantDeviceProfile(2,5,4);
+                    check(store.apply(restored,reviewed,target)==DesktopStore.RestoreChange.REINFLATE,
+                            "grid commit did not require native reinflate");
                     check(android.database.DatabaseUtils.longForQuery(db,"SELECT profile FROM desktop_grid_v1 WHERE id=1",null)==2,
                             "restoring reviewed Settings did not restore selected 5x4 grid");
                     if(combined)check(android.database.DatabaseUtils.longForQuery(db,"SELECT cellY FROM favorites WHERE _id=1",null)==4,
                             "combined backup did not restore fifth-row pin");
+                    else check(android.database.DatabaseUtils.longForQuery(db,"SELECT cellY FROM favorites WHERE _id=1",null)==3,
+                            "Settings-only restore unnecessarily relocated an in-bounds app");
+                    LauncherAppState.profile=target;
+                    DesktopSnapshot same=store.scan(SETTINGS).local;
+                    db.execSQL("CREATE TRIGGER no_grid BEFORE INSERT ON desktop_grid_v1 BEGIN SELECT RAISE(ABORT,'no-op'); END");
+                    check(store.apply(same,store.previewRestore(same),target)==DesktopStore.RestoreChange.NO_CHANGE,
+                            "same selected grid should write nothing");
+                    break;
+                }
+                case "grid-cold-settings":
+                case "grid-cold-both":
+                    LauncherAppState.profile=new InvariantDeviceProfile(2,5,4);
+                    check(store.scan(SETTINGS).local.gridId==2 && DesktopGridStore.startupProfile(context)==2,
+                            "cold selected profile not recovered");
+                    check(android.database.DatabaseUtils.longForQuery(db,"SELECT cellY FROM favorites WHERE _id=1",null)
+                            ==(args[0].endsWith("both")?4:3),"cold layout lost original committed coordinates");
+                    break;
+                case "grid-shrink-append":
+                case "grid-shrink-rollback-append": {
+                    db.execSQL("CREATE TABLE desktop_grid_v1 (id INTEGER PRIMARY KEY, profile INTEGER NOT NULL)");
+                    db.execSQL("INSERT INTO desktop_grid_v1 VALUES(1,2)");
+                    LauncherAppState.profile=new InvariantDeviceProfile(2,5,4);
+                    long id=200;
+                    for(long page:new long[]{8L,13L})for(int y=0;y<5;y++)for(int x=0;x<4;x++){
+                        if(android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites WHERE container=-100 AND screen=?"
+                                +" AND cellX<=? AND cellX+spanX>CAST(? AS INTEGER) AND cellY<=? AND cellY+spanY>CAST(? AS INTEGER)",
+                                new String[]{String.valueOf(page),String.valueOf(x),String.valueOf(x),String.valueOf(y),String.valueOf(y)})>0)continue;
+                        db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified)"
+                                +" VALUES(?,1,-100,?,?,?,1,1,7,'filler/Main',-1,0)",new Object[]{id++,page,x,y});
+                    }
+                    DesktopSnapshot shrink = new DesktopSnapshot(204,false,empty,1).select(SETTINGS);
+                    DesktopStore.Preview prior=store.previewRestore(shrink);
+                    long count=android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites",null);
+                    boolean fail=args[0].endsWith("rollback-append");
+                    if(fail)db.execSQL("CREATE TRIGGER fail_profile BEFORE INSERT ON desktop_grid_v1 BEGIN SELECT RAISE(ABORT,'profile last'); END");
+                    try {
+                        check(store.apply(shrink,prior,new InvariantDeviceProfile(1,4,4))==DesktopStore.RestoreChange.REINFLATE,
+                                "shrink committed without native recreation");
+                        check(!fail,"late rollback was accepted");
+                    }catch(SQLiteException expected){if(!fail)throw expected;}
+                    check(DesktopGridStore.selected(db)==(fail?2:1)
+                            && android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM workspaceScreens",null)==(fail?3:4)
+                            && android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites",null)==count,
+                            "append or rollback lost ranks or favorites");
+                    if(!fail){
+                        check(android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites WHERE container=-100 AND screen=14",null)>0,
+                                "new ordinary page not used");
+                        check(android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites WHERE container=-100 AND cellY+spanY>4",null)==0,
+                                "shrink saved out-of-bounds item");
+                    }
+                    break;
+                }
+                case "grid-stale-layout":
+                case "grid-stale-widget-identity":
+                case "grid-readback":
+                case "grid-stale-profile":
+                case "grid-blocked-widget":
+                case "grid-rollback": {
+                    db.execSQL("CREATE TABLE desktop_grid_v1 (id INTEGER PRIMARY KEY, profile INTEGER NOT NULL)");
+                    db.execSQL("INSERT INTO desktop_grid_v1 VALUES(1,2)");
+                    LauncherAppState.profile = new InvariantDeviceProfile(2,5,4);
+                    db.execSQL("UPDATE favorites SET cellY=4 WHERE _id=21");
+                    DesktopSnapshot desired = new DesktopSnapshot(204,false,empty.with(icon,115),1).select(SETTINGS);
+                    DesktopStore.Preview prior = store.previewRestore(desired);
+                    InvariantDeviceProfile target=new InvariantDeviceProfile(1,4,4);
+                    if(args[0].equals("grid-stale-layout"))db.execSQL("UPDATE favorites SET cellX=2 WHERE _id=21");
+                    if(args[0].equals("grid-stale-widget-identity"))db.execSQL("UPDATE favorites SET appWidgetId=999 WHERE _id=20");
+                    if(args[0].equals("grid-readback"))db.execSQL("CREATE TRIGGER move_wrong AFTER UPDATE OF cellY ON favorites WHEN NEW._id=21 BEGIN UPDATE favorites SET cellX=0 WHERE _id=NEW._id; END");
+                    if(args[0].equals("grid-stale-profile"))LauncherAppState.profile=new InvariantDeviceProfile(2,5,4);
+                    if(args[0].equals("grid-blocked-widget")){
+                        db.execSQL("UPDATE favorites SET spanY=5 WHERE _id=20");
+                        prior=store.previewRestore(desired);
+                    }
+                    if(args[0].equals("grid-rollback")){
+                        db.execSQL("CREATE TRIGGER fail_grid BEFORE INSERT ON desktop_grid_v1 BEGIN SELECT RAISE(ABORT,'late grid profile'); END");
+                    }
+                    long cell=android.database.DatabaseUtils.longForQuery(db,"SELECT cellY FROM favorites WHERE _id=21",null);
+                    long count=android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM workspaceScreens",null);
+                    try{
+                        store.apply(desired,prior,target);
+                        throw new AssertionError("should refuse or rollback incompatible grid "+args[0]);
+                    }catch(IOException|SQLiteException expected){ }
+                    check(DesktopGridStore.selected(db)==2&&android.database.DatabaseUtils.longForQuery(db,"SELECT flags FROM desktop_v1 WHERE id=1",null)==37
+                            &&android.database.DatabaseUtils.longForQuery(db,"SELECT cellY FROM favorites WHERE _id=21",null)==cell
+                            &&android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM workspaceScreens",null)==count,
+                            "grid refusal lost profile, flags, rows or ranks");
                     break;
                 }
                 case "menu-absent":
@@ -313,7 +412,10 @@ public final class DesktopBackupTopologyProbe {
                             && visual.options.value(label,-1)==110 && visual.options.value(columns,-1)==5
                             && visual.options.value(effect,-1)==7 && visual.options.value(companion,-1)==0,
                             "edit not captured, false/absent conflated, or incorrect value");
-                    Files.write(Paths.get("visual.mmd"), visual.encode());
+                    check(visual.gridId==1,"new Settings capture omitted chosen grid");
+                    // This historical five-option fixture tests a copy made before grid export.
+                    Files.write(Paths.get("visual.mmd"),
+                            new DesktopSnapshot(visual.flags,false,visual.options).select(SETTINGS).encode());
                     break;
                 case "visual-restore":
                     Utilities.legacy.put("desktop.icon-scale.v1", 76);
@@ -370,7 +472,8 @@ public final class DesktopBackupTopologyProbe {
                             "aborted restore lost or replaced old preference");
                     break;
                 case "visual-noop":
-                    DesktopSnapshot unchanged = store.scan(SETTINGS).local;
+                    DesktopSnapshot latest = store.scan(SETTINGS).local;
+                    DesktopSnapshot unchanged = new DesktopSnapshot(latest.flags,false,latest.options).select(SETTINGS);
                     check(store.apply(unchanged, store.previewRestore(unchanged))
                             == DesktopStore.RestoreChange.NO_CHANGE, "no-op advertised a change");
                     break;

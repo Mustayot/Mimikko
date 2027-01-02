@@ -12,7 +12,9 @@ import java.util.function.LongSupplier;
 
 /** Validate the existing layout before using the established allocator for a selected grid. */
 final class DesktopGridPlan {
-    private static final class InvalidLayout extends RuntimeException {}
+    private static final class InvalidLayout extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
 
     private DesktopGridPlan() {}
 

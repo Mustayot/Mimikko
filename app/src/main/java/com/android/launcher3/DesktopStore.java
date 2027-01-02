@@ -384,7 +384,21 @@ public final class DesktopStore {
     Preview previewRestore(DesktopSnapshot desired) throws IOException {
         Preview result = scan(desired.sections, desired.options.mask, desired.gridId != 0, desired.gridId != 0);
         result.checkDestinations(desired);
+        if (desired.gridId != 0) checkGridSpots(desired, result.gridSource);
+
         return result;
+    }
+
+    private void checkGridSpots(DesktopSnapshot desired, InvariantDeviceProfile source) throws IOException {
+        ClassicGridProfile chosen = ClassicGridProfile.forId(desired.gridId);
+        if (chosen == null || source == null) throw new IOException("Unknown desktop grid");
+        for (Spot spot : desired.spots.values()) {
+            if (spot.page == DesktopSnapshot.DOCK
+                    ? spot.x >= source.numHotseatIcons || spot.x == source.getAllAppsButtonRank()
+                    : spot.x >= chosen.columns || spot.y >= chosen.rows) {
+                throw new IOException("Backup position outside its selected grid");
+            }
+        }
     }
 
     Preview scan(int sections) throws IOException {
@@ -525,6 +539,7 @@ public final class DesktopStore {
                 throw new IOException("Reopen preview");
             }
             now.checkDestinations(desired);
+            if (gridRequested) checkGridSpots(desired, profile);
             int sections = desired.restorableSections(now.matches.keySet());
             if (sections == 0) throw new IOException("No matching pins");
             DesktopGridStore.RestoreGrid grid = null;
@@ -554,7 +569,10 @@ public final class DesktopStore {
                 }
                 optionsWritten = writeOptions(desired.options, now.local.options);
             }
-            if (grid != null) grid.finish(gridChanged);
+            if (grid != null) {
+                grid.finish(gridChanged);
+                if (LauncherAppState.getIDP(context) != profile) throw new IOException("Reopen desktop grid preview");
+            }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -597,6 +615,7 @@ public final class DesktopStore {
                 });
         boolean changed = false;
         for (Item item : moves) {
+            if (grid != null) grid.expect(item);
             if (grid != null && occupied.stream().anyMatch(previous -> previous.id == item.id
                     && previous.page == item.page && previous.x == item.x && previous.y == item.y
                     && previous.dock == item.dock)) continue;

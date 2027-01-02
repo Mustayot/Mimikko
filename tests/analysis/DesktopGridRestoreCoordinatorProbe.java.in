@@ -1,0 +1,197 @@
+package com.android.launcher3;
+
+import android.content.Context;
+import android.graphics.Point;
+import android.os.Handler;
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+
+final class DesktopGridRestoreCoordinatorProbe {
+    static int controls;
+    static final List<String> order = new ArrayList<>();
+    static void check(boolean yes, String why) {
+        if (!yes) throw new AssertionError(why + ": " + order);
+        controls++;
+    }
+    static DesktopSnapshot desired(int grid) throws IOException {
+        return new DesktopSnapshot(0, false, DesktopSnapshot.Options.EMPTY, grid)
+                .select(DesktopSnapshot.SETTINGS);
+    }
+    static void drain(ArrayDeque<Runnable> jobs) {
+        while (!jobs.isEmpty()) jobs.removeFirst().run();
+    }
+    static void reset() {
+        order.clear();
+        Handler.worker.clear(); MainThreadExecutor.ui.clear();
+        Handler.reject = false; DesktopStore.fail = false;
+        DesktopStore.receipt = DesktopStore.RestoreChange.REINFLATE;
+        InvariantDeviceProfile.incompatible = false;
+    }
+    public static void main(String[] args) throws Exception {
+        for (String cause : new String[]{"success","failed-transaction","stale-profile","late-viewport",
+                "short-six-rows","wrong-icon-contract","same-grid-noop","same-grid-scalar",
+                "post-refused"}) {
+            reset();
+            LauncherAppState app = new LauncherAppState();
+            DesktopGridChange coordinator = app.change;
+            Launcher home = app.model.home;
+            int grid = cause.equals("late-viewport") || cause.equals("short-six-rows") ? 6
+                    : cause.startsWith("same-grid") ? 1 : 2;
+            DesktopSnapshot restored = desired(grid);
+            DesktopStore.Preview preview = new DesktopStore.Preview(app.profile);
+            DesktopStore.RestoreChange[] result = new DesktopStore.RestoreChange[1];
+            int[] callbacks = {0};
+            if (cause.equals("short-six-rows")) app.context.windows.display.height = 1800;
+            if (cause.equals("wrong-icon-contract")) InvariantDeviceProfile.incompatible = true;
+            boolean qualified = !cause.equals("short-six-rows") && !cause.equals("wrong-icon-contract");
+            check(coordinator.canReviewRestore(restored, preview) == qualified, "review compatibility " + cause);
+            if (cause.equals("post-refused")) Handler.reject = true;
+            if (cause.equals("failed-transaction")) DesktopStore.fail = true;
+            if (cause.equals("same-grid-noop")) DesktopStore.receipt = DesktopStore.RestoreChange.NO_CHANGE;
+            if (cause.equals("same-grid-scalar")) DesktopStore.receipt = DesktopStore.RestoreChange.REBIND;
+            if (cause.equals("success")) {
+                Handler.worker.add(() -> order.add("prior"));
+                home.deferred = true;
+            }
+            coordinator.restore(restored, preview, receipt -> { callbacks[0]++; result[0] = receipt; });
+            if (!qualified || cause.equals("post-refused")) {
+                check(!coordinator.isPending() && callbacks[0] == 1 && result[0] == null
+                        && Handler.worker.isEmpty() && order.isEmpty(), "refused route created work " + cause);
+                continue;
+            }
+            boolean changing = grid != 1;
+            check(coordinator.isPending() == changing && callbacks[0] == 0, "pending before model drain " + cause);
+            if (cause.equals("stale-profile")) app.profile = new InvariantDeviceProfile(app.context, 3);
+            if (cause.equals("late-viewport")) app.context.windows.display.height = 1800;
+            drain(Handler.worker);
+            check(coordinator.isPending() == changing && callbacks[0] == 0, "pending before UI settlement");
+            drain(MainThreadExecutor.ui);
+            check(!coordinator.isPending() && callbacks[0] == 1, "settle exactly once " + cause);
+            switch (cause) {
+                case "success":
+                    check(order.equals(java.util.Arrays.asList("prior","invalidate","commit","publish","recreate"))
+                            && app.profile.desktopGridId == 2 && result[0] == DesktopStore.RestoreChange.REINFLATE,
+                            "native recreation follows committed profile exactly once");
+                    break;
+                case "failed-transaction":
+                    check(order.equals(java.util.Arrays.asList("invalidate","failure","reload"))
+                            && app.profile.desktopGridId == 1 && result[0] == null, "rollback never publishes");
+                    break;
+                case "stale-profile":
+                case "late-viewport":
+                    check(order.isEmpty() && result[0] == null, "stale worker did not mutate");
+                    break;
+                case "same-grid-noop":
+                    check(order.equals(java.util.Arrays.asList("commit"))
+                            && result[0] == DesktopStore.RestoreChange.NO_CHANGE, "same-grid no-op rebound");
+                    break;
+                case "same-grid-scalar":
+                    check(order.equals(java.util.Arrays.asList("commit","restore-reload"))
+                            && result[0] == DesktopStore.RestoreChange.REBIND, "same-grid settings one rebind");
+                    break;
+            }
+        }
+        System.out.println("Actual desktop grid restore model coordination: " + controls + " controls PASS");
+    }
+}
+
+class MainThreadExecutor {
+    static final ArrayDeque<Runnable> ui = new ArrayDeque<>();
+    void execute(Runnable r) { ui.add(r); }
+}
+class InvariantDeviceProfile {
+    static boolean incompatible;
+    final int desktopGridId, numRows, numColumns;
+    final int numHotseatIcons=5, numFolderRows=3, numFolderColumns=3, fillResIconDpi=320;
+    final int iconBitmapSize;
+    final float iconSize=54f, landscapeIconSize=54f, iconTextSize=13f;
+    final Point desktopDisplaySize = new Point();
+    InvariantDeviceProfile(Context c,int id) {
+        desktopGridId=id;
+        ClassicGridProfile p=ClassicGridProfile.forId(id);
+        numRows=p.rows;numColumns=p.columns;
+        iconBitmapSize=incompatible?128:96;
+        c.windows.display.getRealSize(desktopDisplaySize);
+    }
+    int getAllAppsButtonRank(){return 2;}
+}
+class LauncherAppState {
+    final Context context=new Context();
+    InvariantDeviceProfile profile=new InvariantDeviceProfile(context,1);
+    final LauncherModel model=new LauncherModel(this);
+    final DesktopGridChange change=new DesktopGridChange(this);
+    static LauncherAppState live;
+    LauncherAppState(){live=this;}
+    Context getContext(){return context;}
+    LauncherModel getModel(){return model;}
+    InvariantDeviceProfile getInvariantDeviceProfile(){return profile;}
+    void installDesktopGrid(InvariantDeviceProfile target){
+        DesktopGridRestoreCoordinatorProbe.check(change.isPending(),"publish after pending lost");
+        DesktopGridRestoreCoordinatorProbe.check(DesktopGridRestoreCoordinatorProbe.order.contains("commit"),
+                "profile published before commit");
+        profile=target;DesktopGridRestoreCoordinatorProbe.order.add("publish");
+    }
+}
+class LauncherModel {
+    interface Callbacks{}
+    final LauncherAppState app;
+    final Launcher home;
+    LauncherModel(LauncherAppState app){this.app=app;home=new Launcher(app);}
+    static android.os.Looper getWorkerLooper(){return null;}
+    Callbacks getCallback(){return home;}
+    void invalidateForDesktopGrid(){
+        DesktopGridRestoreCoordinatorProbe.check(app.change.isPending(),"old view invalidation without gate");
+        DesktopGridRestoreCoordinatorProbe.order.add("invalidate");
+    }
+    void startLoaderFromBackground(){
+        DesktopGridRestoreCoordinatorProbe.check(!app.change.isPending(),"load under old profile gate");
+        DesktopGridRestoreCoordinatorProbe.order.add("reload");
+    }
+    void reloadAfterDesktopRestore(boolean sizingChanged){
+        DesktopGridRestoreCoordinatorProbe.check(!app.change.isPending(),"ordinary reload during grid change");
+        DesktopGridRestoreCoordinatorProbe.order.add("restore-reload");
+    }
+}
+class Launcher implements LauncherModel.Callbacks {
+    final LauncherAppState app;
+    boolean deferred;
+    Launcher(LauncherAppState app){this.app=app;}
+    boolean canChangeDesktopGrid(){return true;}
+    boolean isFinishing(){return false;}
+    boolean isDestroyed(){return false;}
+    boolean finishDeferredDesktopGridResume(){
+        DesktopGridRestoreCoordinatorProbe.check(!app.change.isPending(),"deferred Home resumed under gate");
+        if(deferred && app.profile.desktopGridId!=1){
+            DesktopGridRestoreCoordinatorProbe.order.add("recreate");
+            return true;
+        }
+        return false;
+    }
+}
+class DesktopGridStore {
+    enum Result{APPLIED,UNCHANGED,STALE,BLOCKED}
+    static DesktopGridStore open(Context c){return new DesktopGridStore();}
+    Result apply(int id,int rows,int cols,int dock,int drawer,ClassicGridProfile chosen){throw new AssertionError("separate chooser writes");}
+}
+class DesktopStore {
+    enum RestoreChange{NO_CHANGE,REBIND,REINFLATE}
+    static final class Preview{
+        final InvariantDeviceProfile gridSource;
+        Preview(InvariantDeviceProfile source){gridSource=source;}
+    }
+    static boolean fail;
+    static RestoreChange receipt;
+    DesktopStore(Context c){}
+    RestoreChange apply(DesktopSnapshot desired,Preview prior,InvariantDeviceProfile target)throws IOException {
+        DesktopGridRestoreCoordinatorProbe.check(LauncherAppState.live.profile==prior.gridSource,
+                "worker source profile changed");
+        if (target!=prior.gridSource) DesktopGridRestoreCoordinatorProbe.check(
+                LauncherAppState.live.change.isPending()
+                        && DesktopGridRestoreCoordinatorProbe.order.contains("invalidate"),"transaction before loader gate");
+        if(fail){DesktopGridRestoreCoordinatorProbe.order.add("failure");throw new IOException();}
+        DesktopGridRestoreCoordinatorProbe.order.add("commit");
+        return receipt;
+    }
+}

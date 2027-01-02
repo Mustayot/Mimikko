@@ -222,6 +222,20 @@ public final class DesktopRestorePanelProbe {
         wallpaper.render();
         click(wallpaper, android.R.string.ok);
         require(exits[0] == 3, "wallpaper restore did not return to owned shelf");
+        DesktopRestorePanel gridReview = new DesktopRestorePanel(activity, "Grid.mmd", null,
+                reviews::add, applies::add, () -> {});
+        gridReview.state.loaded(new DesktopSnapshot(0,false,DesktopSnapshot.Options.EMPTY,2).select(DesktopSnapshot.SETTINGS));
+        gridReview.render();click(gridReview,R.string.snapshot_restore_review);
+        DesktopRestoreSession.Plan gridPlan=gridReview.state.plan();
+        require(gridReview.state.reviewed(gridPlan,new DesktopStore.Preview(Collections.emptyList())),
+                "selected grid review missing");
+        gridReview.render();
+        List<String> gridLines = new ArrayList<>();
+        for (Object v : descendants(gridReview.content))
+            if (v instanceof android.widget.TextView) gridLines.add(((android.widget.TextView)v).text);
+        require(gridLines.contains(String.valueOf(R.string.desktop_sizing_grid))
+                && gridLines.contains(String.valueOf(R.string.desktop_grid_confirmation)),
+                "selected grid and reflow confirmation not visible");
         DesktopSnapshot multi = DesktopSnapshot.combine(source, DesktopSnapshot.wallpaper(
                 new byte[]{-1, -40, 1, 2, -1, -39}));
         for (boolean pictureFirst : new boolean[]{false, true}) {

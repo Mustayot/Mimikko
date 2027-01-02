@@ -114,7 +114,7 @@ public final class DatabaseUtils {
 import android.database.DatabaseUtils;
 import android.database.sqlite.SQLiteDatabase;
 public final class LauncherProvider {
-    static final String AUTHORITY = "fixture";
+    static final String AUTHORITY = "fixture", EMPTY_DATABASE_CREATED="empty";
     final DatabaseHelper mOpenHelper;
     public LauncherProvider(SQLiteDatabase db) { mOpenHelper = new DatabaseHelper(db); }
     void createDbIfNotExists() {}
@@ -131,11 +131,13 @@ public final class LauncherProvider {
 }""",
     "com/android/launcher3/LauncherAppState.java": """package com.android.launcher3;
 class LauncherAppState {
-    static InvariantDeviceProfile getIDP(android.content.Context c) { return new InvariantDeviceProfile(); }
+    static InvariantDeviceProfile profile = new InvariantDeviceProfile(0,4,4);
+    static InvariantDeviceProfile getIDP(android.content.Context c) { return profile; }
 }""",
     "com/android/launcher3/InvariantDeviceProfile.java": """package com.android.launcher3;
 class InvariantDeviceProfile {
-    int numColumns = 4, numRows = 4, numHotseatIcons = 5;
+    final int desktopGridId, numColumns, numRows; int numHotseatIcons = 5;
+    InvariantDeviceProfile(int id,int rows,int columns){desktopGridId=id;numRows=rows;numColumns=columns;}
     int getAllAppsButtonRank() { return 1; }
 }""",
     "com/android/launcher3/Utilities.java": """package com.android.launcher3;
@@ -211,10 +213,13 @@ def sources():
     files[package + "LauncherSettings.java"] = settings
     files[package + "R.java"] = """package com.android.launcher3;
 final class R { static final class string { static final int home_menu_old=1, home_menu_new=2; } }"""
-    for name in ("HomeMenuPreferences.java", "HomeMenuVersion.java", "DesktopStore.java", "DesktopIconSizing.java", "DesktopIconPreferences.java", "WallpaperImageFormat.java", "DesktopSnapshot.java", "DesktopLayout.java", "WorkspaceGrid.java",
+    for name in ("DesktopGridStore.java", "DesktopGridPlan.java", "ClassicGridProfile.java", "HomeMenuPreferences.java", "HomeMenuVersion.java", "DesktopStore.java", "DesktopIconSizing.java", "DesktopIconPreferences.java", "WallpaperImageFormat.java", "DesktopSnapshot.java", "DesktopLayout.java", "WorkspaceGrid.java",
                  "CompanionBackupTopology.java", "CompanionTopologyActivation.java",
                  "CompanionPageTopology.java", "CompanionPageTopologyStore.java"):
         files[package + name] = (APP / name).read_text()
+    files[package + "CompanionTopologyActivation.java"] = files[
+        package + "CompanionTopologyActivation.java"].replace("ENABLED = false",
+        'ENABLED = Boolean.getBoolean("test.grid.typed")')
     workspace = (APP / "WorkspaceStore.java").read_text()
     read = workspace.index("    List<Item> readItems()")
     body = workspace[read:workspace.index("\n    }", read) + len("\n    }")]
@@ -227,6 +232,8 @@ import java.util.List;
 import com.android.launcher3.WorkspaceGrid.Item;
 final class WorkspaceStore {
     private final SQLiteDatabase db;
+    boolean isEmpty(){return android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM workspaceScreens",null)==0
+            && android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites",null)==0;}
     WorkspaceStore(android.content.Context c, LauncherProvider.DatabaseHelper helper) {
         db = helper.getWritableDatabase();
     }
@@ -295,9 +302,11 @@ class DesktopBackupTopologyTest(unittest.TestCase):
                 cwd=work, capture_output=True, text=True, timeout=30)
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
 
-            def case(name, path, new_page=None):
+            def case(name, path, new_page=None, typed=False):
                 # The joined candidate runs the adapter against the real typed SQLite marker.
                 props = ["-Dtest.real.companion.adapter=true"]
+                if typed:
+                    props.append("-Dtest.grid.typed=true")
                 if new_page is not None:
                     props.append(f"-Dtest.new.page={new_page}")
                 run = subprocess.run(
@@ -320,8 +329,34 @@ class DesktopBackupTopologyTest(unittest.TestCase):
                             db.execute("SELECT * FROM favorites ORDER BY _id").fetchall(),
                             db.execute("SELECT * FROM desktop_v1 ORDER BY id").fetchall())
 
-            case("grid-settings", opened("grid-settings"))
-            case("grid-both", opened("grid-both"))
+            grid_settings = opened("grid-settings")
+            grid_both = opened("grid-both")
+            case("grid-settings", grid_settings)
+            case("grid-both", grid_both)
+            case("grid-cold-settings", grid_settings)
+            case("grid-cold-both", grid_both)
+            case("grid-shrink-append", opened("grid-shrink-append"))
+            case("grid-shrink-rollback-append", opened("grid-shrink-rollback-append"))
+            case("grid-stale-layout", opened("grid-stale-layout"))
+            case("grid-stale-widget-identity", opened("grid-stale-widget-identity"))
+            case("grid-readback", opened("grid-readback"))
+            case("grid-stale-profile", opened("grid-stale-profile"))
+            case("grid-blocked-widget", opened("grid-blocked-widget"))
+            case("grid-rollback", opened("grid-rollback"))
+            grid_typed = opened("grid-typed", "parked")
+            with sqlite3.connect(grid_typed) as db:
+                db.execute("UPDATE favorites SET spanX=2 WHERE _id=31")
+            case("grid-typed", grid_typed, typed=True)
+            with sqlite3.connect(grid_typed) as db:
+                self.assertEqual(db.execute("SELECT revision,present,defaultHome FROM desktop_companion_topology_v1").fetchall(), [(3,0,0)])
+                self.assertEqual(db.execute("SELECT screen,cellX,cellY,appWidgetId FROM favorites WHERE _id=31").fetchone(), (1000,1,0,704))
+            grid_present = opened("grid-typed-present", "present")
+            with sqlite3.connect(grid_present) as db:
+                db.execute("UPDATE favorites SET spanX=2 WHERE _id=31")
+            case("grid-typed-present", grid_present, typed=True)
+            with sqlite3.connect(grid_present) as db:
+                self.assertEqual(db.execute("SELECT revision,present,defaultHome FROM desktop_companion_topology_v1").fetchall(), [(2,1,1000)])
+            case("grid-legacy-1000", opened("grid-legacy", "legacy"))
             src, target = opened("visual-src"), opened("visual-target", "parked")
             before = rows(target)
             for path, profile in ((src, 1), (target, 6)):  # 4x4 to a retained 6x5

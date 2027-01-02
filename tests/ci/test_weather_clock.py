@@ -155,6 +155,9 @@ class Weekdays {
 
     def test_widget_ownership(self):
         probe = (ROOT / "tests/analysis/WeatherClockProbe.java.in").read_text()
+        fit = (JAVA / "WeatherClockDecoration.java").read_text()
+        start = fit.index("    static boolean fitsMeasured(")
+        probe = probe.replace("$FIT", fit[start:fit.index("\n    }", start) + 6])
         browser = (JAVA / "WeatherCityBrowser.java").read_text()
         start = browser.index("    static String label(")
         probe = probe.replace("$LABEL", browser[start:browser.index("\n    }", start) + 6])

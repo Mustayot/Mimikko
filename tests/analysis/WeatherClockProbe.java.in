@@ -101,7 +101,7 @@ final class WeatherClockProbe {
             BroadcastReceiver owner = context.receiver;
             check(owner != null && context.flags == Context.RECEIVER_NOT_EXPORTED);
             check(context.filter.actions.equals(Set.of(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED,
-                    Intent.ACTION_TIMEZONE_CHANGED)));
+                    Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_CONFIGURATION_CHANGED, Intent.ACTION_LOCALE_CHANGED)));
             check(manager.appearanceWrites == 1 && Arrays.equals(manager.lastAffected, new int[]{12}));
             check(AppWidgetManager.views.get(12).panel == R.drawable.weather_clock_panel_night);
             check(AppWidgetManager.views.get(12).colors.equals(Map.of(
@@ -264,6 +264,49 @@ final class WeatherClockProbe {
         Executors.run();
     }
 
+    static void decorationControls(Context context, AppWidgetManager manager, WeatherClock provider) {
+        int id = 12;
+        var before = new HashMap<>(Context.stored.map);
+        PendingIntent original = AppWidgetManager.views.get(id).tap;
+        WeatherClockDecoration.enabled = true;
+        manager.options.put(id, new Bundle(450, 100, 1));
+        provider.onAppWidgetOptionsChanged(context, manager, id, manager.options.get(id));
+        check(AppWidgetManager.views.get(id).decoration == View.VISIBLE);
+        check(AppWidgetManager.views.get(id).tap == original && Context.stored.map.equals(before));
+        manager.options.put(id, new Bundle(250, 76, 1.25f));
+        provider.onAppWidgetOptionsChanged(context, manager, id, manager.options.get(id));
+        check(AppWidgetManager.views.get(id).decoration == View.GONE);
+        check(AppWidgetManager.views.get(id).tap == original && Context.stored.map.equals(before));
+        manager.options.put(id, new Bundle(450, 100, 3));
+        provider.onAppWidgetOptionsChanged(context, manager, id, manager.options.get(id));
+        check(AppWidgetManager.views.get(id).decoration == View.GONE);
+        manager.options.put(id, new Bundle(450, 100, 1));
+        WeatherClock.refreshHostedDecoration(context, new int[]{id, 991});
+        check(AppWidgetManager.views.get(id).decoration == View.VISIBLE);
+        check(AppWidgetManager.views.get(id).tap == original && Context.stored.map.equals(before));
+        var tall = new TallWeatherClock();
+        manager.tallIds = new int[]{900};
+        manager.options.put(900, new Bundle(130, 350, 1));
+        tall.onUpdate(context, manager, manager.tallIds);
+        check(AppWidgetManager.views.get(900).kind == R.layout.weather_clock_tall_art);
+        var saved = new HashMap<>(Context.storedTall.map);
+        var picker = AppWidgetManager.views.get(900).tap;
+        manager.options.put(900, new Bundle(56, 164, 1));
+        tall.onAppWidgetOptionsChanged(context, manager, 900, manager.options.get(900));
+        check(AppWidgetManager.views.get(900).kind == R.layout.weather_clock_tall);
+        check(AppWidgetManager.views.get(900).tap == picker && Context.storedTall.map.equals(saved));
+        manager.options.put(900, new Bundle(130, 350, 1.25f));
+        WeatherClock.refreshHostedDecoration(context, new int[]{900});
+        check(AppWidgetManager.views.get(900).kind == R.layout.weather_clock_tall);
+        check(AppWidgetManager.views.get(900).tap == picker && Context.storedTall.map.equals(saved));
+        tall.onDeleted(context, manager.tallIds);
+        AppWidgetManager.views.remove(900);
+        manager.tallIds = new int[]{};
+        WeatherClockDecoration.enabled = false;
+        manager.options.clear();
+        provider.onAppWidgetOptionsChanged(context, manager, id, null);
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
@@ -297,6 +340,7 @@ final class WeatherClockProbe {
         }
         provider.onUpdate(context, manager, new int[] {12, 49, 22});
         appearanceControls(context, manager);
+        decorationControls(context, manager, provider);
         configurationControls();
         var views = AppWidgetManager.views;
         check(views.size() == 2 && !views.containsKey(22));
@@ -449,6 +493,8 @@ class AppWidgetManager {
     static final Map<Integer, RemoteViews> views = new HashMap<>();
     int[] ids, tallIds = {}, insideIds = {}, outsideIds = {}, lastAffected;
     int appearanceWrites;
+    final Map<Integer, Bundle> options = new HashMap<>();
+    Bundle getAppWidgetOptions(int id) { return options.get(id); }
     static AppWidgetManager getInstance(Context c) { return instance; }
     int[] getAppWidgetIds(ComponentName type) {
         if (type.equals(new ComponentName(new Context(), WeatherClock.class))) return ids;
@@ -473,6 +519,7 @@ class AppWidgetManager {
 }
 class AppWidgetProvider {
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {}
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) {}
     public void onDeleted(Context c, int[] ids) {}
     public void onDisabled(Context c) {}
 }
@@ -484,6 +531,8 @@ class Intent {
     static final String ACTION_TIME_TICK = "android.intent.action.TIME_TICK";
     static final String ACTION_TIME_CHANGED = "android.intent.action.TIME_SET";
     static final String ACTION_TIMEZONE_CHANGED = "android.intent.action.TIMEZONE_CHANGED";
+    static final String ACTION_CONFIGURATION_CHANGED = "android.intent.action.CONFIGURATION_CHANGED";
+    static final String ACTION_LOCALE_CHANGED = "android.intent.action.LOCALE_CHANGED";
     String action;
     Intent() {}
     Intent(String action) { this.action = action; }
@@ -507,11 +556,14 @@ class Build { static class VERSION { static int SDK_INT = 35; } }
 class Log { static void w(String tag, String message) {} }
 
 class PendingIntent {
-    static final int FLAG_IMMUTABLE = 1, FLAG_CANCEL_CURRENT = 2;
+    static final int FLAG_IMMUTABLE = 1, FLAG_CANCEL_CURRENT = 2, FLAG_NO_CREATE = 4;
+    static final Map<Integer, PendingIntent> active = new HashMap<>();
     Intent intent;
     int id, flags;
     static PendingIntent getActivity(Context c, int id, Intent i, int flags) {
+        if ((flags & FLAG_NO_CREATE) != 0) return active.get(id);
         var action = new PendingIntent();
+        active.put(id, action);
         action.id = id;
         action.intent = i;
         action.flags = flags;
@@ -524,6 +576,11 @@ class RemoteViews {
     PendingIntent tap;
     final Map<Integer, Integer> colors = new HashMap<>();
     int panel, tapView;
+    int decoration = View.GONE;
+    void setViewVisibility(int id, int visibility) {
+        if (id != R.id.weather_clock_decoration) throw new AssertionError();
+        decoration = visibility;
+    }
     void setImageViewResource(int view, int drawable) { panel = drawable; }
     void setTextColor(int views, int color) { colors.put(views, color); }
     void setInt(int view, String method, int res) {
@@ -531,7 +588,7 @@ class RemoteViews {
         panel = res;
     }
     RemoteViews(String app, int layout) {
-        if (layout != R.layout.weather_clock && layout != R.layout.weather_clock_tall
+        if (layout != R.layout.weather_clock && layout != R.layout.weather_clock_tall && layout != R.layout.weather_clock_tall_art
                 && layout != R.layout.weather_bottle_in && layout != R.layout.weather_bottle_out) {
             throw new AssertionError();
         }
@@ -543,7 +600,7 @@ class RemoteViews {
     }
     void setOnClickPendingIntent(int id, PendingIntent action) {
         int expected = switch (kind) {
-            case R.layout.weather_clock_tall -> R.id.weather_clock_city;
+            case R.layout.weather_clock_tall, R.layout.weather_clock_tall_art -> R.id.weather_clock_city;
             case R.layout.weather_bottle_in, R.layout.weather_bottle_out -> R.id.weather_bottle_panel;
             default -> R.id.weather_clock_panel;
         };
@@ -554,13 +611,33 @@ class RemoteViews {
 }
 class R {
     static class layout { static final int weather_clock = 1, weather_clock_toolbar = 6,
-            weather_clock_tall = 14, weather_bottle_in = 15, weather_bottle_out = 16; }
+            weather_clock_tall = 14, weather_bottle_in = 15, weather_bottle_out = 16, weather_clock_tall_art = 18; }
     static class id { static final int weather_clock_panel = 2, weather_clock_city = 3, weather_clock_back = 7,
-            weather_clock_time = 8, weather_clock_calendar = 9, weather_clock_weekday = 10, weather_clock_status = 11, weather_bottle_panel = 17; }
+            weather_clock_time = 8, weather_clock_calendar = 9, weather_clock_weekday = 10, weather_clock_status = 11, weather_bottle_panel = 17, weather_clock_decoration = 19; }
     static class drawable { static final int weather_clock_panel = 12, weather_clock_panel_night = 13; }
     static class string { static final int weather_select_city = 4, weather_clock_setup = 5; }
 }
-class Bundle {}
+class Bundle {
+    boolean tall;
+    int width, height;
+    float scale;
+    Bundle() {}
+    Bundle(int width, int height, float scale) {
+        this.width = width; this.height = height; this.scale = scale;
+    }
+}
+class WeatherClockDecoration {
+    static boolean enabled;
+    static boolean available(Context context) { return enabled; }
+    static boolean fits(Context context, Bundle options, boolean tall, String city) {
+        if (!enabled || options == null) return false;
+        float s = options.scale;
+        return fitsMeasured(tall, options.width, options.height, (tall ? 60 : 90) * s,
+                37 * s, 48 * s, city.length() * 8 * s, 62 * s,
+                (tall ? 27 : 41) * s, 12 * s, 14 * s, 15 * s, 15 * s);
+    }
+    $FIT
+}
 class Activity extends Context {
     static final int RESULT_OK = -1;
     Intent intent;
@@ -591,6 +668,7 @@ class Activity extends Context {
     protected void onDestroy() {}
 }
 class View {
+    static final int VISIBLE = 0, GONE = 8;
     Consumer<View> back;
     View findViewById(int id) {
         if (id != R.id.weather_clock_back) throw new AssertionError();

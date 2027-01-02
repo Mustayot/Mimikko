@@ -30,8 +30,14 @@ class WeatherClockTest(unittest.TestCase):
         self.assertIsNone(provider.get(A + "targetCellWidth"))
         self.assertIsNone(provider.get(A + "targetCellHeight"))
         layout = ET.parse(MAIN / "res/layout/weather_clock.xml").getroot()
+        art, = layout.findall(".//ImageView")
+        self.assertEqual({A + "id": "@+id/weather_clock_decoration", A + "layout_width": "96dp",
+                          A + "layout_height": "84dp", A + "layout_marginStart": "4dp",
+                          A + "scaleType": "fitCenter", A + "importantForAccessibility": "no",
+                          A + "visibility": "gone"}, art.attrib)
         for item in layout.iter():
-            self.assertIn(item.tag, ("LinearLayout", "TextClock", "TextView"))
+            if item is not art:
+                self.assertIn(item.tag, ("LinearLayout", "TextClock", "TextView"))
         clocks = layout.findall(".//TextClock")
         self.assertEqual(3, len(clocks))
         for item in clocks:
@@ -153,8 +159,49 @@ class Weekdays {
         self.assertEqual([template.replace("%1$s", day) for day in "日一二三四五六"],
                          output.splitlines())
 
+    def test_production_clock_language_level_matches_gradle(self):
+        # The host callback probe deliberately uses newer Java syntax in its doubles.
+        # Parse the actual Android production sources with Gradle's Java 8 setting,
+        # not the host script runner's default source level.
+        gradle = (ROOT / "app/build.gradle").read_text()
+        self.assertIn("sourceCompatibility JavaVersion.VERSION_1_8", gradle)
+        self.assertIn("targetCompatibility JavaVersion.VERSION_1_8", gradle)
+        with tempfile.TemporaryDirectory() as out:
+            parser = Path(out) / "ClockSourceLevel.java"
+            parser.write_text("""
+import com.sun.source.util.JavacTask;
+import java.nio.file.Path;
+import java.util.*;
+import javax.tools.*;
+class ClockSourceLevel {
+    public static void main(String[] args) throws Exception {
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
+        try (StandardJavaFileManager files = compiler.getStandardFileManager(diagnostics, null, null)) {
+            JavacTask task = (JavacTask) compiler.getTask(null, files, diagnostics,
+                    List.of("-source", "8", "-target", "8", "-Xlint:-options", "-proc:none"), null,
+                    files.getJavaFileObjectsFromPaths(Arrays.stream(args).map(Path::of).toList()));
+            task.parse();
+        }
+        for (Diagnostic<?> diagnostic : diagnostics.getDiagnostics()) {
+            if (diagnostic.getKind() == Diagnostic.Kind.ERROR
+                    || diagnostic.getKind() == Diagnostic.Kind.WARNING
+                    || diagnostic.getKind() == Diagnostic.Kind.MANDATORY_WARNING)
+                throw new AssertionError(diagnostic.toString());
+        }
+    }
+}
+""")
+            subprocess.run(["java", parser, *(JAVA / f"{name}.java" for name in
+                           ("WeatherClock", "WeatherClockDecoration", "WeatherClockCornerMask",
+                            "WeatherClockRefresh", "TallWeatherClock", "BottleInWeather",
+                            "BottleOutWeather"))], check=True, timeout=40)
+
     def test_widget_ownership(self):
         probe = (ROOT / "tests/analysis/WeatherClockProbe.java.in").read_text()
+        fit = (JAVA / "WeatherClockDecoration.java").read_text()
+        start = fit.index("    static boolean fitsMeasured(")
+        probe = probe.replace("$FIT", fit[start:fit.index("\n    }", start) + 6])
         browser = (JAVA / "WeatherCityBrowser.java").read_text()
         start = browser.index("    static String label(")
         probe = probe.replace("$LABEL", browser[start:browser.index("\n    }", start) + 6])

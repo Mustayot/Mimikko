@@ -37,11 +37,16 @@ public final class WeatherClockRefresh {
                 String action = intent.getAction();
                 if (Intent.ACTION_TIME_TICK.equals(action) || Intent.ACTION_TIME_CHANGED.equals(action)
                         || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) refresh();
+                else if (Intent.ACTION_CONFIGURATION_CHANGED.equals(action)
+                        || Intent.ACTION_LOCALE_CHANGED.equals(action))
+                    refreshDecoration();
             }
         };
         IntentFilter filter = new IntentFilter(Intent.ACTION_TIME_TICK);
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(Intent.ACTION_CONFIGURATION_CHANGED);
+        filter.addAction(Intent.ACTION_LOCALE_CHANGED);
         try {
             if (Build.VERSION.SDK_INT >= 33) owner.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
             else owner.registerReceiver(receiver, filter);
@@ -49,7 +54,16 @@ public final class WeatherClockRefresh {
             receiver = null;
             Log.w("WeatherClock", "Local clock observation unavailable");
         }
+        refreshDecoration();
         refresh();
+    }
+
+    private void refreshDecoration() {
+        try {
+            WeatherClock.refreshHostedDecoration(owner, hosted.get());
+        } catch (RuntimeException unavailable) {
+            Log.w("WeatherClock", "Hosted widget decoration unavailable");
+        }
     }
 
     public void stop() {

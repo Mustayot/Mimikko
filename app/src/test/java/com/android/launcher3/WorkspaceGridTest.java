@@ -45,9 +45,20 @@ public class WorkspaceGridTest {
         assertEquals(0, singleton.y);
         assertEquals(1, next.x);
         assertEquals(0, next.y);
+        // n/o's resolve groups each insert their own favorite at the exact XML rank;
+        // the exact F component independently retains its preset position. Only the
+        // residual System-app pass excludes already represented components.
+        String residual = "system/other";
+        apps.put(residual, true);
         StarterLayout dock = StarterLayout.resolve(4, 5, 2, apps, role -> late, pkg -> null);
-        assertEquals(1, dock.dock.size());
-        assertTrue(dock.groups.isEmpty());
+        assertEquals(Arrays.asList(0, 1, 3, 4), new ArrayList<>(dock.dock.keySet()));
+        assertEquals(Arrays.asList(late, late, late, late), new ArrayList<>(dock.dock.values()));
+        assertEquals(1, dock.groups.size());
+        assertEquals(7, dock.groups.get(0).position);
+        assertEquals(Arrays.asList(late), dock.groups.get(0).members);
+        assertFalse(dock.groups.get(0).needsFolder());
+        assertEquals(8, dock.system.position);
+        assertEquals(Arrays.asList(residual), dock.system.members);
     }
 
     @Test public void fullPresetReservesAllValidCellsBeforeOverflow() {

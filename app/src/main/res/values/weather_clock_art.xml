@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="weather_clock_live_art">false</bool>
+    <item type="drawable" name="weather_clock_landscape_art">@android:color/transparent</item>
+    <item type="drawable" name="weather_clock_tall_art">@android:color/transparent</item>
+</resources>

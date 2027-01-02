@@ -48,7 +48,7 @@ class LocalWeatherClockArtTest(unittest.TestCase):
         for resource in NAMES.values():
             self.assertFalse(list(STOCK.glob(f"drawable*/{resource}.*")))
 
-    def test_exact_previews_with_no_runtime_layout_changes(self):
+    def test_exact_previews_and_separate_live_art(self):
         with tempfile.TemporaryDirectory(prefix="weather-art-local-") as folder:
             out = Path(folder) / "isolated"
             self.project(ORIGINAL, STOCK, out)
@@ -61,7 +61,16 @@ class LocalWeatherClockArtTest(unittest.TestCase):
             self.assertEqual({p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()},
                              {"xml/weather_clock.xml", "xml/weather_clock_tall.xml",
                               "drawable-xxhdpi/weather_clock_horizontal_picker.png",
-                              "drawable-xxhdpi/weather_clock_tall_picker.png"})
+                              "drawable-xxhdpi/weather_clock_tall_picker.png",
+                              "drawable-xxhdpi/weather_clock_landscape_pixels.png",
+                              "drawable-xxhdpi/weather_clock_tall_pixels.png",
+                              "values/weather_clock_art.xml"})
+            for original, resource in (("a37", "weather_clock_landscape_pixels"),
+                                       ("a46", "weather_clock_tall_pixels")):
+                self.assertEqual((ORIGINAL / f"drawable-xxhdpi/{original}.png").read_bytes(),
+                                 (out / f"drawable-xxhdpi/{resource}.png").read_bytes())
+            values = ET.parse(out / "values/weather_clock_art.xml")
+            self.assertEqual("true", values.find("bool[@name='weather_clock_live_art']").text)
 
             for variant, suffix in (("weather_clock", "horizontal"), ("weather_clock_tall", "tall")):
                 provider = ET.parse(STOCK / f"xml/{variant}.xml").getroot()
@@ -96,6 +105,66 @@ class LocalWeatherClockArtTest(unittest.TestCase):
             self.project(image_dir.parent, STOCK, out)
             self.assertTrue((out / "xml/weather_clock_tall.xml").is_file())
             self.assertFalse((out / "layout").exists())
+
+    def test_live_assets_missing_or_corrupt_independently(self):
+        with tempfile.TemporaryDirectory(prefix="weather-live-art-") as folder:
+            area = Path(folder)
+            source = area / "archive/drawable-xxhdpi"
+            source.mkdir(parents=True)
+            for name in ("a2k", "a2n", "a37"):
+                shutil.copyfile(ORIGINAL / f"drawable-xxhdpi/{name}.png", source / f"{name}.png")
+            out = area / "partial"
+            self.project(source.parent, STOCK, out)
+            self.assertTrue((out / "xml/weather_clock.xml").is_file())
+            self.assertFalse((out / "values/weather_clock_art.xml").exists())
+            self.assertFalse((out / "drawable-xxhdpi/weather_clock_landscape_pixels.png").exists())
+            altered = bytearray((ORIGINAL / "drawable-xxhdpi/a46.png").read_bytes())
+            altered[-1] ^= 1
+            (source / "a46.png").write_bytes(altered)
+            out = area / "corrupt"
+            self.project(source.parent, STOCK, out, success=False)
+            self.assertFalse(out.exists())
+
+    def test_live_layouts_preserve_text_options_and_separate_bands(self):
+        horizontal = ET.parse(STOCK / "layout/weather_clock.xml").getroot()
+        art = horizontal.find(".//ImageView")
+        self.assertEqual((None, "gone", "96dp", "84dp", "4dp"),
+                         tuple(art.get(ANDROID + name) for name in
+                               ("src", "visibility", "layout_width", "layout_height", "layout_marginStart")))
+        tall = ET.parse(STOCK / "layout/weather_clock_tall_art.xml").getroot()
+        frame = tall.find("FrameLayout")
+        self.assertEqual(("108dp", "328dp"), tuple(frame.get(ANDROID + key)
+                         for key in ("layout_width", "layout_height")))
+        self.assertEqual(("@drawable/weather_clock_tall_art", "fitEnd", "#FFF7657C"),
+                         tuple(frame.find("ImageView").get(ANDROID + key)
+                         for key in ("src", "scaleType", "tint")))
+        bands = frame.findall("LinearLayout")
+        self.assertEqual([("62dp", "59dp"), ("195dp", "70dp")],
+                         [tuple(band.get(ANDROID + key)
+                          for key in ("layout_marginTop", "layout_height")) for band in bands])
+        self.assertEqual(["@id/weather_clock_time", "@id/weather_clock_calendar", "@id/weather_clock_weekday"],
+                         [node.get(ANDROID + "id") for node in bands[0].findall("TextClock")])
+        self.assertEqual("48dp", bands[1].find("TextView").get(ANDROID + "layout_height"))
+        self.assertEqual(["@string/weather_select_city", "@string/weather_clock_offline"],
+                         [node.get(ANDROID + "text") for node in bands[1].findall("TextView")])
+        self.assertEqual("false", ET.parse(STOCK / "values/weather_clock_art.xml")
+                         .find("bool[@name='weather_clock_live_art']").text)
+
+    def test_native_bitmap_mask_removes_only_physical_right_outer_arcs(self):
+        source = ROOT / "app/src/main/java/org/mimikko/launcher/assistant/WeatherClockCornerMask.java"
+        probe = ROOT / "tests/analysis/WeatherClockCornerMaskProbe.java.in"
+        with tempfile.TemporaryDirectory(prefix="weather-corner-mask-") as folder:
+            out = Path(folder)
+            java = out / "WeatherClockCornerMaskProbe.java"
+            java.write_text(probe.read_text())
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
+                            "-d", out, source, java], check=True, timeout=40)
+            result = subprocess.run(["java", "-Djava.awt.headless=true", "-cp", out,
+                                     "org.mimikko.launcher.assistant.WeatherClockCornerMaskProbe",
+                                     ORIGINAL / "drawable-xxhdpi/a37.png"], check=True,
+                                    capture_output=True, text=True, timeout=40)
+            self.assertEqual(5, result.stdout.count("PASS antialias="))
+            self.assertEqual(5, result.stdout.count("RED top="))
 
     def test_provider_projection_tracks_base_size_changes_without_overwriting_them(self):
         with tempfile.TemporaryDirectory(prefix="weather-art-size-") as folder:

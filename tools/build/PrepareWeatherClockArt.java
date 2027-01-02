@@ -17,7 +17,7 @@ import javax.xml.transform.stream.StreamResult;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
-/** Projects the two retained P8 Weather & Time picker previews into isolated local debug only. */
+/** Projects retained P8 Weather & Time previews and qualified live decoration into isolated local debug only. */
 class PrepareWeatherClockArt {
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
     private static final String XXHDPI = "drawable-xxhdpi/";
@@ -33,6 +33,10 @@ class PrepareWeatherClockArt {
             "4261c2203daa0bdfdefe2f4d962083da1be50185d5a9430761c503ff5c4aaa25");
     private static final Art TALL_PICKER = new Art("a2n", "weather_clock_tall_picker", 3416,
             "b5222207377bd08e93f5e36dc03488639b0c648c1b0dc145d1612ecfb1464034");
+    private static final Art HORIZONTAL_ART = new Art("a37", "weather_clock_landscape_pixels", 4264,
+            "17e208ea1b981d618abede5d9b18fc671132e1f0bba3a2cb369287338831c43f");
+    private static final Art TALL_ART = new Art("a46", "weather_clock_tall_pixels", 6485,
+            "ddac6daadfbdcbd5deee4cd05205dbf322db2e2a0a38d1ce424a5090848a746c");
     public static void main(String[] args) throws Exception {
         if (args.length != 3) throw new IllegalArgumentException("Expected archive, maintained and output resource directories");
         Path archive = Path.of(args[0]).toAbsolutePath().normalize();
@@ -43,29 +47,43 @@ class PrepareWeatherClockArt {
         if (Stream.of(art).anyMatch(a -> !Files.exists(a.input(archive), LinkOption.NOFOLLOW_LINKS))) return;
 
         Map<String, byte[]> projected = new LinkedHashMap<>();
-        for (Art item : art) {
-            Path file = item.input(archive);
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
-                    || !file.equals(file.toRealPath()) || Files.size(file) != item.bytes()) {
-                throw new IOException("Unexpected original Weather & Time resource: " + item.archived());
-            }
-            byte[] bytes;
-            try (var input = Files.newInputStream(file)) {
-                bytes = input.readNBytes(item.bytes() + 1);
-            }
-            if (bytes.length != item.bytes() || !item.sha256().equals(HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(bytes)))) {
-                throw new IOException("Unexpected original Weather & Time resource: " + item.archived());
-            }
-            projected.put(item.output(), bytes);
-        }
+        for (Art item : art) pin(archive, projected, item);
         projectPreview(stock, projected, "weather_clock", HORIZONTAL_PICKER);
         projectPreview(stock, projected, "weather_clock_tall", TALL_PICKER);
+        // No partial artwork switch; picker registration remains independent.
+        Art[] live = {HORIZONTAL_ART, TALL_ART};
+        if (Stream.of(live).allMatch(a -> Files.exists(a.input(archive), LinkOption.NOFOLLOW_LINKS))) {
+            for (Art item : live) pin(archive, projected, item);
+            projected.put("values/weather_clock_art.xml", ("""
+                    <resources>
+                        <bool name="weather_clock_live_art">true</bool>
+                        <item type="drawable" name="weather_clock_landscape_art">@drawable/weather_clock_landscape_pixels</item>
+                        <item type="drawable" name="weather_clock_tall_art">@drawable/weather_clock_tall_pixels</item>
+                    </resources>
+                    """).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
         for (var item : projected.entrySet()) {
             Path target = output.resolve(item.getKey());
             Files.createDirectories(target.getParent());
             Files.write(target, item.getValue(), StandardOpenOption.CREATE_NEW);
         }
+    }
+
+    private static void pin(Path archive, Map<String, byte[]> projected, Art item) throws Exception {
+        Path file = item.input(archive);
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                || !file.equals(file.toRealPath()) || Files.size(file) != item.bytes()) {
+            throw new IOException("Unexpected original Weather & Time resource: " + item.archived());
+        }
+        byte[] bytes;
+        try (var input = Files.newInputStream(file)) {
+            bytes = input.readNBytes(item.bytes() + 1);
+        }
+        if (bytes.length != item.bytes() || !item.sha256().equals(HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(bytes)))) {
+            throw new IOException("Unexpected original Weather & Time resource: " + item.archived());
+        }
+        projected.put(item.output(), bytes);
     }
 
     private static void projectPreview(Path stock, Map<String, byte[]> projected, String name,

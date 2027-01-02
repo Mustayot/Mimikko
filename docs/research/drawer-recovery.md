@@ -259,6 +259,35 @@ Installed Android and paired official 2.7.6 are **NOT_RUN**.
 
 ### P4 drawer selection and return (modes 1, 4 and 16)
 
+[Verified, L3 static] [ayf.a](../../archived/decoded/smali/def/ayf.smali#L91-L151)
+requests Home and resets both presentation modes before dispatching an accepted
+selection. [ayr.i](../../archived/decoded/smali_classes3/def/ayr.smali#L1082)
+can return with no folder if the page no longer has a vacancy; aF likewise
+visits the current vacancies. A completed Confirm therefore does not depend
+on a successful placement to leave All Apps.
+
+[Provisional] The maintained drawer retains its live destination checks and
+native checked placement transaction. Once an explicit Confirm consumes a
+still-owned Add or Create Folder visit, no selection, no remaining vacancy or
+an unavailable selected app returns to the same Home, without writing
+unqualified items. If a page/drawer owner was retired or a new visit starts,
+the old confirmation cannot navigate or place anything. Both valid
+placement and no-write completion close once. Native model write ordering,
+actual drawer transition timing and the existing refusal notification are
+candidate adaptations.
+
+[Verified, host] The [native placement probe](../../tests/analysis/run-drawer-batch-placement-probe.py)
+now executes the actual confirm/dismiss bodies, submit, native ModelWriter
+and PlacementBatch together using synthetic Android peers. The predecessor
+failed on a nonempty selected batch whose formerly vacant page became full.
+The candidate covers both modes and artwork configurations, unavailable
+selected app, ordinary success, duplicate confirmation, late inflation
+occupancy, replacement page and a new visit or page during presentation
+reset. Existing ordered prefix, pinned copy, folder and owner negatives
+remain in the same probe. The adjacent mode/Back/Cancel probe also passes.
+No actual Android navigation, cold restart of an installed app or paired
+L1 transition measurement is claimed (**NOT_RUN**).
+
 [verified, L3 static] In j9, `bu` (0x7f0a005d, `batch_add_icon`) follows search.
 The outer control is `a20` (0x7f0a0422, `right_icon`). The presenter binds
 the former to `bm` and the latter to `bl`.

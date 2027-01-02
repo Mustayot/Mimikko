@@ -20,7 +20,7 @@ final class FirstUseDesktopStoreProbe {
         LauncherProvider.provider = new LauncherProvider();
         try {
             boolean genuine = "full".equals(scenario) || "zero".equals(scenario)
-                    || "partner".equals(scenario) || "rollback".equals(scenario) || "defer".equals(scenario);
+                    || "partner".equals(scenario) || "rollback".equals(scenario) || "defer".equals(scenario) || "overlap".equals(scenario);
             if (genuine && "prepare".equals(phase)) {
                 // The separate pinned-provider probe exercises the native creation hook.
                 DesktopGridStore.markFirstCreation(LauncherProvider.provider.mOpenHelper.db);
@@ -29,7 +29,7 @@ final class FirstUseDesktopStoreProbe {
             int expected = 0;
             if ("explicit".equals(scenario)) expected = 3;
             if ("rollback".equals(scenario) || "defer".equals(scenario)) expected = ClassicGridProfile.FIRST_USE;
-            if ("full".equals(scenario) || "zero".equals(scenario)) {
+            if ("full".equals(scenario) || "zero".equals(scenario) || "overlap".equals(scenario)) {
                 expected = cold ? 2 : ClassicGridProfile.FIRST_USE;
             }
             if ("partner".equals(scenario) && !cold) expected = ClassicGridProfile.FIRST_USE;
@@ -37,8 +37,9 @@ final class FirstUseDesktopStoreProbe {
             InvariantDeviceProfile.partner = "partner".equals(scenario);
             LauncherAppState.profile = new InvariantDeviceProfile(requested);
             HomeDefaults.unavailable = "defer".equals(scenario) && "prepare".equals(phase);
+            HomeDefaults.overlap = "overlap".equals(scenario);
             HomeDefaults.zeroMatches = "zero".equals(scenario);
-            if (!cold || "full".equals(scenario)) {
+            if (!cold || "full".equals(scenario) || "overlap".equals(scenario)) {
                 try {
                     new WorkspaceStore(context, LauncherProvider.provider.mOpenHelper)
                             .prepare(Utilities.emptyFlag);
@@ -140,7 +141,7 @@ final class AppInfo {
 
 final class HomeDefaults {
     static int calls;
-    static boolean zeroMatches, unavailable;
+    static boolean zeroMatches, unavailable, overlap;
     static StarterLayout load(Context ignored, long owner, InvariantDeviceProfile grid) {
         calls++;
         if (unavailable) return null;
@@ -151,7 +152,15 @@ final class HomeDefaults {
             }
             for (String[] group : ClassicPresets.GROUPS) visible.put(group[0], false);
         }
+        if (overlap) {
+            visible.clear();
+            visible.put(ClassicPresets.GROUPS[0][0], true);
+            visible.put(ClassicPresets.GROUPS[0][1], false);
+            visible.put("fixture/RESIDUAL", true);
+        }
         return StarterLayout.resolve(owner, grid.numHotseatIcons, grid.getAllAppsButtonRank(),
-                visible, role -> "fixture/" + role.name(), pkg -> null);
+                visible, role -> overlap ? (role == StarterLayout.Role.DIAL
+                        || role == StarterLayout.Role.MESSAGES ? ClassicPresets.GROUPS[0][0] : null)
+                        : "fixture/" + role.name(), pkg -> null);
     }
 }

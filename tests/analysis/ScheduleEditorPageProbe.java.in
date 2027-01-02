@@ -367,9 +367,21 @@ $NATIVE
         check(changed.title.length() == 0 && changed.previewTitle.getText().length() == 0,
                 "explicit deletion revived the preset");
         changed.pageSave.click();
-        check(WORKER.isEmpty() && saved.size() == 1, "empty changed document committed a hidden preset");
-        changed.title.setText("replacement"); changed.pageBack.click();
-        check(WORKER.isEmpty() && saved.size() == 1 && !changed.saveConfirmed(), "Back committed the edit");
+        check(WORKER.size() == 1 && saved.size() == 1, "explicitly empty Custom was not queued");
+        WORKER.remove().run(); UI.remove().run();
+        check(changed.saveConfirmed() && saved.size() == 2 && saved.get(1).label.isEmpty(),
+                "clear/save revived the preset or fabricated a title");
+        ScheduleEditor cleared = open.apply(saved.get(1).label, true);
+        check(cleared.title.length() == 0 && cleared.previewTitle.getText().length() == 0,
+                "empty saved document reopened with a fabricated label");
+        cleared.title.setText("  ok  "); cleared.pageSave.click();
+        WORKER.remove().run(); UI.remove().run();
+        check(cleared.saveConfirmed() && "  ok  ".equals(saved.get(2).label),
+                "save trimmed the Custom document");
+        ScheduleEditor cancelled = open.apply(saved.get(2).label, true);
+        check("  ok  ".contentEquals(cancelled.title.getText()), "padding lost on reopen");
+        cancelled.clearTitle.click(); cancelled.pageBack.click();
+        check(WORKER.isEmpty() && saved.size() == 3 && !cancelled.saveConfirmed(), "Back committed the edit");
     }
 
     private static ScheduleEditor freshTyped(Activity host, Roster.Template type, ScheduleEditor.Commit commit) {

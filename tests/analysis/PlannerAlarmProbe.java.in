@@ -969,6 +969,7 @@ public final class PlannerAlarmProbe {
             templateReminder(Roster.Template.BREAKFAST, args[i]);
             templateReminder(Roster.Template.CUSTOM, args[i + 1]);
         }
+        for (String raw : new String[]{"", "  ", "  hi  "}) templateReminder(Roster.Template.CUSTOM, raw);
         System.out.println("Active reminder journey: " + assertions + " controls passed");
     }
 }

@@ -1,0 +1,146 @@
+package org.mimikko.launcher.planner;
+
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.DatabaseUtils;
+import android.database.sqlite.SQLiteDatabase;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.*;
+import java.util.*;
+import static org.mimikko.launcher.planner.Reminder.State.*;
+
+/** Real Planner row codec, writes and recurrence over a fresh on-disk SQLite journal.
+ * Android signal requests are intercepted; this does not test device delivery. */
+final class CustomScheduleSqliteProbe {
+    static final Roster.Template CUSTOM = Roster.Template.CUSTOM, BIRTHDAY = Roster.Template.BIRTHDAY;
+    static final class Store {
+        final SQLiteDatabase db;
+        long clock;
+        Store(SQLiteDatabase db, long clock) { this.db=db; this.clock=clock; }
+        SQLiteDatabase getReadableDatabase(){return db;}
+        SQLiteDatabase getWritableDatabase(){return db;}
+        final Planner.Protection noteProtection=new Planner.Protection();
+        FolderIndex folderIndex(){throw new AssertionError("unexpected locked folder");}
+        // The selected unchanged signal has no document grant. Real platform grant ownership
+        // is covered separately; attempts to retain a new URI must not occur in this fixture.
+        static final class AlarmToneGrants {
+            static final class Unavailable extends IllegalStateException {}
+            void retain(SQLiteDatabase db,String uri){throw new AssertionError("unexpected grant");}
+            void retireUnused(SQLiteDatabase db,String uri){check(uri==null,"unexpected URI");}
+        }
+        final AlarmToneGrants tones=new AlarmToneGrants();
+        AlarmTone tone(Reminder row){return AlarmTone.restore(-1,null,"synthetic");}
+        void changed(){}
+        void cancel(Reminder old, boolean retire){}
+        void request(Reminder item){if(!set(item, REQUESTED)) throw new AssertionError("lost alarm request");}
+        static final class StaleEdit extends IllegalStateException{}
+        $METHODS
+    }
+
+    static void check(boolean value,String label){if(!value)throw new AssertionError(label);}
+    static void invalid(Runnable action,ScheduleDraft.Problem problem){
+        try{action.run();throw new AssertionError("accepted "+problem);}
+        catch(ScheduleDraft.Invalid failure){check(failure.problem==problem,"wrong validation error");}
+    }
+    static ZonedDateTime now=ZonedDateTime.of(2027,1,4,7,0,0,0,ZoneOffset.UTC);
+    static ScheduleDraft start(Roster.Template type,String label,ZonedDateTime at) {
+        return new ScheduleDraft(type,label,type.suggestion(at),type.week);
+    }
+    static void dates(){
+        for(Roster.Template type : Arrays.asList(BIRTHDAY,CUSTOM)){
+            ZonedDateTime at=now.with(type.time);
+            for(int delta : new int[]{-1,0,1,720}){
+                ZonedDateTime clock=at.plusMinutes(delta);
+                ScheduleDraft draft=start(type,"preset",clock);
+                if(type==CUSTOM){check(draft.weekly(),"Custom starts weekly");draft.repeat(false);}
+                check(draft.date().equals(clock.toLocalDate()) && draft.time().equals(type.time),"new date/time "+type+" "+delta);
+                if(delta<0)check(draft.submit("preset",0,clock).time==at.toInstant().toEpochMilli(),"future default");
+                else invalid(()->draft.submit("preset",0,clock),ScheduleDraft.Problem.PAST);
+                draft.setDate(clock.toLocalDate().plusDays(1));
+                check(draft.submit("preset",0,clock).time==at.plusDays(1).toInstant().toEpochMilli(),"explicit tomorrow");
+                if(type==CUSTOM){
+                    draft.repeat(true);
+                    invalid(()->draft.submit("",0,clock),ScheduleDraft.Problem.WEEK);
+                    check(draft.submit("",Recurrence.WORK_DAYS,clock).weekdays==Recurrence.WORK_DAYS,"back to weekly");
+                    draft.repeat(false);
+                    check(draft.date().equals(clock.toLocalDate().plusDays(1)),"keeps explicit date");
+                }
+            }
+            check(start(type,"",now.toLocalDate().atStartOfDay(ZoneOffset.UTC)).date().equals(now.toLocalDate()),"midnight");
+        }
+        ZonedDateTime gap=ZonedDateTime.of(2027,3,28,0,0,0,0,ZoneId.of("Europe/Paris"));
+        ScheduleDraft dst=start(CUSTOM,"preset",gap);dst.repeat(false);dst.setTime(LocalTime.of(2,30));
+        invalid(()->dst.submit("",0,gap),ScheduleDraft.Problem.CLOCK);
+        ScheduleDraft fresh=start(CUSTOM,"preset",now);
+        invalid(()->fresh.submit("123456789😀",Recurrence.EVERY_DAY,now),ScheduleDraft.Problem.TITLE);
+        check(fresh.submit("12345678😀",1,now).label.length()==10,"UTF-16 boundary");
+        String legacy="long saved document";
+        ScheduleDraft old=start(CUSTOM,legacy,now);
+        check(old.submit(legacy,1,now).label.equals(legacy),"legacy length");
+    }
+    static Reminder only(Store db){
+        List<Reminder> rows=db.entries();check(rows.size()==1,"one row only");return rows.get(0);
+    }
+    static void persistence(Path file,String value)throws Exception{
+        long clock=now.toInstant().toEpochMilli();
+        long id;
+        try(SQLiteDatabase sql=SQLiteDatabase.open(file)){
+            sql.execSQL($SCHEMA);
+            Store store=new Store(sql,clock);
+            // Same submit -> saveWithTone -> write path as the foreground editor.
+            ScheduleDraft form=start(CUSTOM,"Preset",now);
+            form.repeat(false);
+            form.setTime(now.plusMinutes(1).toLocalTime());
+            ScheduleDraft.Submit first=form.submit(value,0,now);
+            store.saveWithTone(null,Reminder.Kind.EVENT,CUSTOM,first.label,first.time,
+                    first.weekdays,store.tone(null),null);
+            Reminder row=only(store);id=row.id;
+            check(value.equals(row.text) && row.version==1 && row.state==REQUESTED,"raw first write");
+        }
+        try(SQLiteDatabase sql=SQLiteDatabase.open(file)){
+            Store store=new Store(sql,clock);
+            Reminder row=only(store);
+            ScheduleDraft edit=new ScheduleDraft(row.template,row.text,Roster.local(row,ZoneOffset.UTC),row.week);
+            check(edit.initialLabel.equals(value),"cold edit exact");
+            edit.repeat(true);
+            ScheduleDraft.Submit updated=edit.submit("  hi  ",Recurrence.WORK_DAYS,now);
+            store.saveWithTone(row,Reminder.Kind.EVENT,CUSTOM,updated.label,updated.time,
+                    updated.weekdays,store.tone(row),null);
+            Reminder weekly=only(store);
+            check(weekly.id==id && weekly.version==2 && "  hi  ".equals(weekly.text),"weekly same row");
+            try{store.saveTask(row,CUSTOM,"stale",clock+60000,0);throw new AssertionError("stale edit saved");}
+            catch(Store.StaleEdit expected){}
+            store.skip(weekly);
+            Reminder skipped=only(store);
+            check(skipped.version==3 && skipped.due>weekly.due && skipped.text.equals(weekly.text),"skip");
+            store.toggle(skipped);
+            Reminder disabled=only(store);
+            store.toggle(disabled);
+            Reminder enabled=only(store);
+            check(enabled.id==id && enabled.version==5 && enabled.pending(),"re-arm");
+            store.saveTask(enabled,CUSTOM,value,clock+60000,0);
+            Reminder once=only(store);
+            store.clock=once.due;
+            store.write(once,AlarmAction.claim(once,store.clock));
+            Reminder alert=only(store);
+            check(alert.id==id && alert.version==7 && alert.alertOpen && alert.state==CONSUMED && value.equals(alert.text),"due claim");
+            for(Reminder.Kind kind:Reminder.Kind.values()){
+                try{store.write(null,new Reminder(0,1,kind,"   ",clock+120000,
+                        Reminder.timed(kind)?WAITING:LOCAL));throw new AssertionError("blank generic "+kind);}
+                catch(IllegalArgumentException expected){}
+            }
+            try{store.saveTask(null,BIRTHDAY," ",clock+120000,0);throw new AssertionError("blank fixed");}
+            catch(IllegalArgumentException expected){}
+            check(only(store).version==7,"invalid write changed journal");
+        }
+    }
+    public static void main(String[] args)throws Exception{
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        dates();int i=0;
+        for(String doc:Arrays.asList("","  ","  hi  ","Preset")){
+            persistence(Paths.get(args[0],"custom-"+i++ +".sqlite"),doc);
+        }
+        System.out.println("Custom reminders: 4 cold SQLite journals; raw authorship, dates, re-arm, claim, guards passed");
+    }
+}

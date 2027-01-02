@@ -33,6 +33,9 @@ ANDROID = {
     "android/database/DatabaseUtils.java": """package android.database;
         import android.database.sqlite.SQLiteDatabase;
         public final class DatabaseUtils {
+            public static long queryNumEntries(SQLiteDatabase db,String table) {
+                return longForQuery(db,"SELECT count(*) FROM "+table,null);
+            }
             public static long longForQuery(SQLiteDatabase db,String sql,String[] args) {
                 try(Cursor c=db.rawQuery(sql,args)) { if(!c.moveToNext())throw new IllegalStateException();return c.getLong(0); }
             }
@@ -120,14 +123,33 @@ with tempfile.TemporaryDirectory(prefix="mimikko-notes-sqlite-") as work:
                        .replace("$PLANNER_METHODS", methods)
                        .replace("$JOURNAL_VERSION", version)
                        .replace("$SCHEMA", json.dumps(schema)), encoding="utf-8")
+    # The notebook and roster share the actual entries table. Exercise Custom row
+    # authorship and generation ownership on separate, cold-opened SQLite files.
+    def member(signature):
+        start = source.index(signature)
+        return source[start:source.index("\n    }", start) + 6]
+
+    subset = ("    synchronized void saveWithTone(", "    synchronized List<Reminder> entries()", "    private static boolean noteKind(",
+              "    synchronized void saveTask(", "    synchronized void skip(", "    synchronized void toggle(",
+              "    private void write(", "    private long write(Reminder old, Reminder next, String document, int parent)",
+              "    private long write(Reminder old, Reminder next, String document, int parent, AlarmTone tone)",
+              "    private String[] key(", "    private boolean set(")
+    custom = directory / "CustomScheduleSqliteProbe.java"
+    custom.write_text((HERE / "CustomScheduleSqliteProbe.java.in").read_text()
+                      .replace("$METHODS", "\n".join(member(sig) for sig in subset)
+                               .replace("System.currentTimeMillis()", "clock"))
+                      .replace("$SCHEMA", json.dumps(schema)), encoding="utf-8")
     names = ("NotebookArchive", "NotebookBackupStore", "FolderStore", "FolderIndex",
              "NoteDocument", "TodoDocument", "TodoCodec", "Notebook", "Reminder", "Recurrence", "Roster",
-             "ManagedNotesBackup", "ManagedNotesArchive", "NotebookBackupFiles", "NotebookLockIndex")
+             "ManagedNotesBackup", "ManagedNotesArchive", "NotebookBackupFiles", "NotebookLockIndex",
+             "ScheduleDraft", "AlarmTone", "AlarmAction")
     subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8",
                     "-cp", dependencies, "-d", work, *[str(PLANNER / (name + ".java")) for name in names],
-                    *map(str, [probe, managed, *stubs])], check=True)
+                    *map(str, [probe, managed, custom, *stubs])], check=True)
     subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
                     "org.mimikko.launcher.planner.NotebookBackupStoreProbe", str(directory / "synthetic.db")], check=True)
     subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
                     "org.mimikko.launcher.planner.ManagedNotesSqliteProbe",
                     str(directory / "synthetic-managed.db")], check=True)
+    subprocess.run(["java", "-cp", work + os.pathsep + dependencies,
+                    "org.mimikko.launcher.planner.CustomScheduleSqliteProbe", str(directory)], check=True)

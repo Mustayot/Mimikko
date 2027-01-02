@@ -89,7 +89,7 @@ class SettingsThemeTest(unittest.TestCase):
                                    "-d", root, probe, JAVA / "SettingsTheme.java", JAVA / "SquareCrop.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            for mode in ("product_skin", "help_skin", "ordinary", "frame", "import", "blur", "shell", "shell_backdrop_listener", "shell_ack_remove", "shell_ack_default", "shell_observers", "roster_shell", "cancel_blur",
+            for mode in ("assistant_skin", "product_skin", "help_skin", "ordinary", "frame", "import", "blur", "shell", "shell_backdrop_listener", "shell_ack_remove", "shell_ack_default", "shell_observers", "roster_shell", "cancel_blur",
                          "cancel_ordinary", "cancel_stale", "default_confirm", "retain_default",
                          "forget_active", "forget_dormant", "retain_failure", "theme_disk",
                          "covered_remove", "pending_remove", "covered_replace", "pending_replace",

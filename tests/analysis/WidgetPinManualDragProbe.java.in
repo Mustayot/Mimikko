@@ -90,6 +90,7 @@
             mDragObject=new DropTarget.DragObject();mDragObject.dragSource=owner;mDragObject.dragInfo=item;
             mIsInPreDrag=!options.preDragCondition.shouldStartDrag(0);
             check(!mLauncher.workspace.addsExtraPage(mDragObject,options),"manual drag allocated/hunted another page");
+            mLauncher.workspace.offerManualPinPage(true,options.isAccessibleDrag);
             InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_DRAG_AND_DROP);
         }
         boolean onDragEvent(long time,DragEvent e) {
@@ -107,6 +108,7 @@
             if(e.action==DragEvent.ACTION_DRAG_ENDED){
                 if(!mDragObject.dragComplete){mDragObject.cancelled=true;mDragObject.dragSource.onDropCompleted(null,mDragObject,false,false);}
                 mDragObject=null;mLastDropTarget=null;
+                mLauncher.workspace.removeManualPinPage();
                 InstallShortcutReceiver.disableAndFlushInstallQueue(InstallShortcutReceiver.FLAG_DRAG_AND_DROP,CTX);
                 return true;
             }
@@ -118,6 +120,7 @@
             if(!mDragObject.dragComplete){mDragObject.cancelled=true;mDragObject.dragComplete=true;
                 mDragObject.dragSource.onDropCompleted(null,mDragObject,false,false);}
             mDragObject=null;mLastDropTarget=null;
+            mLauncher.workspace.removeManualPinPage();
             InstallShortcutReceiver.disableAndFlushInstallQueue(InstallShortcutReceiver.FLAG_DRAG_AND_DROP,CTX);
         }
         $NATIVE_CANCEL
@@ -318,6 +321,99 @@
                 check(modelWrites==writes+1&&actual!=null&&actual.screenId==screen&&actual.cellX==(cause.equals("rtl")||cause.equals("different-release")?2:1)
                         &&actual.cellY==1&&actual.spanX==2&&actual.spanY==3&&SCREENS.size()==rank&&token.called==1,
                         "native drag did not reach exact owned rectangle "+cause);
+            }
+        }
+    }
+
+
+    static void newPageJourney(){
+        for(String cause:List.of("direct","consent","direct-navigation","direct-away-back","consent-navigation","resume-loading","cold-queued","after-capture-touch","after-capture-navigation","after-capture-owner","bind-order-changed","bind-grid-changed","deny","cancel","stale-order","rebound-anchor","cold-consent",
+                "late-order","write-failed","late-provider","late-grid","typed","pending-removal","unowned-extra")){
+            SCREENS.clear();SCREENS.addAll(List.of(0L,42L));
+            DATA.itemsIdMap.rows.clear();DATA.workspaceScreens.clear();DATA.workspaceScreens.addAll(SCREENS);
+            Launcher home=dragFixture(42L);
+            home.workspace.pages.clear();home.workspace.mScreenOrder.clear();
+            home.workspace.page(0L);home.workspace.page(42L);
+            if(cause.equals("typed"))typed=true;
+            if(cause.equals("pending-removal"))WorkspacePageRemoval.removing=true;
+            if(cause.equals("unowned-extra")){
+                home.workspace.page(-201L);home.workspace.setCurrentPage(1);
+            }
+            PinItemRequest token=new PinItemRequest();ClassicWidgetPinActivity activity=open(token);
+            MANAGER.direct=!List.of("consent","consent-navigation","resume-loading","deny","stale-order","rebound-anchor","cold-consent").contains(cause);
+            int n=allocations,writes=modelWrites;
+            observeLanding=true;
+            check(hold(activity),"new-page preview denied "+cause);
+            ClipDescription clip=globalClip;
+            check(event(home,DragEvent.ACTION_DRAG_STARTED,clip,84,69),"native drag failed "+cause);
+            CellLayout offered=home.workspace.getScreenWithId(-201L);
+            if(cause.equals("typed")||cause.equals("pending-removal")){
+                check(offered==null,"unqualified topology/removal offered untyped extra");
+                endDrag(home,clip);typed=false;WorkspacePageRemoval.removing=false;observeLanding=false;continue;
+            }
+            check(offered!=null,"native manual drag did not offer its own temporary page "+cause);
+            check(SCREENS.equals(List.of(0L,42L)),"offer prematurely wrote rank "+cause);
+            home.workspace.setCurrentPage(home.workspace.mScreenOrder.indexOf(-201L));
+            if(cause.equals("cancel")){
+                endDrag(home,clip);
+                check(home.workspace.getScreenWithId(-201L)==null&&allocations==n&&SCREENS.size()==2,
+                        "cancel mutated durable placement");observeLanding=false;continue;
+            }
+            event(home,DragEvent.ACTION_DRAG_LOCATION,clip,84,69);
+            if(cause.equals("unowned-extra")){
+                check(offered.mDragCell[0]==-1,"unowned extra advertised a target");
+                event(home,DragEvent.ACTION_DROP,clip,84,69);endDrag(home,clip);
+                check(allocations==n&&home.workspace.getScreenWithId(-201L)==offered&&SCREENS.size()==2,
+                        "unowned extra mutated");observeLanding=false;continue;
+            }
+            check(offered.mDragCell[0]==1&&offered.mDragCell[1]==1,"new-page native hover not exact "+cause);
+            event(home,DragEvent.ACTION_DROP,clip,84,69);int id=allocated();
+            check(allocations==n+1&&SCREENS.size()==2,"new-page drop prematurely wrote rank "+cause);
+            event(home,DragEvent.ACTION_DROP,clip,84,69);
+            endDrag(home,clip);
+            check(home.workspace.getScreenWithId(-201L)==null,"owned temporary page survived end "+cause);
+            if(!MANAGER.direct){
+                check(home.pending!=null&&token.called==0,"pending consent lacked native lock "+cause);
+                MANAGER.bound.put(id,token.info);
+                if(cause.equals("stale-order"))home.workspace.page(43L);
+                if(cause.equals("rebound-anchor"))home.workspace.page(42L);
+                if(cause.equals("cold-consent")){ManualWidgetPinConsent.active=null;WidgetPinRequestController.owner=null;ManualPinPageLanding.retire(home.workspace);}
+                if(cause.equals("consent-navigation"))home.workspace.setCurrentPage(0);
+                new ReconcileHost(home).result(home.pending,home.launchedCode,cause.equals("deny")?0:-1,null);
+            }
+            if(cause.equals("late-order"))SCREENS.add(43L);
+            if(cause.equals("late-provider"))MANAGER.bound.remove(id);
+            if(cause.equals("late-grid"))LauncherAppState.GRID.numColumns=5;
+            if(cause.equals("write-failed"))failWrite=true;
+            if(cause.equals("cold-queued")){ManualPinPageLanding.retire(home.workspace);WidgetPinRequestController.owner=null;}
+            runTasks();failWrite=false;LauncherAppState.GRID.numColumns=4;
+            if(cause.equals("direct-navigation"))home.workspace.setCurrentPage(0);
+            if(cause.equals("direct-away-back")){home.workspace.setCurrentPage(0);home.workspace.setCurrentPage(1);}
+            if(cause.equals("resume-loading"))home.loading=true;
+            if(List.of("after-capture-touch","after-capture-navigation","after-capture-owner","bind-order-changed","bind-grid-changed").contains(cause)){
+                check(!UI.isEmpty(),"successful page commit did not post exact native reload");
+                UI.remove(0).run();
+                if(cause.equals("after-capture-touch"))home.cancelManualPinLanding();
+                else if(cause.equals("after-capture-navigation"))home.workspace.onManualPinPageNavigation(0);
+                else if(cause.equals("after-capture-owner"))home.current=false;
+                else if(cause.equals("bind-grid-changed"))LauncherAppState.GRID.numColumns=5;
+                else SCREENS.add(998L);
+            }
+            flushUi();observeLanding=false;LauncherAppState.GRID.numColumns=4;home.loading=false;
+            boolean success=List.of("direct","consent","direct-navigation","direct-away-back","consent-navigation","resume-loading","cold-queued","after-capture-touch","after-capture-navigation","after-capture-owner","bind-order-changed","bind-grid-changed").contains(cause);
+            if(success){
+                ItemInfo actual=null;for(ItemInfo row:DATA.itemsIdMap){
+                    if(row instanceof LauncherAppWidgetInfo&&((LauncherAppWidgetInfo)row).appWidgetId==id)actual=row;}
+                long visible=home.workspace.mScreenOrder.get(home.workspace.getCurrentPage());
+                long expectedVisible=List.of("direct","consent","resume-loading").contains(cause)?actual.screenId:
+                        (List.of("direct-navigation","consent-navigation").contains(cause)?0L:42L);
+                check(visible==expectedVisible,"exact native landing or navigation retirement failed "+cause+" displayed="+visible+" expected="+expectedVisible);
+                check(actual!=null&&SCREENS.size()==(cause.equals("bind-order-changed")?4:3)&&actual.screenId==SCREENS.get(2)
+                        &&actual.cellX==1&&actual.cellY==1&&modelWrites==writes+1&&token.called==1,
+                        "exact appended screen/item not committed "+cause);
+            }else{
+                check(modelWrites==writes&&!SAVED.contains(id)&&DELETED.contains(id)
+                        &&SCREENS.size()==(cause.equals("late-order")?3:2),"new-page refusal leaked page/item "+cause);
             }
         }
     }

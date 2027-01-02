@@ -23,6 +23,9 @@ import com.android.launcher3.Launcher;
 import com.android.launcher3.ShortcutDockDestination;
 import com.android.launcher3.model.AddWorkspaceItemsTask;
 import com.android.launcher3.model.ManualShortcutDockTask;
+import com.android.launcher3.model.ManualNewPageShortcutTask;
+import com.android.launcher3.WidgetPinDestination;
+import com.android.launcher3.ManualPinPageLanding;
 import com.android.launcher3.userevent.nano.LauncherLogProto;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingItemDragHelper;
@@ -191,6 +194,22 @@ public final class ClassicShortcutPinDrag extends BaseItemDragListener {
             return true;
         } catch (RuntimeException unavailable) {
             // No current admitted platform record means no placement or fallback.
+            return false;
+        }
+    }
+
+    public boolean placeNewPage(Launcher launcher, ItemInfo pending, WidgetPinDestination destination) {
+        if (destination == null || !destination.isNewPage() || !ownsDrop(launcher, pending)) return false;
+        consumed = true;
+        try {
+            if (!request.accept() || !ClassicShortcutPinActivity.ownsHome(launcher)) return false;
+            ConfirmedShortcutPin exact = ConfirmedShortcutPin.resolveAcceptedDrop(launcher, displayed);
+            if (exact == null) return false;
+            ManualPinPageLanding.shortcutAccepted(destination, exact);
+            launcher.getModel().enqueueModelUpdateTask(new ManualNewPageShortcutTask(exact, destination));
+            placementQueued = true;
+            return true;
+        } catch (RuntimeException unavailable) {
             return false;
         }
     }

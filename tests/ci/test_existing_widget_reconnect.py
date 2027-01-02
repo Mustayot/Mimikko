@@ -1,5 +1,6 @@
 """Run ordinary reconnect callbacks, model write and CAS selection with synthetic platform seams."""
 import base64
+import re
 from pathlib import Path
 import shutil
 import sqlite3
@@ -81,6 +82,9 @@ with tempfile.TemporaryDirectory() as tmp:
 @unittest.skipUnless(shutil.which("java"), "JDK required")
 class ExistingWidgetReconnectTest(unittest.TestCase):
     def test_real_callbacks_and_durable_same_slot(self):
+        self.verify()
+
+    def verify(self, materialized=None):
         source = (HOME / "HostedWidgets.java").read_text()
         slot = (HOME / "WidgetRestoreSlot.java").read_text()
         store = (HOME / "CompanionPageTopologyStore.java").read_text()
@@ -90,9 +94,23 @@ class ExistingWidgetReconnectTest(unittest.TestCase):
         patch = (ROOT / "app/launcher3.patch").read_text()
         writer = next(part for part in patch.split("diff --git ")
                       if part.startswith("a/src/com/android/launcher3/model/ModelWriter.java "))
-        # Keep the closing brace shared with pinned Launcher3, not just newly added lines.
-        hunk, = (part for part in writer.split("\n@@ ") if "+    public void rebindHostedWidget(" in part)
-        native = "\n".join(line[1:] for line in hunk.splitlines()[1:] if line.startswith(("+", " ")))
+        # The original pinned ModelWriter constructor provides the final,
+        # unchanged brace after this inserted method. Contextual patches include
+        # it; regenerated --unified=0 hunks omit it. Reconstruct only that known
+        # boundary, never an absent method or its behavior.
+        marker = "public void rebindHostedWidget("
+        hunk, = (part for part in writer.split("\n@@ ") if "+    " + marker in part)
+        header, *body = hunk.splitlines()
+        native = "\n".join(line[1:] for line in body if line.startswith(("+", " ")))
+        fragment = native[native.index(marker):]
+        if fragment.count("{") == fragment.count("}") + 1:
+            # Exact pure-insertion hunk and complete closing worker callback.
+            self.assertRegex(header, r"^-\d+,0 \+\d+,\d+ @@")
+            self.assertTrue(fragment.endswith("        });"))
+            native += "\n    }"
+        extracted = method(native, marker)
+        if materialized is not None:
+            self.assertEqual(extracted, method(Path(materialized).read_text(), marker))
         methods = "\n".join(method(source, sig) for sig in (
             "static boolean handles(", "private boolean requestConsent(", "void result(",
             "static Intent snapshotResult(", "void configurePending(",
@@ -107,7 +125,7 @@ class ExistingWidgetReconnectTest(unittest.TestCase):
         manual = manual_pin_peer((HOME / "ManualWidgetPinConsent.java").read_text(),
                                  "WidgetExistingReconnectProbe")
         probe = probe.replace("// METHODS", manual + "\n" + methods).replace(
-            "// WRITER", method(native, "public void rebindHostedWidget(")).replace(
+            "// WRITER", extracted).replace(
             "// SLOT", peer + "static " + slot[slot.index("public final class WidgetRestoreSlot"):])
         with tempfile.TemporaryDirectory(prefix="p8-widget-reconnect-") as tmp:
             fixture = Path(tmp) / "WidgetExistingReconnectProbe.java"
@@ -158,3 +176,10 @@ class ExistingWidgetReconnectTest(unittest.TestCase):
                 with sqlite3.connect(Path(tmp) / "launcher.db") as reopened:
                     self.assertEqual(reopened.execute("SELECT * FROM favorites ORDER BY _id").fetchall(),
                                      [tuple(saved), tuple(other)] if scenario != "gone" else [tuple(other)])
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Pass the materialized pinned model/ModelWriter.java")
+    ExistingWidgetReconnectTest().verify(Path(sys.argv[1]))
+    print("Native rebind method, durable exact-slot callback and SQLite: PASS")

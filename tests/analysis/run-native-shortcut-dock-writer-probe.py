@@ -38,15 +38,19 @@ def main():
     profile = (native / "InvariantDeviceProfile.java").read_text()
     dock = (APP / "ShortcutDockDestination.java").read_text()
     task = (APP / "model/ManualShortcutDockTask.java").read_text()
+    new_task = (APP / "model/ManualNewPageShortcutTask.java").read_text()
+    page = (APP / "WidgetPinDestination.java").read_text()
     batch = (APP / "model/PlacementBatch.java").read_text()
     source = Path(__file__).with_name("NativeShortcutDockWriterProbe.java.in").read_text()
     parts = {
         "WRITER": "\n".join(method(writer, signature) for signature in (
             "private void updateItemInfoProps(", "public void addItemToDatabase(",
-            "public boolean addConfirmedDockShortcut("
+            "public boolean addConfirmedDockShortcut(", "public boolean addConfirmedPinOnNewPage("
         )).replace("com.android.launcher3.ConfirmedShortcutPin", "ConfirmedShortcutPin")
           .replace("com.android.launcher3.InvariantDeviceProfile", "InvariantDeviceProfile")
-          .replace("com.android.launcher3.config.FeatureFlags", "FeatureFlags"),
+          .replace("com.android.launcher3.config.FeatureFlags", "FeatureFlags")
+          .replace("com.android.launcher3.ConfirmedWidgetPin", "ConfirmedWidgetPin")
+          .replace("org.mimikko.launcher.HomeChoice", "HomeChoice"),
         "ITEM": "\n".join(method(item, signature) for signature in (
             "public void writeToValues(", "public void onAddToDatabase("
         )),
@@ -62,6 +66,8 @@ def main():
             "private ShortcutDockDestination(", "public boolean matches("
         )),
         "TASK": "static " + task[task.index("public final class ManualShortcutDockTask"):],
+        "NEW_TASK": "static " + new_task[new_task.index("public final class ManualNewPageShortcutTask"):],
+        "NEW_DESTINATION": "static " + page[page.index("public final class WidgetPinDestination"):],
         "BATCH": "static " + batch[batch.index("final class PlacementBatch"):],
     }
     for marker, code in parts.items():

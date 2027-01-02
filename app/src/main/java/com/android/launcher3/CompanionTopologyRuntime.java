@@ -19,6 +19,10 @@ public final class CompanionTopologyRuntime {
 
     private CompanionTopologyRuntime() {}
 
+    public static boolean allowsUntypedNewPinPage() {
+        return !CompanionTopologyActivation.ENABLED;
+    }
+
     public static final class Binding {
         final CompanionPageTopology.Snapshot snapshot;
         private final Binding source;

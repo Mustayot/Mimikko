@@ -14,6 +14,7 @@ import android.widget.Toast;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
+import com.android.launcher3.PrivatePageSkin;
 
 import org.mimikko.launcher.assistant.MyAssistantWorkspaceEntry.ReturnPage;
 import org.mimikko.launcher.companion.ClassicReadiness;
@@ -40,6 +41,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private ViewTreeObserver.OnWindowFocusChangeListener refreshRows;
     private Runnable refreshMenu;
     private AlertDialog menu;
+    private PrivatePageSkin menuSkin, settingsSkin;
     private AlertDialog settings;
     private AlertDialog settingsOnFocus;
     private AlertDialog roleChooserOnFocus;
@@ -165,6 +167,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         prompt.show();
         if (refreshRows != null && ownsParent(prompt)) {
             Window window = prompt.getWindow();
+            menuSkin = PrivatePageSkin.assistantProfile(context, window, content);
+            if (menuSkin != null) menuSkin.resume();
             if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT);
             menuTree = content.getViewTreeObserver();
@@ -608,6 +612,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         });
         prompt.show();
         Window window = prompt.getWindow();
+        if (isCurrent(parent, prompt)) {
+            settingsSkin = PrivatePageSkin.assistantPage(context, window, content, R.id.assistant_child_toolbar);
+            if (settingsSkin != null) settingsSkin.resume();
+        }
         if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         voiceControls.attach();
         displayControls.attach();
@@ -738,6 +746,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void clearSettings() {
         settings = null;
+        if (settingsSkin != null) settingsSkin.close();
+        settingsSkin = null;
         remindersPending = false;
         resetReceipt = null;
         pendingReminderScroll = 0;
@@ -773,6 +783,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         profileViewport = null;
         AlertDialog child = settings, help = rules, parent = menu;
         menu = null;
+        if (menuSkin != null) menuSkin.close();
+        menuSkin = null;
         settingsOnFocus = null;
         rulesOnFocus = null;
         roleChooserOnFocus = null;

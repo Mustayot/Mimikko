@@ -90,6 +90,53 @@ public final class PrivatePageSkin implements View.OnAttachStateChangeListener,
         });
     }
 
+    /** M122 decor and the original seven ListItem icons, two section marks and exchange button. */
+    public static PrivatePageSkin assistantProfile(Context context, Window window, View paper) {
+        Activity owner = activity(context);
+        View toolbar = paper.findViewById(R.id.assistant_profile_toolbar);
+        if (owner == null || window == null || toolbar == null) return null;
+        int[] ids = {R.id.my_assistant_role, R.id.my_assistant_outfit, R.id.my_assistant_color,
+                R.id.my_assistant_language, R.id.my_assistant_level, R.id.my_assistant_salutation,
+                R.id.my_assistant_settings};
+        int[] art = {R.drawable.assistant_profile_role_icon, R.drawable.assistant_profile_outfit_icon,
+                R.drawable.assistant_profile_color_icon, R.drawable.assistant_profile_language_icon,
+                R.drawable.assistant_profile_level_icon, R.drawable.assistant_profile_salutation_icon,
+                R.drawable.assistant_profile_settings_icon};
+        boolean original = context.getResources().getBoolean(R.bool.private_skin_original_icons);
+        TextView[] rows = new TextView[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            View row = paper.findViewById(ids[i]);
+            rows[i] = row.findViewById(R.id.my_assistant_data_title);
+            if (original) {
+                marker(rows[i], art[i], 20, 20);
+                rows[i].setCompoundDrawableTintList(ColorStateList.valueOf(0xfff7657c));
+            }
+        }
+        TextView information = paper.findViewById(R.id.my_assistant_profile_name);
+        TextView data = paper.findViewById(R.id.assistant_profile_data_heading);
+        ColorStateList normalInfo = information.getCompoundDrawableTintList();
+        ColorStateList normalData = data.getCompoundDrawableTintList();
+        Button exchange = paper.findViewById(R.id.my_assistant_exchange);
+        ColorStateList normalExchange = exchange.getBackgroundTintList();
+        return new PrivatePageSkin(owner, window, paper, toolbar, accent -> {
+            if (original) for (TextView row : rows) row.setCompoundDrawableTintList(
+                    ColorStateList.valueOf(accent == null ? 0xfff7657c : accent));
+            information.setCompoundDrawableTintList(accent == null ? normalInfo : ColorStateList.valueOf(accent));
+            data.setCompoundDrawableTintList(accent == null ? normalData : ColorStateList.valueOf(accent));
+            exchange.setBackgroundTintList(accent == null ? normalExchange : ColorStateList.valueOf(accent));
+            // Lv 1, the read-only values, availability and arrows are not upgrade icons.
+            // Never tint them as a substitute for the original hidden upgrade indicator.
+        });
+    }
+
+    /** M123/M126 and M124/M127 inherit BaseSkinActivity's decor, not M122's icon coloring. */
+    public static PrivatePageSkin assistantPage(Context context, Window window, View paper, int toolbarId) {
+        Activity owner = activity(context);
+        View toolbar = paper.findViewById(toolbarId);
+        if (owner == null || window == null || toolbar == null) return null;
+        return new PrivatePageSkin(owner, window, paper, toolbar, accent -> {});
+    }
+
     /** Donor FeedbackActivity.o colors section marks, checked radio drawables and the commit. */
     static PrivatePageSkin feedback(Activity owner, View paper, View toolbar,
             TextView[] sections, CompoundButton[] categories, Button keep) {

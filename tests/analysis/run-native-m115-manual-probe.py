@@ -113,6 +113,7 @@ def expand_fixture(code):
         "        static LauncherAppState getInstance(BaseActivity a){return new LauncherAppState();}": """        final Context context;
         LauncherAppState(Context context){this.context=context;}
         static LauncherAppState getInstance(BaseActivity a){return new LauncherAppState(a);}
+        static InvariantDeviceProfile getIDP(Context a){return ((Launcher)a).profile.inv;}
         Context getContext(){return context;}
         InvariantDeviceProfile getInvariantDeviceProfile(){return context instanceof Launcher ? ((Launcher)context).profile.inv : new InvariantDeviceProfile();}
         Model getModel(){return ((Launcher)context).model;}
@@ -177,6 +178,7 @@ def main(native):
     binding = topology[binding_start:binding_end] + "    }"
     owner_check = "public static boolean ownsManualPlacement(Binding model, Binding owner)"
     hotseat = (native / "Hotseat.java").read_text()
+    launcher = (native / "Launcher.java").read_text()
     profile = (native / "InvariantDeviceProfile.java").read_text()
     for k, v in {
         "$NATIVE_BINDING": binding,
@@ -190,7 +192,18 @@ def main(native):
                                 for signature in ("private int[] manualShortcutCell(DragObject drag)",
                                                   "private int[] manualShortcutCellFor(DragObject drag, CellLayout page, boolean dropping)",
                                                   "private int[] vacantOrdinaryDropCell(DragObject drag, CellLayout page)",
-                                                  "private void dropManualShortcut(DragObject drag)")),
+                                                  "private void dropManualShortcut(DragObject drag)",
+                                                  "private void offerManualPinPage(boolean manual, boolean accessible)",
+                                                  "List<Long> manualPinPageOrder(CellLayout page)",
+                                                  "List<Long> manualPinDurableOrder()",
+                                                  "private void removeManualPinPage()",
+                                                  "private void onManualPinPageNavigation(int whichPage)")),
+        "$LANDING_BIND": "\n".join(method(launcher, signature)
+                                for signature in ("private boolean manualPinLandingHomeState()",
+                                                  "private void captureManualPinLanding()",
+                                                  "private long consumeManualPinLanding(List<Long> ordered, long fallback,\n            CompanionTopologyRuntime.Binding topology)",
+                                                  "private void cancelManualPinLanding()",
+                                                  "void retireManualPinLandingOnNavigation()")).replace("mWorkspace","workspace"),
         "$NATIVE_PROVIDER": provider,
         "$WORKER": worker_ctor + "\n" + worker_class + "\n" + method(task,
                      "private Pair<Long, int[]> manualCellIfCurrent(LauncherAppState app, BgDataModel dataModel,\n            ArrayList<Long> workspaceScreens)"),
@@ -201,7 +214,7 @@ def main(native):
         "$ALL_APPS_RANK": method(profile, "public int getAllAppsButtonRank()"),
     }.items():
         manual = manual.replace(k, v).replace("(DragObject drag", "(DropTarget.DragObject drag")
-    code = expand_fixture(Path(__file__).with_name("NativeShortcutPinProbe.java.in").read_text())
+    code = "import java.lang.ref.WeakReference;\n"+expand_fixture(Path(__file__).with_name("NativeShortcutPinProbe.java.in").read_text())
     home = (ROOT / "app/src/main/java/org/mimikko/launcher/HomeChoice.java").read_text()
     owner, = re.findall(r"\bpublic static boolean held\((\w+) \w+\)", home)
     code = code.replace("$HOME_ROLE_OWNER", owner)
@@ -214,7 +227,10 @@ def main(native):
             SOURCE / "dragndrop/ClassicShortcutPinDrag.java", "ClassicShortcutPinDrag") + "\n" + body(
             SOURCE / "ShortcutDockDestination.java", "ShortcutDockDestination") + "\n" + body(
             SOURCE / "model/ManualShortcutDockTask.java", "ManualShortcutDockTask").replace(
-                "Favorites.", "LauncherSettings.Favorites.") + "\n}\n"
+                "Favorites.", "LauncherSettings.Favorites.") + "\n" + body(
+            SOURCE / "WidgetPinDestination.java", "WidgetPinDestination") + "\n" + body(
+            SOURCE / "model/ManualNewPageShortcutTask.java", "ManualNewPageShortcutTask") + "\n" + body(
+            SOURCE / "ManualPinPageLanding.java", "ManualPinPageLanding") + "\n}\n"
     code = code.replace("    static final class ClassicShortcutPinDrag {",
                         "    static final class UnusedAutomaticDragPeer {", 1)
     code = code[:code.rfind("}")] + """

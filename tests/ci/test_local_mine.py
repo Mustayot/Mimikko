@@ -77,6 +77,27 @@ class LocalMineTest(unittest.TestCase):
         self.assertNotIn("item_register_date", skin)
         self.assertNotIn("item_user_title", skin)
 
+    def test_original_assistant_row_icons_are_pinned_and_opt_in(self):
+        donor = ET.parse(LEGACY / "layout/ax.xml").getroot()
+        source = (ROOT / "reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java").read_text()
+        script = (ROOT / "app/local-mine-art.gradle").read_text()
+        stock = ET.parse(MAIN / "res/values/private_skin_icons.xml")
+        skin = (MAIN / "java/com/android/launcher3/PrivatePageSkin.java").read_text()
+        for row, stem, name in (("ud","f3","role"),("ue","dg","outfit"),("uf","dh","color"),
+                                ("uk","l6","level"),("uj","gl","language"),("ul","l7","salutation"),
+                                ("ui","eg","settings")):
+            icon = "assistant_profile_" + name + "_icon"
+            element = donor.find(f".//*[@{ANDROID}id='@id/{row}']")
+            self.assertEqual("@drawable/" + stem, element.get("{http://schemas.android.com/apk/res-auto}io"))
+            digest = hashlib.sha256((LEGACY / f"drawable/{stem}.xml").read_bytes()).hexdigest()
+            self.assertIn(f"{icon}: ['{stem}', '{digest}']", script)
+            self.assertIn(f"R.drawable.{icon}", skin)
+            self.assertEqual("@android:color/transparent", stock.find(f"item[@name='{icon}']").text)
+            self.assertFalse((MAIN / f"res/drawable/{icon}.xml").exists())
+        self.assertEqual(source.count(".setIconViewColor(i);"), 7)
+        self.assertIn("this.dgS.setDrawableTint(i);", source)
+        self.assertIn("this.dgT.setDrawableTint(i);", source)
+
     def test_theme_card_follows_original_mine_route_order(self):
         donor = (ROOT / "reference/source/com/mimikko/user/function/main/a.java").read_text(encoding="utf-8")
         self.assertLess(donor.index('"/user/skin/seleted"'), donor.index('"/user/feedback"'))

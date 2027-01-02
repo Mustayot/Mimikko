@@ -7,6 +7,7 @@ $ROUTE
 
     static void exerciseManual() {
         exerciseDock();
+        exerciseNewShortcutPage();
         for (String cause : List.of("covered preview", "detached preview", "paused preview", "canceled preview")) {
             Fixture f = new Fixture();
             f.open();
@@ -140,6 +141,29 @@ $ROUTE
         refused.add.press();
         check(refused.placement == refused.pinned, "automatic fallback requires its separate Add confirmation");
         System.out.println("M115 manual preview, native drop admission and worker ownership PASS");
+    }
+
+    static void exerciseNewShortcutPage(){
+        for(boolean navigate:new boolean[]{false,true}){
+            Fixture f=new Fixture();f.open();
+            f.launcher.bindOwner=null;f.launcher.model.data.companionTopology=null;
+            check(f.previewCell.hold()&&f.launcher.layer.event(DragEvent.ACTION_DRAG_STARTED,f.clip),
+                    "original shortcut preview transfer");
+            Workspace ws=f.launcher.workspace;
+            ws.offerManualPinPage(true,false);
+            check(ws.mManualPinPage!=null,"native shortcut did not offer a page");
+            ws.setCurrentPage(ws.mScreenOrder.indexOf(-201L));
+            check(f.launcher.layer.event(DragEvent.ACTION_DROP,f.clip),"owned extra-page shortcut rejected");
+            check(f.launcher.model.newPageWrites==1 && f.launcher.model.reloads==1
+                    && Collections.frequency(f.actions,"accept")==1&&f.actions.contains("queue-new-page"),
+                    "exact new-page shortcut failed system grant / one-use worker");
+            f.launcher.layer.event(DragEvent.ACTION_DRAG_ENDED,f.clip);
+            ws.removeManualPinPage();
+            if(navigate)ws.setCurrentPage(0);
+            f.launcher.finishPinReload();
+            check(ws.mDropToLayout.screen==(navigate?0L:43L),
+                    "exact committed shortcut page or navigation refusal lost");
+        }
     }
 
     static void exerciseDock() {
@@ -281,25 +305,61 @@ $ROUTE
         Launcher getDragController(){return this;}
         boolean isDragging(){return false;}
         boolean isWorkspaceLocked(){return busy;}
+        boolean isWorkspaceLoading(){return busy;}
+        Workspace getWorkspace(){return workspace;}
+        boolean isFinishing(){return false;}boolean isDestroyed(){return false;}
+        boolean hasSeparateCompanionPage(){return bindOwner!=null;}
         boolean isHotseatLayout(CellLayout view){return view==dock.getLayout();}
         Hotseat getHotseat(){return dock;}
         DeviceProfile getDeviceProfile(){return profile;}
         long companionScreenId(){return 1000;}
         CompanionTopologyRuntime.Binding companionBindOwner(){return bindOwner;}
         void exitSpringLoadedDragModeDelayed(boolean ok,int timeout,Object after){workspace.exits++;}
+        enum State {WORKSPACE,WORKSPACE_SPRING_LOADED,APPS}
+        State mState=State.WORKSPACE;boolean mPaused;
+        ManualPinPageLanding.Bind mManualPinLanding;boolean mManualPinLandingBindingReset;
+        $LANDING_BIND
+        void finishPinReload(){
+            captureManualPinLanding();long fallback=workspace.mDropToLayout.screen;
+            List<Long> order=List.of(0L,8L,43L);
+            long reveal=consumeManualPinLanding(order,fallback,null);
+            workspace.mWorkspaceScreens.put(43L,new CellLayout(workspace,43L));workspace.mScreenOrder.add(43L);
+            workspace.setCurrentPage(workspace.mScreenOrder.indexOf(reveal));
+        }
     }
     static final class Workspace extends View {
         final Launcher mLauncher;
         final CellLayout page = new CellLayout(this,8);
         CellLayout mDropToLayout = page, rebound=page;
+        CellLayout mManualPinPage;
+        boolean mManualPinDrag,mManualPinRemoving;
+        static final long EXTRA_EMPTY_SCREEN_ID=-201,CUSTOM_CONTENT_SCREEN_ID=-301;
+        List<Long> mScreenOrder=new ArrayList<>(List.of(0L,8L));
+        Map<Long,CellLayout> mWorkspaceScreens=new HashMap<>();
+        Runnable mRemoveEmptyScreenRunnable;
+        boolean isSwitchingState(){return false;}boolean isPageInTransition(){return false;}
+        int getCurrentPage(){return mScreenOrder.indexOf(mDropToLayout.screen);}
+        boolean isTouchActive(){return false;}
+        boolean isInOverviewMode(){return false;}
+        void setCurrentPage(int index){onManualPinPageNavigation(index);mDropToLayout=mWorkspaceScreens.get(mScreenOrder.get(index));}
+        int indexOfChild(CellLayout child){return mScreenOrder.indexOf(child.screen);}
+        void removeView(CellLayout child){child.attached=false;}
+        void showPageIndicatorAtCurrentScroll(){}
+        int getNextPage(){return getCurrentPage();}
+        View getChildAt(int index){return mWorkspaceScreens.get(mScreenOrder.get(index));}
+        boolean addExtraEmptyScreen(){
+            CellLayout offered=new CellLayout(this,-201L);
+            mWorkspaceScreens.put(-201L,offered);mScreenOrder.add(-201L);
+            return true;
+        }
         int exits;
         boolean outsideDockTouch,rawDockPointer,forceInsideDockTouch;
         boolean isPointInSelfOverHotseat(int x,int y){return rawDockPointer||y>=500;}
-        Workspace(Launcher s){super((View)null); mLauncher=s;}
+        Workspace(Launcher s){super((View)null); mLauncher=s;mWorkspaceScreens.put(0L,new CellLayout(this,0));mWorkspaceScreens.put(8L,page);}
         @Override ViewParent getParent(){return mLauncher.layer;}
         boolean transitionStateShouldAllowDrop(){return true;}
         long getIdForScreen(CellLayout page){return page.screen;}
-        CellLayout getScreenWithId(long id){return rebound;}
+        CellLayout getScreenWithId(long id){return id==page.screen?rebound:mWorkspaceScreens.get(id);}
         float dropX=81f, dropY=36f;
 $NATIVE_MAP
 $NATIVE_WORKSPACE_NEAREST
@@ -393,8 +453,10 @@ $NATIVE_CELL_LAYOUT
             float[] getVisualCenter(float[] coords){return center(coords,false);}
         }
     }
+    static class WorkspacePageRemoval {static boolean pending(){return false;}}
     static class CompanionPageTopology { static class Snapshot {} }
     static class CompanionTopologyRuntime {
+        static boolean allowsUntypedNewPinPage(){return true;}
 $NATIVE_BINDING
 $OWNED_TICKET
     }
@@ -466,6 +528,12 @@ $NATIVE_PROVIDER
     static class ModelWriter {
         final Model model;
         ModelWriter(Model m){model=m;}
+        boolean addConfirmedPinOnNewPage(ItemInfo pin,WidgetPinDestination destination){
+            check(destination.priorPages().equals(List.of(0L,8L))&&destination.cellX==2&&destination.cellY==1,
+                    "exact owned shortcut page rectangle");
+            model.newPageWrites++;pin.screenId=43;
+            return true;
+        }
         boolean addConfirmedDockShortcut(ConfirmedShortcutPin pin,int rank){
             if(model.workerFault.equals("worker write")) return false;
             check(model.placedDockRank<0,"one dock writer invocation");
@@ -476,7 +544,13 @@ $NATIVE_PROVIDER
     }
     static class Model {
         final Launcher launch;
-        int placedDockRank=-1,reloads;
+        int placedDockRank=-1,reloads,newPageWrites;
+        boolean isCurrentCallbacks(Launcher owner){return owner==launch;}
+        void enqueueModelUpdateTask(ManualNewPageShortcutTask task){
+            launch.f.actions.add("queue-new-page");task.model=this;
+            LauncherAppState app=new LauncherAppState(launch);
+            task.execute(app,data,new AllAppsList());task.execute(app,data,new AllAppsList());
+        }
         void forceReload(){reloads++;}
         void enqueueModelUpdateTask(ManualShortcutDockTask task){
             Fixture f=launch.f;

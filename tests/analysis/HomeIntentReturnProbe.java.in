@@ -239,6 +239,27 @@ public final class HomeIntentReturnProbe {
         check(launcher.mWorkspace.snaps == 1, "another Launcher inherited the old Guide");
     }
 
+    private static void homeRetiresOnlyItsOwnPinLanding() {
+        Launcher launcher = new Launcher();
+        ManualPinPageLanding.Bind receipt = new ManualPinPageLanding.Bind();
+        ManualPinPageLanding.Visit local = new ManualPinPageLanding.Visit(launcher.mWorkspace);
+        launcher.mManualPinLanding = receipt;
+        ManualPinPageLanding.active = local;
+        launcher.onNewIntent(new Intent("OTHER", 0));
+        check(launcher.mManualPinLanding == receipt && ManualPinPageLanding.active == local,
+                "an unrelated intent consumed a pending pin landing");
+        launcher.onNewIntent(homeIntent());
+        check(launcher.mManualPinLanding == null && ManualPinPageLanding.active == null,
+                "a real Home intent did not retire both exact landing receipts");
+        ManualPinPageLanding.Visit foreign = new ManualPinPageLanding.Visit(new Workspace());
+        launcher.mManualPinLanding = receipt;
+        ManualPinPageLanding.active = foreign;
+        launcher.onNewIntent(homeIntent());
+        check(launcher.mManualPinLanding == null && ManualPinPageLanding.active == foreign,
+                "Home retired another workspace's independent landing");
+        ManualPinPageLanding.active = null;
+    }
+
     public static void main(String[] args) {
         if (args.length != 0) {
             if (args[0].equals("notes-drawer")) homeClosesOnlyTheCommittedNotesDrawer();
@@ -246,6 +267,7 @@ public final class HomeIntentReturnProbe {
             System.out.println("PASS native Home: " + args[0] + ", " + checks + " checks");
             return;
         }
+        homeRetiresOnlyItsOwnPinLanding();
         keepHomeBehindTheCurrentGuide();
         homeClosesOnlyTheCommittedNotesDrawer();
         firstHomeClosesOneVisibleModal(false);
@@ -500,12 +522,23 @@ public final class HomeIntentReturnProbe {
         /* GUIDE OWNER QUERY */
     }
 
+    static class ManualPinPageLanding {
+        static final class Bind {}
+        static final class Visit {
+            final java.lang.ref.WeakReference<Workspace> workspace;
+            Visit(Workspace workspace) { this.workspace = new java.lang.ref.WeakReference<>(workspace); }
+        }
+        static Visit active;
+        /* LANDING RETIRE */
+    }
+
     static class Launcher extends BaseLauncher {
         FirstRun mFirstRun;
         static final String TAG = "Launcher", INPUT_METHOD_SERVICE = "ime";
         static final boolean DEBUG_RESUME_TIME = false;
         boolean mHasFocus = true, mMoveToDefaultScreenFromNewIntent;
         long mHomeIntentReceipt;
+        ManualPinPageLanding.Bind mManualPinLanding;
         State mOnResumeState = State.NONE, mState = State.WORKSPACE;
         Workspace mWorkspace = new Workspace();
         final Menu mWorkspaceMenu = new Menu();

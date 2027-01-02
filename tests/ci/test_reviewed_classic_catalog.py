@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
 
 PACKAGES = {
-    "R": "com.android.launcher3", "Resources": "android.content", "Context": "android.content",
+    "R": "com.android.launcher3", "PrivatePageSkin": "com.android.launcher3", "Resources": "android.content", "Context": "android.content",
     "DialogInterface": "android.content", "Window": "android.view", "AlertDialog": "android.app",
     "View": "android.view", "ViewParent": "android.view", "ViewGroup": "android.view",
     "LinearLayout": "android.widget",
@@ -37,6 +37,9 @@ def chooser_peers():
         data = data.replace("{ float density=", "{ public float density=")
         data = data.replace("{ static final int", "{ public static final int").replace(
             "; int topMargin;", "; public int topMargin;")
+        if name == "R":
+            # A nested resource declaration can put several fields on one line.
+            data = re.sub(r"(?<!public )\bstatic final int\b", "public static final int", data)
         if name == "Context":
             data = data.rsplit("    }", 1)[0] + """
         public java.io.File files;

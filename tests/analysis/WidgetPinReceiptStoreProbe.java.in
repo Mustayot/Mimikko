@@ -47,6 +47,26 @@ final class WidgetPinReceiptStoreProbe {
                 "automatic receipt could retire manual record");
         check(reopened.replace(124,manual,manual.claimed()) && first.replace(124,manual.claimed(),null),
                 "manual claim/retirement lost exact target");
+        List<Long> prior=new java.util.ArrayList<>(List.of(0L,42L));
+        WidgetPinDestination extra=WidgetPinDestination.newPage(prior,2,1,5,6,2,3);
+        prior.add(99L);
+        Receipt newlyOffered=new Receipt(125,expected.provider,9,2,3,Phase.QUEUED,extra);
+        check(first.replace(125,null,newlyOffered),"extra-page receipt not persisted");
+        String exact="v3\nsample.app/sample.app.Widget\n9\n2\n3\nQUEUED\n-201\n2\n1\n5\n6\n0,42";
+        check(preferences.values.get("125").equals(exact),"v3 canonical exact prior page order");
+        check(new WidgetPinReceiptStore(context).read().get(125).equals(newlyOffered),
+                "cold receipt lost exact temporary page/order");
+        check(!reopened.replace(125,new Receipt(125,expected.provider,9,2,3,Phase.QUEUED,
+                WidgetPinDestination.newPage(List.of(42L,0L),2,1,5,6,2,3)),null),
+                "different prior rank could retire accepted extra-page receipt");
+        check(reopened.replace(125,newlyOffered,newlyOffered.claimed())&&
+                first.replace(125,newlyOffered.claimed(),null),"cold scope claim was not one-use");
+        for(String invalid:List.of(exact.replace("0,42","42"),exact.replace("0,42","0,42,42"),
+                exact.replace("0,42","0,-1"),exact.replace("0,42","0,042"),
+                exact.replace("-201","42"),exact.replace("v3","v2"))){
+            preferences.values.put("125",invalid);
+            refuses(()->reopened.read());preferences.values.remove("125");
+        }
         for (String invalid : List.of("", "v2\nsample.app/sample.app.Widget\n9\n2\n3\nQUEUED",
                 "v1\nbad component\n9\n2\n3\nQUEUED", "v1\nsample.app/sample.app.Widget\n-1\n2\n3\nQUEUED",
                 "v1\nsample.app/sample.app.Widget\n09\n2\n3\nQUEUED",

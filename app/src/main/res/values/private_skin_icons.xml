@@ -7,4 +7,11 @@
     <item type="drawable" name="profile_career_icon">@android:color/transparent</item>
     <item type="drawable" name="profile_birthday_icon">@android:color/transparent</item>
     <item type="drawable" name="profile_introduction_icon">@android:color/transparent</item>
+    <item type="drawable" name="assistant_profile_role_icon">@android:color/transparent</item>
+    <item type="drawable" name="assistant_profile_outfit_icon">@android:color/transparent</item>
+    <item type="drawable" name="assistant_profile_color_icon">@android:color/transparent</item>
+    <item type="drawable" name="assistant_profile_language_icon">@android:color/transparent</item>
+    <item type="drawable" name="assistant_profile_level_icon">@android:color/transparent</item>
+    <item type="drawable" name="assistant_profile_salutation_icon">@android:color/transparent</item>
+    <item type="drawable" name="assistant_profile_settings_icon">@android:color/transparent</item>
 </resources>

@@ -169,6 +169,16 @@ $SCROLL_START
         }
     }
 
+    static final class ManualPinPageLanding {
+        static final class Bind {}
+        static final class Visit {
+            final java.lang.ref.WeakReference<Workspace> workspace;
+            Visit(Workspace workspace) { this.workspace = new java.lang.ref.WeakReference<>(workspace); }
+        }
+        static Visit active;
+$LANDING_RETIRE
+    }
+
     Callbacks mLauncherCallbacks;
     HomeCompanion mHomeCompanion;
     CompanionPageTopology.Snapshot mBoundCompanionTopology;
@@ -182,6 +192,7 @@ $SCROLL_START
     boolean overviewActive = true;
     boolean canActivateOverviewHeader() { return overviewActive; }
     Workspace mWorkspace = new Workspace();
+    ManualPinPageLanding.Bind mManualPinLanding;
     final CellLayout page = new CellLayout();
     final WorkspaceCompanionTouch mCompanionTouch = new WorkspaceCompanionTouch();
     boolean mHomeResumed = true;
@@ -195,6 +206,7 @@ $ACTION
 $CHANGE
 $REGISTER
 $DISPATCH
+$CANCEL_MANUAL_PIN
 $SETTLED
 $RECORD
 $HOLD_PLACEMENT
@@ -443,7 +455,43 @@ $CANCEL_COMPANION
         System.out.println("Launcher/PagedView: exact placement zoom/pan/release; eleven ordinary or revoked paths");
     }
 
+    private static void touchRetiresOnlyItsOwnManualPinLanding() {
+        LauncherCompanionRegistrationProbe launcher = new LauncherCompanionRegistrationProbe();
+        ManualPinPageLanding.Bind receipt = new ManualPinPageLanding.Bind();
+        ManualPinPageLanding.Visit local = new ManualPinPageLanding.Visit(launcher.mWorkspace);
+        launcher.mManualPinLanding = receipt;
+        ManualPinPageLanding.active = local;
+        launcher.input(new MotionEvent(MotionEvent.ACTION_MOVE, 1, 1, 0, 1,
+                MotionEvent.TOOL_TYPE_FINGER, 40, 30), false, false);
+        if (launcher.mManualPinLanding != receipt || ManualPinPageLanding.active != local) {
+            throw new AssertionError("non-DOWN native dispatch retired a pending pin landing");
+        }
+        launcher.input(new MotionEvent(MotionEvent.ACTION_DOWN, 2, 2, 0, 1,
+                MotionEvent.TOOL_TYPE_FINGER, 40, 30), false, false);
+        if (launcher.mManualPinLanding != null || ManualPinPageLanding.active != null) {
+            throw new AssertionError("native DOWN did not cancel the exact pending pin landing");
+        }
+
+        LauncherCompanionRegistrationProbe other = new LauncherCompanionRegistrationProbe();
+        ManualPinPageLanding.Visit foreign = new ManualPinPageLanding.Visit(other.mWorkspace);
+        launcher.mManualPinLanding = receipt;
+        ManualPinPageLanding.active = foreign;
+        launcher.input(new MotionEvent(MotionEvent.ACTION_DOWN, 3, 3, 0, 1,
+                MotionEvent.TOOL_TYPE_FINGER, 40, 30), true, false);
+        if (launcher.mManualPinLanding != null || ManualPinPageLanding.active != foreign) {
+            throw new AssertionError("native DOWN cancelled a different workspace's pin landing");
+        }
+        other.mManualPinLanding = receipt;
+        other.input(new MotionEvent(MotionEvent.ACTION_DOWN, 4, 4, 0, 1,
+                MotionEvent.TOOL_TYPE_FINGER, 40, 30), true, false);
+        if (other.mManualPinLanding != null || ManualPinPageLanding.active != null) {
+            throw new AssertionError("new exact owner could not retire its own pin landing");
+        }
+        System.out.println("Native touch pin landing: four exact ownership and non-DOWN controls passed");
+    }
+
     public static void main(String[] ignored) {
+        touchRetiresOnlyItsOwnManualPinLanding();
         aMovingRoleKeepsExactNativePagerOwnership();
         nativeLongPressVersusPlacement();
         passiveNativePlacement();

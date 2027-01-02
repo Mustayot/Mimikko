@@ -7,7 +7,7 @@ final class ClassicOutfitChooserProbe {
     static class R {
         static class string { static final int classic_role_preparing = 5, classic_wardrobe_save = 6; }
         static class layout { static final int classic_outfit_chooser = 1; }
-        static class id { static final int classic_outfit_grid = 2, classic_outfit_back = 3, classic_outfit_save = 4; }
+        static class id { static final int classic_outfit_toolbar=911; static final int classic_outfit_grid = 2, classic_outfit_back = 3, classic_outfit_save = 4; }
         static class drawable { static final int classic_outfit_action_feedback = 7; }
     }
     static class android { static class R { static class attr { static final int state_checked = 8; } } }
@@ -32,6 +32,19 @@ final class ClassicOutfitChooserProbe {
         void toggle();
     }
     interface DialogInterface { void dismiss(); }
+    static final class PrivatePageSkin {
+        static final Map<Window, PrivatePageSkin> bindings = new IdentityHashMap<>();
+        final View paper;
+        boolean closed;
+        private PrivatePageSkin(View paper) { this.paper=paper; }
+        static PrivatePageSkin assistantPage(Context context, Window window, View paper, int id) {
+            PrivatePageSkin skin = new PrivatePageSkin(paper);
+            bindings.put(window, skin);
+            return skin;
+        }
+        void resume() {}
+        void close() { closed=true; }
+    }
     static class Window {
         int width, height;
         void setLayout(int w, int h) { width=w; height=h; }
@@ -662,9 +675,12 @@ $CHOOSER
         check(restored.pending(binding)==desired && home.calls==0, "exact checked source card did not restore passively");
         AlertDialog preview=ClassicOutfitChooser.create(home.context,restored, ignored->false);
         preview.show();
+        PrivatePageSkin previewSkin = PrivatePageSkin.bindings.get(preview.window);
+        check(previewSkin != null && previewSkin.paper == preview.content && !previewSkin.closed, "M127 missing exact theme owner");
         check(grid(preview).checked==1 && grid(preview).viewportTarget==-1 && home.calls==0,
                 "restored outfit check changed the fresh catalog viewport or applied");
         preview.systemBack();
+        check(previewSkin.closed, "M127 retained theme after native Back");
         check(restored.pending(binding)==null, "closing restored outfit kept a draft");
         back(first).focused=false;
         back(first).tap();

@@ -266,7 +266,8 @@ public final class NotesBackupProbe extends Instrumentation {
     private void setBox(String key,boolean want) throws Exception {
         CheckBox v=box(key);
         if(ui(v::isChecked)!=want) {
-            check(ui(()->v.isAttachedToWindow()&&v.isEnabled()&&v.hasWindowFocus()&&reveal(v)&&v.performClick()));
+            check(ui(()->v.isAttachedToWindow()&&v.isEnabled()&&v.hasWindowFocus()&&reveal(v)));
+            ui(()->{v.performClick();return true;});
         }
         check(ui(v::isChecked)==want);
     }
@@ -284,7 +285,10 @@ public final class NotesBackupProbe extends Instrumentation {
         stage="seed-check-row";
         EditText second=input(string("todo_row",2));
         ui(()->{getTargetContext().getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(second.getWindowToken(),0);return true;});
-        click(this::editor,desc(string("todo_check",2)));
+        CheckBox mark=(CheckBox)await(this::editor,desc(string("todo_check",2)));
+        check(ui(()->!mark.isChecked()&&mark.isEnabled()&&mark.hasWindowFocus()));
+        ui(()->{mark.performClick();return true;}); // CompoundButton may return false despite toggling.
+        check(ui(mark::isChecked));
         stage="seed-close-checklist";back();list("Tasks");
         finishPage();
     }

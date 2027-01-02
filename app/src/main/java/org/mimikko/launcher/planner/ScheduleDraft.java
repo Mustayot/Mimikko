@@ -95,8 +95,9 @@ final class ScheduleDraft {
     Submit submit(String title, int mask, ZonedDateTime now) {
         String input = editableTitle() ? title : initialLabel;
         if (input == null || input.length() > titleLimit()) throw new Invalid(Problem.TITLE);
-        String label = input.trim();
-        if (label.isEmpty() || label.length() > 1024) throw new Invalid(Problem.TITLE);
+        // M221 stores the Custom editor's document, not a normalized journal title.
+        String label = flexible() ? input : input.trim();
+        if (!flexible() && label.isEmpty()) throw new Invalid(Problem.TITLE);
         if (!weekly) return once(label, now);
         if (mask == 0 || (mask & ~Recurrence.EVERY_DAY) != 0) throw new Invalid(Problem.WEEK);
 

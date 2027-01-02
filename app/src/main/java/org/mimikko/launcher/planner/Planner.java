@@ -602,7 +602,9 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private long write(Reminder old, Reminder next, String document, int parent, AlarmTone tone) {
-        if (next.text.trim().isEmpty() || next.text.length() > 1024
+        // Only typed Custom events own an optional, verbatim schedule document.
+        if (next.text == null || next.text.length() > 1024
+                || (next.template != Roster.Template.CUSTOM && next.text.trim().isEmpty())
                 || (next.state == WAITING && next.week == 0 && next.deliveryTime() <= System.currentTimeMillis())) {
             throw new IllegalArgumentException();
         }

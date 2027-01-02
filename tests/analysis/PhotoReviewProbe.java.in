@@ -1247,9 +1247,20 @@ public final class PhotoReviewProbe {
         review.close();
     }
 
+    private static FeedbackAlbumVisit staged(Map<Uri,Bitmap> images, Map<Uri,Long> videos, int capacity) {
+        FeedbackAlbumVisit visit=new FeedbackAlbumVisit(capacity);
+        for (Map.Entry<Uri,Bitmap> entry:images.entrySet()) {
+            Uri key=entry.getKey();
+            require(visit.append(Collections.singletonMap(key,entry.getValue()),
+                    videos.containsKey(key)?Collections.singletonMap(key,videos.get(key)):Collections.emptyMap(),
+                    "urn".equals(key.getScheme())), "fixture did not stage exact offered item");
+        }
+        return visit;
+    }
+
     private static FeedbackMediaReview openMixed(FeedbackDraftActivity owner,
             Map<Uri,Bitmap> images, Map<Uri,Long> videos, List<List<Uri>> commits) {
-        FeedbackMediaReview review=new FeedbackMediaReview(owner,images,videos,
+        FeedbackMediaReview review=new FeedbackMediaReview(owner,images,videos,staged(images,videos,images.size()),0,
                 (sender, chosen)-> {
                     require(((AlbumStage)sender.window.root).viewport.children.isEmpty(),
                             "mixed commit retained mounted private pixels");
@@ -1548,10 +1559,11 @@ public final class PhotoReviewProbe {
         FeedbackDraftActivity owner=new FeedbackDraftActivity();
         Bitmap one=new Bitmap(21),two=new Bitmap(22);
         Map<Uri,Bitmap> offered=mix(one,two,null);
-        List<Uri> choices=new ArrayList<>();
+        FeedbackAlbumVisit membership=staged(offered,Collections.singletonMap(B,61000L),2);
+        membership.toggle(A);
         List<List<Uri>> commits=new ArrayList<>();
         FeedbackMediaReview review=new FeedbackMediaReview(owner,offered,Collections.singletonMap(B,61000L),
-                Collections.singletonList(B),(sender,item)->choices.add(item),1,(sender,list)->commits.add(list));
+                membership,1,(sender,list)->commits.add(list));
         owner.active=review;
         Dialog window=review.window;
         window.setOnDismissListener(ignored->{owner.active=null;review.release();});
@@ -1565,15 +1577,14 @@ public final class PhotoReviewProbe {
         pager.setCurrentItem(0,true);
         require(!checked.checked&&duration.visibility==View.GONE,"unchecked staged page was preselected by preview");
         checked.tap();
-        require(choices.equals(Arrays.asList(B,A))&&commits.isEmpty(),"shared preview checkbox did not publish only exact edits");
+        require(membership.selected().equals(Collections.singletonList(A))&&commits.isEmpty(),"shared preview checkbox did not publish only exact edits");
         window.onBackPressed();
-        require(commits.isEmpty()&&choices.equals(Arrays.asList(B,A)),"child Back committed attachment or lost explicit visit edits");
+        require(commits.isEmpty()&&membership.selected().equals(Collections.singletonList(A)),"child Back committed attachment or lost explicit visit edits");
 
         // Even a revoked item outside the subset must refuse the entire mixed visit.
         List<List<Uri>> denied=new ArrayList<>();
         Map<Uri,Bitmap> single=new LinkedHashMap<>();single.put(A,one);
-        FeedbackMediaReview stale=new FeedbackMediaReview(owner,single,Collections.emptyMap(),Collections.singletonList(A),
-                (sender,item)->{},0,(sender,list)->denied.add(list));
+        FeedbackMediaReview stale=new FeedbackMediaReview(owner,single,Collections.emptyMap(),staged(single,Collections.emptyMap(),1),0,(sender,list)->denied.add(list));
         owner.active=stale;
         stale.window.setOnDismissListener(ignored->{owner.active=null;stale.release();});
         stale.window.show();focusMixed(stale.window,true);
@@ -1612,7 +1623,7 @@ public final class PhotoReviewProbe {
         List<Button> deletes=new ArrayList<>();
         for(Button control:descendants(window.root,Button.class))if(control.id==R.string.feedback_album_remove)deletes.add(control);
         deletes.get(0).tap();
-        require(!visit.captured(local)&&visit.remaining()==2&&visit.order().equals(Arrays.asList(A,B))&&owner.finishes==0,
+        require(!visit.captured(local)&&visit.remaining()==3&&visit.order().equals(Arrays.asList(A,B))&&owner.finishes==0,
                 "actual staged delete did not retire capture identity and free capacity");
         Button camera=button(window.root,R.string.feedback_album_camera);
         java.util.function.Consumer<View> stale=camera.click;
@@ -1643,7 +1654,95 @@ public final class PhotoReviewProbe {
         System.out.println("M207 actual secure Album grid and popup controls passed");
     }
 
+    private static void capacityAfterGridUncheck() throws Exception {
+        FeedbackDraftActivity owner = new FeedbackDraftActivity();
+        FeedbackAlbumVisit visit = new FeedbackAlbumVisit(5);
+        Map<Uri,Bitmap> initial = new LinkedHashMap<>();
+        for (int i=0;i<5;i++) initial.put(new Uri("content://album/item"+i),new Bitmap(i));
+        require(visit.append(initial,Collections.emptyMap(),false),"admit five distinct explicit documents");
+        FeedbackAlbumDialog grid = new FeedbackAlbumDialog(owner,visit);
+        owner.album=grid; grid.show();
+        require(!button(grid.window.root,R.string.feedback_album_camera).enabled,"full checked set still offers camera");
+        descendants(grid.window.root,CheckBox.class).get(0).tap();
+        require(button(grid.window.root,R.string.feedback_album_camera).enabled && visit.remaining()==1
+                && descendants(grid.window.root,ImageView.class).size()==5,
+                "unchecking in the actual five-item grid did not reopen source admission with the unchecked tile retained");
+        List<Uri> ids=new ArrayList<>(initial.keySet());
+        Uri unchecked=ids.get(0), donorVideo=ids.get(1), sixth=new Uri("content://album/sixth");
+        Bitmap sixthPoster=new Bitmap(89);
+        require(visit.append(Collections.singletonMap(sixth,sixthPoster),Collections.singletonMap(sixth,65000L),false),
+                "one newly open selected slot did not admit an explicit video poster");
+        owner.retireAlbum(grid);
+        grid=new FeedbackAlbumDialog(owner,visit); owner.album=grid;grid.show();
+        List<CheckBox> boxes=descendants(grid.window.root,CheckBox.class);
+        require(boxes.size()==6 && !boxes.get(0).checked && boxes.get(5).checked && visit.checkedOrder(sixth)==5,
+                "unchecked tile dropped or new poster took its place instead of appending");
+        boxes.get(0).tap();
+        require(!descendants(grid.window.root,CheckBox.class).get(0).checked && visit.count()==5,
+                "grid visually or logically over-selected at cap");
+        require(Toast.lastText.equals(owner.getText(R.string.feedback_pick_limit)),"grid recheck refused without explaining the selection limit");
+        owner.retireAlbum(grid);
+        List<List<Uri>> committed=new ArrayList<>();
+        List<Uri> pages=visit.order();
+        FeedbackMediaReview review=new FeedbackMediaReview(owner,visit.snapshot(pages),visit.durations(pages),visit,0,
+                (sender,items)->committed.add(items));
+        owner.active=review;review.window.setOnDismissListener(x->{owner.active=null;review.release();});
+        Dialog window=review.window;window.show();focusMixed(window,true);
+        PhotoReviewPager pager=mixedPager(window);
+        PhotoReviewImage first=(PhotoReviewImage)pager.selectedView();
+        first.tap();
+        PhotoReviewViewport transform=(PhotoReviewViewport)field(first,"viewport");
+        float zoom=transform.zoom();
+        CheckBox box=window.root.findViewById(R.id.photo_album_review_checked);
+        box.tap();
+        require(!box.checked && visit.checkedOrder(unchecked)==0 && transform.zoom()==zoom && zoom>1
+                && pager.getCurrentItem()==0 && first.image==initial.get(unchecked)
+                && finish(window).text.equals(owner.getString(R.string.photo_album_review_done,5,5)),
+                "denied pager check inflated membership/footer or replaced the inspected frame");
+        pager.setCurrentItem(5,false);
+        require(((TextView)window.root.findViewById(R.id.photo_album_review_status)).text.equals("01:05")
+                && ((PhotoReviewImage)pager.selectedView()).image==sixthPoster && box.checked,
+                "new silent video poster identity or duration diverged");
+        pager.setCurrentItem(1,false);box.tap();pager.setCurrentItem(0,false);box.tap();
+        require(box.checked && visit.checkedOrder(unchecked)==5 && visit.checkedOrder(donorVideo)==0
+                && visit.checkedOrder(sixth)==4,"free/recheck in pager changed ordinal or membership");
+        finish(window).tap();
+        require(committed.equals(Collections.singletonList(Arrays.asList(ids.get(2),ids.get(3),ids.get(4),sixth,unchecked)))
+                && owner.resolver.reads.isEmpty()&&owner.resolver.writes.isEmpty(),
+                "Finish disagreed with checked order or introduced provider access");
+        visit.toggle(sixth);
+        Uri seventh=new Uri("content://album/seventh");
+        // One poster slot, but two selected slots: a mixed batch cannot be partly admitted.
+        visit.toggle(ids.get(2));
+        Map<Uri,Bitmap> tooMany=new LinkedHashMap<>();
+        tooMany.put(seventh,new Bitmap(75));tooMany.put(new Uri("content://album/excess"),new Bitmap(77));
+        List<Uri> before=visit.selected();
+        require(visit.remaining()==1 && !visit.append(tooMany,Collections.singletonMap(seventh,3000L),false)
+                && visit.order().equals(pages) && visit.selected().equals(before) && visit.duration(seventh)==null,
+                "batch exceeding inventory alone admitted a prefix or metadata");
+        visit.toggle(ids.get(2));
+        require(visit.append(Collections.singletonMap(seventh,new Bitmap(76)),Collections.emptyMap(),false),
+                "last budgeted poster not admitted");
+        visit.toggle(seventh);
+        grid=new FeedbackAlbumDialog(owner,visit);owner.album=grid;grid.show();
+        TextView notice=(TextView)field(grid,"inventoryNotice");
+        require(visit.inventoryFull() && visit.count()==4 && visit.remaining()==0 && notice.visibility==View.VISIBLE
+                && notice.text.equals(owner.getText(R.string.feedback_album_inventory_full))
+                && !button(grid.window.root,R.string.feedback_album_camera).enabled && descendants(grid.window.root,ImageView.class).size()==7,
+                "inventory bound silently discarded a tile or failed to explain Remove");
+        Map<Uri,Bitmap> attempted=Collections.singletonMap(new Uri("content://album/eighth"),new Bitmap(77));
+        require(!visit.append(attempted,Collections.emptyMap(),false) && visit.order().size()==7,
+                "whole receipt was not rejected at inventory cap despite free selection slot");
+        Button remove=button(grid.window.root,R.string.feedback_album_remove);remove.tap();
+        require(!visit.inventoryFull() && notice.visibility==View.GONE && visit.remaining()==1
+                && button(grid.window.root,R.string.feedback_album_camera).enabled,
+                "explicit Remove did not release inventory without losing the other six tiles");
+        owner.retireAlbum(grid);
+
+    }
+
     public static void main(String[] args) throws Exception {
+        capacityAfterGridUncheck();
         sharedMixedVisitPreview();
         actualMixedAlbumGrid();
         mixedReviewNativeJourney();

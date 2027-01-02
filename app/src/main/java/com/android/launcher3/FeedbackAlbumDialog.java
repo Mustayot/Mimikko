@@ -16,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,7 @@ final class FeedbackAlbumDialog {
     private final FeedbackDraftActivity owner;
     private final LinearLayout grid;
     private final Button documents, preview, finish, back;
+    private final TextView inventoryNotice;
     private final List<ImageView> thumbs = new ArrayList<>();
     private PopupMenu choices;
     private boolean retired;
@@ -49,6 +51,9 @@ final class FeedbackAlbumDialog {
         finish = button(toolbar, R.string.photo_album_finish);
         body.addView(toolbar);
         documents = button(body, R.string.feedback_add);
+        inventoryNotice = new TextView(body.getContext());
+        inventoryNotice.setText(R.string.feedback_album_inventory_full);
+        body.addView(inventoryNotice);
         preview = button(body, R.string.photo_album_preview);
         ScrollView scroll = new ScrollView(body.getContext());
         grid = new LinearLayout(body.getContext()) {
@@ -104,6 +109,7 @@ final class FeedbackAlbumDialog {
             button.cancelPendingInputEvents();
             button.setEnabled(false);
         }
+        inventoryNotice.setVisibility(View.GONE);
         preview.setText("");
         finish.setText("");
     }
@@ -118,8 +124,9 @@ final class FeedbackAlbumDialog {
         clearPresentation();
         if (!owner.albumGrants(visit)) { owner.albumDenied(this); return; }
         int token = generation;
+        inventoryNotice.setVisibility(visit.inventoryFull() ? View.VISIBLE : View.GONE);
         documents.setEnabled(visit.remaining() > 0);
-        documents.setText(owner.getString(R.string.feedback_add_count, visit.order().size(), visit.capacity()));
+        documents.setText(owner.getString(R.string.feedback_add_count, visit.count(), visit.capacity()));
         documents.setOnClickListener(v -> {
             if (control(v, token)) owner.albumSource(this, FeedbackAlbumVisit.Source.DOCUMENTS);
         });
@@ -176,7 +183,9 @@ final class FeedbackAlbumDialog {
             controls.addView(checked, new LinearLayout.LayoutParams(0, dp(48), 1));
             checked.setOnClickListener(v -> {
                 if (control(v, token) && visit.frame(item) == frame && owner.albumGrants(visit)) {
-                    visit.toggle(item);
+                    if (!visit.toggle(item)) {
+                        Toast.makeText(owner, R.string.feedback_pick_limit, Toast.LENGTH_SHORT).show();
+                    }
                     render();
                 } else if (canPresent()) render();
             });

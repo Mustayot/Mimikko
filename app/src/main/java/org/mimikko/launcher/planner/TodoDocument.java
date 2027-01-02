@@ -46,14 +46,18 @@ final class TodoDocument {
         return doc;
     }
 
-    /** A pause can commit without closing the editor. Reopen would read this exact journal title. */
-    TodoDocument committed(String resolvedTitle) {
-        title = resolvedTitle;
+    /** Snapshot the saved live model, independently of any normalized journal copy. */
+    TodoDocument committed(String modelTitle) {
+        title = modelTitle;
         return copy();
     }
 
     boolean sameEdits(TodoDocument other) {
-        if (!title.equals(other.title) || rows.size() != other.rows.size()) return false;
+        return sameEdits(other, title);
+    }
+
+    boolean sameEdits(TodoDocument other, String effectiveTitle) {
+        if (!effectiveTitle.equals(other.title) || rows.size() != other.rows.size()) return false;
         for (int i = 0; i < rows.size(); i++) {
             Row a = rows.get(i), b = other.rows.get(i);
             if (!a.content.equals(b.content) || a.completed != b.completed) return false;
@@ -103,6 +107,20 @@ final class TodoDocument {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (!Character.isWhitespace(c) && !Character.isSpaceChar(c) && c != '\ufeff') return false;
+        }
+        return true;
+    }
+
+    /** Original JavaScript requestContent tests the concatenated rows with trim().
+     * Keep that no-write result separate from stricter journal write validation. */
+    boolean documentEmpty() {
+        for (Row row : rows) {
+            for (int i = 0; i < row.content.length(); i++) {
+                char c = row.content.charAt(i);
+                if (!(c >= 0x9 && c <= 0xd || c == 0x20 || c == 0xa0 || c == 0x1680
+                        || c >= 0x2000 && c <= 0x200a || c == 0x2028 || c == 0x2029
+                        || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff)) return false;
+            }
         }
         return true;
     }

@@ -2,14 +2,12 @@ package com.android.launcher3;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.SharedPreferences;
 
-/** M167 version only. This is a private preference, not a legacy settings import. */
+/** M167 version only, stored with the independently selected menu options. */
 enum HomeMenuVersion {
     QUICK(0, 1, R.string.home_menu_old),
     SHORTCUT(1, 4, R.string.home_menu_new);
 
-    private static final String KEY = "home.menu.version.v1";
     private final int value;
     final int columns;
     final int label;
@@ -20,28 +18,22 @@ enum HomeMenuVersion {
         this.label = label;
     }
 
-    static HomeMenuVersion read(SharedPreferences prefs) {
-        try {
-            return prefs.getInt(KEY, SHORTCUT.value) == SHORTCUT.value ? SHORTCUT : QUICK;
-        } catch (ClassCastException corrupt) {
-            return SHORTCUT;
-        }
+    static HomeMenuVersion read(Context context) {
+        return DesktopStore.visual(context, DesktopSnapshot.Options.MENU)
+                .value(DesktopSnapshot.Options.MENU_VERSION, SHORTCUT.value)
+                == QUICK.value ? QUICK : SHORTCUT;
     }
 
-    void save(SharedPreferences prefs) {
-        prefs.edit().putInt(KEY, value).apply();
-    }
 
     static AlertDialog choose(Context context, Runnable changed) {
-        SharedPreferences prefs = Utilities.getPrefs(context);
-        HomeMenuVersion current = read(prefs);
+        HomeMenuVersion current = read(context);
         String[] names = {context.getString(QUICK.label), context.getString(SHORTCUT.label)};
         return new AlertDialog.Builder(context).setTitle(R.string.home_menu_version)
                 .setSingleChoiceItems(names, current.value, (dialog, index) -> {
                     HomeMenuVersion selection = index == 0 ? QUICK : SHORTCUT;
                     dialog.dismiss();
-                    if (selection != current) {
-                        selection.save(prefs);
+                    if (selection != current && DesktopStore.changeMenuOption(context,
+                            DesktopSnapshot.Options.MENU_VERSION, current.value, selection.value)) {
                         changed.run();
                     }
                 }).setNegativeButton(android.R.string.cancel, null).show();

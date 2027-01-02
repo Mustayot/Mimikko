@@ -113,7 +113,7 @@ public final class WorkspaceMenu {
         }
         owner.preview = new WeakReference<>(tools);
         if (!owner.bound) return null;
-        HomeMenuPreferences settings = new HomeMenuPreferences(Utilities.getPrefs(tools));
+        HomeMenuPreferences settings = new HomeMenuPreferences(tools);
         return selected -> HomeMenuDialog.previewRows(selected, settings.showsLabels(),
                 owner.oldMenu, owner.shortcuts);
     }

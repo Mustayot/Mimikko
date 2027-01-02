@@ -1,11 +1,10 @@
 package com.android.launcher3;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 
 /** Current Home settings only; never read or write the archived preference store. */
 final class HomeMenuPreferences {
-    private static final String SPEED = "home.menu.speed.v1";
-    private static final String LABELS = "home.menu.labels.v1";
     // Private flags for the two New editor tips; never import or modify the archived store.
     private static final String TIPS = "home.menu.edit-tips.v1";
     enum Tip {
@@ -13,14 +12,16 @@ final class HomeMenuPreferences {
         final int bit;
         Tip(int bit) { this.bit = bit; }
     }
+    private final Context context;
     private final SharedPreferences prefs;
 
-    HomeMenuPreferences(SharedPreferences prefs) {
-        this.prefs = prefs;
+    HomeMenuPreferences(Context context) {
+        this.context = context;
+        prefs = Utilities.getPrefs(context);
     }
 
     HomeMenuVersion version() {
-        return HomeMenuVersion.read(prefs);
+        return HomeMenuVersion.read(context);
     }
 
     boolean hasShortcutOptions() {
@@ -46,30 +47,20 @@ final class HomeMenuPreferences {
     }
 
     boolean showsLabels() {
-        if (!hasShortcutOptions()) return true;
-        try {
-            return prefs.getBoolean(LABELS, true);
-        } catch (ClassCastException invalid) {
-            return true;
-        }
+        DesktopSnapshot.Options options = DesktopStore.visual(context, DesktopSnapshot.Options.MENU);
+        return options.value(DesktopSnapshot.Options.MENU_VERSION, 1) == 0
+                || options.value(DesktopSnapshot.Options.MENU_LABELS, 1) == 1;
     }
 
     int speed() {
-        if (!hasShortcutOptions()) return 0;
-        try {
-            int speed = prefs.getInt(SPEED, 0);
-            return speed >= 0 && speed <= 2 ? speed : 0;
-        } catch (ClassCastException invalid) {
-            return 0;
-        }
+        DesktopSnapshot.Options options = DesktopStore.visual(context, DesktopSnapshot.Options.MENU);
+        return options.value(DesktopSnapshot.Options.MENU_VERSION, 1) == 0 ? 0
+                : options.value(DesktopSnapshot.Options.MENU_SPEED, 0);
     }
 
-    void setLabels(boolean show) {
-        if (hasShortcutOptions()) prefs.edit().putBoolean(LABELS, show).apply();
-    }
-
-    void setSpeed(int speed) {
-        if (hasShortcutOptions() && speed >= 0 && speed <= 2) prefs.edit().putInt(SPEED, speed).apply();
+    boolean setLabels(boolean show) {
+        return DesktopStore.changeMenuOption(context, DesktopSnapshot.Options.MENU_LABELS,
+                showsLabels() ? 1 : 0, show ? 1 : 0);
     }
 
     enum Pick { VERSION, SPEED }
@@ -86,11 +77,9 @@ final class HomeMenuPreferences {
         int count = pick == Pick.VERSION ? 2 : 3;
         if (index < 0 || index >= count) return Result.KEEP;
         if (index == before) return pick == Pick.VERSION ? Result.CLOSE : Result.KEEP;
-        if (pick == Pick.VERSION) {
-            (index == 0 ? HomeMenuVersion.QUICK : HomeMenuVersion.SHORTCUT).save(prefs);
-        } else {
-            setSpeed(index);
-        }
-        return Result.CHANGED;
+        int field = pick == Pick.VERSION ? DesktopSnapshot.Options.MENU_VERSION
+                : DesktopSnapshot.Options.MENU_SPEED;
+        return DesktopStore.changeMenuOption(context, field, before, index)
+                ? Result.CHANGED : Result.CLOSE;
     }
 }

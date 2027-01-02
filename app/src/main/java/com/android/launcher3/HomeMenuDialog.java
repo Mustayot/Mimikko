@@ -75,7 +75,7 @@ final class HomeMenuDialog extends AlertDialog {
         this.oldMenu = oldMenu;
         this.shortcuts = shortcuts;
         openedUp = direction == Decision.UP;
-        prefs = new HomeMenuPreferences(Utilities.getPrefs(home));
+        prefs = new HomeMenuPreferences(home);
         motion = HomeMenuMotion.forShowingMenu(home);
         grid = new ShortcutSpanGrid(getContext());
         grid.space(Math.round(5 * home.getResources().getDisplayMetrics().density) / 2);

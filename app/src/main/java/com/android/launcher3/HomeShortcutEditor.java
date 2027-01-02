@@ -57,7 +57,7 @@ final class HomeShortcutEditor {
         contents = column();
         int pad = dp(16);
         contents.setPadding(pad, pad, pad, pad);
-        prefs = new HomeMenuPreferences(Utilities.getPrefs(context));
+        prefs = new HomeMenuPreferences(context);
         grid = new ShortcutDragGrid(context, pool, this::select, this::settle,
                 item -> { if (active()) edited(pool.remove(item)); });
         contents.addView(grid, new LinearLayout.LayoutParams(-1, -2));
@@ -197,7 +197,7 @@ final class HomeShortcutEditor {
         settings = configure.apply(() -> {
             settings = null;
             if (closed) return;
-            if (new HomeMenuPreferences(Utilities.getPrefs(context)).version() != HomeMenuVersion.SHORTCUT) {
+            if (new HomeMenuPreferences(context).version() != HomeMenuVersion.SHORTCUT) {
                 returned.run();
             } else {
                 render();

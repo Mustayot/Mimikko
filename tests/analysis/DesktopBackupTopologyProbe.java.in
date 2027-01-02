@@ -101,6 +101,71 @@ public final class DesktopBackupTopologyProbe {
                     companion = DesktopSnapshot.Options.COMPANION_SCROLL;
             DesktopSnapshot.Options empty = DesktopSnapshot.Options.EMPTY;
             switch (args[0]) {
+                case "menu-capture":
+                    Utilities.legacy.put("home.menu.version.v1", 0);
+                    Utilities.legacy.put("home.menu.speed.v1", 2);
+                    Utilities.legacy.put("home.menu.labels.v1", false);
+                    Utilities.legacy.put("home.menu.edit-tips.v1", 3);
+                    DesktopSnapshot menuCapture = store.scan(SETTINGS).local;
+                    check(menuCapture.options.mask == 896
+                            && menuCapture.options.value(128, -1) == 0
+                            && menuCapture.options.value(256, -1) == 2
+                            && menuCapture.options.value(512, -1) == 0,
+                            "Settings copy lost dormant New menu choices while Old is active");
+                    check(Utilities.legacy.size() == 4 && store.scan(HOME).local.options.mask == 0,
+                            "read-only capture must not migrate or acquire Home settings");
+                    Files.write(Paths.get("menu.mmd"), menuCapture.encode());
+                    break;
+                case "menu-restore":
+                    Utilities.legacy.put("home.menu.version.v1", 1);
+                    Utilities.legacy.put("home.menu.speed.v1", 0);
+                    Utilities.legacy.put("home.menu.labels.v1", true);
+                    Utilities.legacy.put("home.menu.edit-tips.v1", 1);
+                    DesktopSnapshot menu = read("menu.mmd");
+                    DesktopStore.Preview menuReview = store.previewRestore(menu);
+                    check(Utilities.legacy.size() == 4, "review migrated target menu");
+                    check(store.apply(menu, menuReview) == DesktopStore.RestoreChange.REBIND,
+                            "menu commit must refresh Home");
+                    check(DesktopStore.option(context, 128, -1) == 0
+                            && DesktopStore.option(context, 256, -1) == 2
+                            && DesktopStore.option(context, 512, -1) == 0
+                            && Utilities.legacy.size() == 1
+                            && Utilities.legacy.containsKey("home.menu.edit-tips.v1"), "restore lost menu or unrelated tips");
+                    check(store.apply(menu, store.previewRestore(menu)) == DesktopStore.RestoreChange.NO_CHANGE,
+                            "identical menu restore should not rewrite");
+                    break;
+                case "menu-cold":
+                    Utilities.legacy.put("home.menu.version.v1", 1);
+                    Utilities.legacy.put("home.menu.speed.v1", 0);
+                    Utilities.legacy.put("home.menu.labels.v1", true);
+                    check(DesktopStore.option(context, 128, -1) == 0
+                            && DesktopStore.option(context, 256, -1) == 2
+                            && DesktopStore.option(context, 512, -1) == 0, "stale prefs replayed after cold reopen");
+                    DesktopSnapshot oldMenu = read("visual.mmd");
+                    store.apply(oldMenu, store.previewRestore(oldMenu));
+                    check(DesktopStore.option(context, 128, -1) == 0
+                            && DesktopStore.option(context, 256, -1) == 2
+                            && DesktopStore.option(context, 512, -1) == 0, "old backup reset menu");
+                    DesktopSnapshot incomingMenu = read("menu.mmd");
+                    DesktopStore.Preview stagedMenu = store.previewRestore(incomingMenu);
+                    DesktopStore.setOptions(context, empty.with(256, 1));
+                    denied("Reopen preview", () -> store.apply(incomingMenu, stagedMenu));
+                    check(DesktopStore.option(context, 256, -1) == 1, "stale menu review overwrote local edit");
+                    break;
+                case "menu-rollback":
+                    Utilities.legacy.put("home.menu.version.v1", 1);
+                    Utilities.legacy.put("home.menu.speed.v1", 0);
+                    Utilities.legacy.put("home.menu.labels.v1", true);
+                    DesktopSnapshot failingMenu = read("menu.mmd");
+                    try {
+                        store.apply(failingMenu, store.previewRestore(failingMenu));
+                        throw new AssertionError("expected last menu write failure");
+                    } catch (SQLiteException expected) { }
+                    check(Utilities.legacy.size() == 3
+                            && DesktopStore.option(context, 128, -1) == 1
+                            && DesktopStore.option(context, 256, -1) == 0
+                            && DesktopStore.option(context, 512, -1) == 1, "rollback partially overwrote menu");
+                    break;
                 case "lab-capture":
                     // Existing M166 stored these booleans independently of the backup owner.
                     Utilities.legacy.put("settings_key_enable_scroll_wallpaper", true);

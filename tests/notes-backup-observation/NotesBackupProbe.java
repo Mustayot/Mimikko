@@ -135,7 +135,16 @@ public final class NotesBackupProbe extends Instrumentation {
     private Choose text(String s) { return v -> v instanceof Button && ((TextView)v).getText().toString().equals(s); }
     private void click(WindowSource win, Choose which) throws Exception {
         View v=await(win,which);
-        check(ui(() -> v.isAttachedToWindow() && v.hasWindowFocus() && v.isShown() && v.isEnabled() && reveal(v) && v.performClick()));
+        // Scroll/IME layout settles asynchronously after requestRectangleOnScreen.
+        ui(()->{reveal(v);return true;});
+        long deadline=SystemClock.uptimeMillis()+2500;
+        boolean visible=false;
+        while(SystemClock.uptimeMillis()<deadline && !visible){
+            visible=ui(()->v.isAttachedToWindow()&&v.isShown()&&v.hasWindowFocus()&&reveal(v));
+            if(!visible)SystemClock.sleep(100);
+        }
+        check(visible);
+        check(ui(()->v.isAttachedToWindow()&&v.isShown()&&v.hasWindowFocus()&&v.isEnabled()&&v.performClick()));
     }
 
     private static String chars(CharSequence s) { return s==null ? "" : s.toString(); }
@@ -270,10 +279,13 @@ public final class NotesBackupProbe extends Instrumentation {
         changeCategory("book_lists");list();create("todo");
         write(input(string("todo_title")),"Tasks");
         write(input(string("todo_row",1)),"Alpha");
-        click(this::editor,button("todo_insert"));
-        write(input(string("todo_row",2)),"Beta");
+        stage="seed-add-row";click(this::editor,button("todo_insert"));
+        stage="seed-second-row";write(input(string("todo_row",2)),"Beta");
+        stage="seed-check-row";
+        EditText second=input(string("todo_row",2));
+        ui(()->{getTargetContext().getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(second.getWindowToken(),0);return true;});
         click(this::editor,desc(string("todo_check",2)));
-        back();list("Tasks");
+        stage="seed-close-checklist";back();list("Tasks");
         finishPage();
     }
     private void shelf() throws Exception {

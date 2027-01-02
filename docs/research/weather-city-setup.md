@@ -297,10 +297,17 @@ run on the pinned donor using host ImageIO scaling detects 2,349 opaque
 pixels outside each arc at 3× density before clipping, and removes all
 qualified outside pixels while retaining physical-left and interior pixels
 and antialiasing the edge. The five densities 1, 1.5, 2, 3 and 4 all pass.
-Both complete weather test modules pass (13 tests). Scoped Android API
-signature compilation covers the actual native measurement, mask and
-receiver; native measurement execution, resource linking, installed
-bitmap/text layout and paired 2.7.6 are **NOT_RUN**.
+Both complete weather test modules pass (14 tests). At the integrated
+candidate, the configured Java 8 compile rejected newer record/var syntax;
+the language-compatible immutable receipt and explicit locals preserve
+the same fit/cache behavior. The new production-source Java 8 parser
+reproduces the previous failure independently from the host callback
+probe. Official Build Tools 35 AAPT2 linked the exact scoped weather
+layouts/drawables, both locale resource sets and stock/Classic projections.
+Both generated R tables compile the real changed provider, measurement,
+mask and helper source at Java source/target 8 against Android API
+signatures. Full Gradle and actual native measurement execution, installed
+bitmap/text layout and paired 2.7.6 remain **NOT_RUN** locally.
 
 ## Browse, search and return
 

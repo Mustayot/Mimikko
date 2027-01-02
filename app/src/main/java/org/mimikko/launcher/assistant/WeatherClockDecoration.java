@@ -23,9 +23,30 @@ final class WeatherClockDecoration {
     private WeatherClockDecoration() {}
 
     // One immutable metric receipt per form, not the View, city, options, or fit result.
-    private record MetricKey(Configuration configuration, float density, Locale locale,
-            String datePattern, String weekdayPattern) {}
-    private record ClockReceipt(MetricKey key, float[] values) {}
+    private static final class ClockReceipt {
+        final Configuration configuration;
+        final float density;
+        final Locale locale;
+        final String datePattern, weekdayPattern;
+        final float[] values;
+
+        ClockReceipt(Configuration configuration, float density, Locale locale,
+                String datePattern, String weekdayPattern, float[] values) {
+            this.configuration = configuration;
+            this.density = density;
+            this.locale = locale;
+            this.datePattern = datePattern;
+            this.weekdayPattern = weekdayPattern;
+            this.values = values;
+        }
+
+        boolean matches(Configuration otherConfiguration, float otherDensity,
+                Locale otherLocale, String otherDate, String otherWeekday) {
+            return configuration.equals(otherConfiguration)
+                    && Float.compare(density, otherDensity) == 0 && locale.equals(otherLocale)
+                    && datePattern.equals(otherDate) && weekdayPattern.equals(otherWeekday);
+        }
+    }
     private static ClockReceipt wideReceipt, tallReceipt;
     private static Bitmap roundedLandscape;
     private static float roundedDensity;
@@ -72,13 +93,15 @@ final class WeatherClockDecoration {
 
     private static synchronized float[] clockMetricsFor(Context context, boolean tall,
             float density, TextView time, TextView date, TextView weekday) {
-        MetricKey key = new MetricKey(new Configuration(context.getResources().getConfiguration()), density,
-                Locale.getDefault(), context.getString(R.string.weather_clock_date),
-                context.getString(R.string.weather_clock_weekday));
+        Configuration configuration = new Configuration(context.getResources().getConfiguration());
+        Locale locale = Locale.getDefault();
+        String datePattern = context.getString(R.string.weather_clock_date);
+        String weekdayPattern = context.getString(R.string.weather_clock_weekday);
         ClockReceipt receipt = tall ? tallReceipt : wideReceipt;
-        if (receipt != null && receipt.key().equals(key)) return receipt.values();
-        float[] values = clockMetrics(key.datePattern(), key.weekdayPattern(), time, date, weekday);
-        ClockReceipt measured = new ClockReceipt(key, values);
+        if (receipt != null && receipt.matches(configuration, density, locale, datePattern, weekdayPattern))
+            return receipt.values;
+        float[] values = clockMetrics(datePattern, weekdayPattern, time, date, weekday);
+        ClockReceipt measured = new ClockReceipt(configuration, density, locale, datePattern, weekdayPattern, values);
         if (tall) tallReceipt = measured; else wideReceipt = measured;
         return values;
     }
@@ -94,7 +117,7 @@ final class WeatherClockDecoration {
         if (!(density > 0) || !Float.isFinite(density) || density > 4f) return null;
         if (roundedLandscape != null && roundedDensity == density) return roundedLandscape;
         try {
-            var options = new BitmapFactory.Options();
+            BitmapFactory.Options options = new BitmapFactory.Options();
             options.inScaled = false;
             Bitmap source = BitmapFactory.decodeResource(context.getResources(),
                     R.drawable.weather_clock_landscape_art, options);
@@ -127,7 +150,7 @@ final class WeatherClockDecoration {
         value.clear();
         value.set(2024, Calendar.JANUARY, 1, 12, 0);
         float[] maxima = new float[6];
-        var measuredWeekdays = new HashSet<String>();
+        HashSet<String> measuredWeekdays = new HashSet<>();
         for (int i = 0; i < 366; i++) {
             include(maxima, 2, metrics(date, DateFormat.format(calendarPattern, value)));
             String day = DateFormat.format(weekdayPattern, value).toString();

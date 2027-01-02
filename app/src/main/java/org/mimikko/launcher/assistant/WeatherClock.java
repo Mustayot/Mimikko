@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -172,7 +173,7 @@ public class WeatherClock extends AppWidgetProvider {
                 form == Form.TALL && decorated ? R.layout.weather_clock_tall_art : form.layout);
         if (form == Form.HORIZONTAL) {
             appearance(layout, nightAt(System.currentTimeMillis(), TimeZone.getDefault()));
-            var landscape = decorated ? WeatherClockDecoration.landscape(context) : null;
+            Bitmap landscape = decorated ? WeatherClockDecoration.landscape(context) : null;
             if (landscape != null)
                 layout.setImageViewBitmap(R.id.weather_clock_decoration, landscape);
             int pad = WeatherClockDecoration.panelPadding(context);

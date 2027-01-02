@@ -653,10 +653,11 @@ class Bundle {
         this.width = width; this.height = height; this.scale = scale;
     }
 }
+class Bitmap {}
 class WeatherClockDecoration {
     static boolean enabled;
     static boolean failMask, rtl;
-    static Object landscape(Context context) { return failMask ? null : new Object(); }
+    static Bitmap landscape(Context context) { return failMask ? null : new Bitmap(); }
     static int panelPadding(Context context) { return 24; }
     static boolean available(Context context) { return enabled; }
     static boolean fits(Context context, Bundle options, boolean tall, String city) {

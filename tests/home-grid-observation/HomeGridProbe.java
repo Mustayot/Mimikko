@@ -233,7 +233,15 @@ public final class HomeGridProbe extends Instrumentation {
         stage="native-home-ready";waitReady(5,4);
         stage="native-home-storage";storage(2,5,4);
         stage="overview-longpress";emptyLongPress();
-        stage="overview-settings";click(root(home),key("settings_button"));Activity tools=awaitActivity(TOOLS,null);
+        stage="overview-settled";
+        long overviewEnd=SystemClock.uptimeMillis()+12000;boolean settled=false;
+        while(SystemClock.uptimeMillis()<overviewEnd){
+            if(ui(()->tree(home).hasWindowFocus()&&(Boolean)get(home,"canUseOverview"))){settled=true;break;}
+            SystemClock.sleep(100);
+        }
+        check(settled);
+        stage="overview-settings-click";click(root(home),key("settings_button"));
+        stage="overview-settings-receipt";Activity tools=awaitActivity(TOOLS,null);
         stage="layout-settings";click(root(tools),key("launcher_settings_icons"));
         Activity size=awaitActivity(TOOLS,"desktop_sizing");
         stage="grid-current-noop";openGrid(size,5,4);pickGrid(size,5,4);

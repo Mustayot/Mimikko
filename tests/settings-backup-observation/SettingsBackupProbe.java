@@ -73,14 +73,34 @@ public final class SettingsBackupProbe extends Instrumentation {
     void tap(View v)throws Exception{check(ui(()->v.isAttachedToWindow()&&v.isShown()&&v.hasWindowFocus()&&v.isEnabled()&&v.performClick()));}
     void expect(Activity a,Match m)throws Exception{await(in(a),m);checks++;}
     Activity child(Activity parent,Match target,String extra)throws Exception{
-        ActivityMonitor monitor=addMonitor(CLS,null,false);
-        try{
-            click(parent,target);
-            Activity child=waitForMonitorWithTimeout(monitor,12000);
+        // The same class implements every panel. Observe the exact new resumed
+        // Activity and its original Intent selector, rather than class-only
+        // monitor matches that may arrive from the parent's Back resume.
+        View control=await(in(parent),target);
+        Application owner=parent.getApplication();
+        java.util.concurrent.LinkedBlockingQueue<Activity> found=new java.util.concurrent.LinkedBlockingQueue<>();
+        Application.ActivityLifecycleCallbacks callbacks=new Application.ActivityLifecycleCallbacks(){
+            @Override public void onActivityResumed(Activity a){
+                if(a!=parent&&a.getComponentName().getClassName().equals(CLS)
+                    &&a.getIntent().getBooleanExtra(extra,false)) found.offer(a);
+            }
+            @Override public void onActivityCreated(Activity a,Bundle b){}
+            @Override public void onActivityStarted(Activity a){}
+            @Override public void onActivityPaused(Activity a){}
+            @Override public void onActivityStopped(Activity a){}
+            @Override public void onActivitySaveInstanceState(Activity a,Bundle b){}
+            @Override public void onActivityDestroyed(Activity a){}
+        };
+        ui(()->{owner.registerActivityLifecycleCallbacks(callbacks);return true;});
+        try {
+            tap(control);
+            Activity child=found.poll(12000,TimeUnit.MILLISECONDS);
             check(child!=null&&child!=parent&&child.getIntent().getBooleanExtra(extra,false));
             check(child.getComponentName().getClassName().equals(CLS));
             return child;
-        }finally{removeMonitor(monitor);}
+        } finally {
+            ui(()->{owner.unregisterActivityLifecycleCallbacks(callbacks);return true;});
+        }
     }
     void back(Activity a)throws Exception{click(a,key("launcher_settings_back"));}
     Activity menu()throws Exception{return child(root,key("launcher_settings_shortcuts"),"quick_menu");}

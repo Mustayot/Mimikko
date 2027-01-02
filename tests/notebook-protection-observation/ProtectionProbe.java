@@ -55,8 +55,9 @@ public final class ProtectionProbe extends Instrumentation {
             check(ctx.checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED);
             String phase = options.getString("phase", "");
             launchNotebook();
-            if (phase.equals("seed")) {seed();stage="backup-before-lock";saveBeforeLock();}
-            else if (phase.equals("author")) author(); else if (phase.equals("backup")) backup();
+            if (phase.equals("seed")) {seed();mark("backup-before-lock");saveBeforeLock();}
+            else if (phase.equals("author")) author(); else if (phase.equals("denial")) denial();
+            else if (phase.equals("restore")) restore();
             else if (phase.equals("cold")) cold(); else throw new AssertionError();
             stage = "cleanup";
             check(ctx.getContentResolver().getPersistedUriPermissions().isEmpty());
@@ -73,6 +74,11 @@ public final class ProtectionProbe extends Instrumentation {
             result.putInt("checks", checks);
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+    private void mark(String fixed) {
+        stage=fixed;
+        Bundle note=new Bundle();note.putString("stage",fixed);note.putInt("count",checks);
+        sendStatus(0,note);
     }
     private void check(boolean yes) { if (!yes) throw new AssertionError(); checks++; }
     private <T> T ui(Callable<T> call) throws Exception {
@@ -277,8 +283,8 @@ public final class ProtectionProbe extends Instrumentation {
         check(ui(v::isChecked)==want);
     }
     private void seed() throws Exception {
-        stage="seed-memo";row(string("book_memos"));list();saveMemo(MARK);list(MARK);
-        stage="seed-checklist";changeCategory("book_lists");list();create("todo");
+        mark("seed-memo");row(string("book_memos"));list();saveMemo(MARK);list(MARK);
+        mark("seed-checklist");changeCategory("book_lists");list();create("todo");
         write(input(string("todo_title")),TASK);
         write(input(string("todo_row",1)),"Synthetic task");back();list(TASK);finishPage();
     }
@@ -462,13 +468,13 @@ public final class ProtectionProbe extends Instrumentation {
         click(this::page,text(page.getString(android.R.string.ok)));await(this::page,namedShelf());finishPage();
     }
     private void author() throws Exception {
-        stage="lock-setup";row(string("book_memos"));list(MARK);
+        mark("lock-setup");row(string("book_memos"));list(MARK);
         lockAction(MARK,"book_lock_action");submitPin("book_pin_setup",true);submitPin("book_pin_again",true);
         redacted();
-        stage="protected-search";noSearchLeak();
-        stage="cancel-challenge";row(string("book_locked"));pinInput("book_pin_enter");
+        mark("protected-search");noSearchLeak();
+        mark("cancel-challenge");row(string("book_locked"));pinInput("book_pin_enter");
         click(this::pinWindow,text(page.getString(android.R.string.cancel)));redacted();
-        stage="wrong-pin-once";row(string("book_locked"));submitPin("book_pin_enter",false);
+        mark("wrong-pin-once");row(string("book_locked"));submitPin("book_pin_enter",false);
         EditText field=pinInput("book_pin_enter");
         long end=SystemClock.uptimeMillis()+7000;
         boolean refused=false;
@@ -477,26 +483,29 @@ public final class ProtectionProbe extends Instrumentation {
             if(!refused)SystemClock.sleep(80);
         }
         check(refused);click(this::pinWindow,text(page.getString(android.R.string.cancel)));redacted();
-        stage="ordinary-unlock-visit";openProtected();back();redacted();
-        stage="ordinary-cover-retires";openProtected();checkCover();
+        mark("ordinary-unlock-visit");openProtected();back();redacted();
+        mark("ordinary-cover-retires");openProtected();checkCover();
     }
-    private void backup() throws Exception {
-        stage="backup-cold-redaction";row(string("book_memos"));redacted();finishPage();
-        stage="refuse-locked-export";refuseExport();
-        stage="restore-prior-private-copy";restoreBeforeLock();
-        stage="copy-separate";launchNotebook();row(string("book_memos"));
+    private void denial() throws Exception {
+        mark("backup-cold-redaction");row(string("book_memos"));redacted();finishPage();
+        mark("refuse-locked-export");refuseExport();
+    }
+    private void restore() throws Exception {
+        mark("restore-cold-redaction");row(string("book_memos"));redacted();finishPage();
+        mark("restore-prior-private-copy");restoreBeforeLock();
+        mark("copy-separate");launchNotebook();row(string("book_memos"));
         String folder=string("book_folder_row",string("notes_backup_folder"));
         redacted(folder);row(folder);list(MARK);kind="note";row(MARK);fieldIs(input(null),MARK);back();
         action("book_back");redacted(folder);changeCategory("book_lists");list(TASK,folder);
         row(folder);list(TASK);kind="todo";row(TASK);fieldIs(input(string("todo_row",1)),"Synthetic task");back();
     }
     private void cold() throws Exception {
-        stage="cold-protection";row(string("book_memos"));
+        mark("cold-protection");row(string("book_memos"));
         String folder=string("book_folder_row",string("notes_backup_folder"));
         redacted(folder);openProtected();back();redacted(folder);
-        stage="explicit-unlock";lockAction(string("book_locked"),"book_unlock_action");submitPin("book_pin_enter",true);
+        mark("explicit-unlock");lockAction(string("book_locked"),"book_unlock_action");submitPin("book_pin_enter",true);
         list(MARK,folder);kind="note";row(MARK);fieldIs(input(null),MARK);back();finishPage();
-        stage="export-after-unlock";launchSettings();shelf();Activity shelf=page;setNotesOnly(DENIED);
+        mark("export-after-unlock");launchSettings();shelf();Activity shelf=page;setNotesOnly(DENIED);
         action("snapshot_save_device");see(string("notes_backup_counts",2,2,2));secure();
         await(this::page,button("notes_backup_save_here"));
         click(this::page,v->v instanceof Button && v.isEnabled() && page.getString(android.R.string.cancel).contentEquals(((Button)v).getText()));

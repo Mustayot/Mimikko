@@ -24,6 +24,7 @@ def main():
     probe = Path(__file__).with_name("DrawerBatchPlacementProbe.java.in").read_text()
     substitutions = {
         "DRAWER": "\n".join(method(drawer, signature) for signature in (
+            "boolean active()", "private void confirm()", "void dismiss()",
             "private boolean submit(", "private boolean ownsPage(", "private boolean canPlace(",
             "private List<DrawerBatchPlan.Cell> checkedCells(", "private void placeFolder(",
             "private static List<DrawerBatchPlan.Cell> cells("
@@ -44,8 +45,10 @@ def main():
         (tmp / "DrawerBatchPlacementProbe.java").write_text(probe)
         (tmp / "DrawerBatchPlan.java").write_text((owner / "DrawerBatchPlan.java").read_text()
                                                 .removeprefix("package com.android.launcher3;\n"))
+        (tmp / "DrawerBatchSelection.java").write_text((owner / "DrawerBatchSelection.java").read_text()
+                                                .removeprefix("package com.android.launcher3;\n"))
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
-                        "DrawerBatchPlacementProbe.java", "DrawerBatchPlan.java"], cwd=tmp, check=True)
+                        "DrawerBatchPlacementProbe.java", "DrawerBatchPlan.java", "DrawerBatchSelection.java"], cwd=tmp, check=True)
         subprocess.run(["java", "-cp", str(tmp), "DrawerBatchPlacementProbe"], check=True)
 
 

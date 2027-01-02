@@ -149,19 +149,22 @@ final class DrawerBatchAdd {
         if (!active()) return;
         long target = screen;
         CellLayout current = page;
-        if (!selection.hasSelection()) {
-            // L3 ayf.a returns to Home before testing the selection. An empty
-            // confirmation consumes this mode but has no placement authority.
-            boolean owned = ownsPage(target, current);
-            dismiss();
-            if (owned && !active() && ownsPage(target, current)) closeDrawer.run();
-            return;
-        }
+        boolean owned = ownsPage(target, current);
         List<String> chosen = selection.ordered();
         String title = selection.folderTitle(header.folderTitle(),
                 home.getString(R.string.desktop_folder_default));
         dismiss();
-        if (!submit(target, current, chosen, title)) unavailable();
+        if (!owned || active() || !ownsPage(target, current)) return;
+        // L3 ayf.a returns to Home independently of the subsequent placement result.
+        // The native writer still needs a live drawer/page during validation. Close
+        // after that check, but do not strand a consumed confirmation on a full page.
+        if (chosen.isEmpty()) {
+            closeDrawer.run();
+        } else if (!submit(target, current, chosen, title)
+                && !active() && ownsPage(target, current)) {
+            closeDrawer.run();
+            unavailable();
+        }
     }
 
     boolean cancelFromUser() {

@@ -54,15 +54,18 @@ final class StarterLayout {
             Function<Role, String> handler, Function<String, String> renamed) {
         StarterLayout layout = new StarterLayout();
         if (serial < 0 || visible.isEmpty()) return layout;
-        Set<String> seen = new HashSet<>();
+        // The explicit XML ranks and F entries each insert their own favorite.
+        // Deduplicate only the later residual system-app pass against those placements.
+        Set<String> placed = new HashSet<>();
         // Never guess ranks on a short/partner layout or displace the drawer button.
         Role[] roles = slots == PHONE.length ? PHONE : TABLET;
         if (slots == roles.length && drawer == slots / 2) {
             for (int rank = 0; rank < slots; rank++) {
                 if (rank == drawer) continue;
                 String key = handler.apply(roles[rank]);
-                if (key != null && visible.containsKey(key) && seen.add(key)) {
+                if (key != null && visible.containsKey(key)) {
                     layout.dock.put(rank, key);
+                    placed.add(key);
                 }
             }
         }
@@ -77,12 +80,15 @@ final class StarterLayout {
                     if (current == null) continue;
                     key = current + key.substring(slash); // Keep the exact class on a rename.
                 }
-                if (visible.containsKey(key) && seen.add(key)) group.members.add(key);
+                if (visible.containsKey(key)) {
+                    group.members.add(key);
+                    placed.add(key);
+                }
             }
             if (!group.members.isEmpty()) layout.groups.add(group);
         }
         for (Map.Entry<String, Boolean> app : visible.entrySet()) {
-            if (app.getValue() && seen.add(app.getKey())) layout.system.members.add(app.getKey());
+            if (app.getValue() && placed.add(app.getKey())) layout.system.members.add(app.getKey());
         }
         return layout;
     }

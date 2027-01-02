@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Keep distinct original dock and folder preset positions when they resolve to the same launchable component; retain residual system-app exclusion.
+
 - Retry first-use desktop setup when Android cannot expose the current app list, without reseeding an edited workspace.
 
 - Preserve eligible Classic drawer checks across a user-initiated return from a placement picker without placing anything until confirmation.

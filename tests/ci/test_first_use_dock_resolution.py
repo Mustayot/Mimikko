@@ -46,5 +46,10 @@ class FirstUseDockResolutionTest(unittest.TestCase):
                 with self.subTest(phase=phase, change=change):
                     self.replay("transition", phase, change)
 
+    def test_preserve_independent_phone_and_tablet_xml_ranks_and_groups(self):
+        for profile in ("phone", "tablet"):
+            with self.subTest(profile=profile):
+                self.replay("overlap", profile)
+
     def test_ambiguous_defaults_and_locked_profile_are_not_seeded(self):
         self.replay("controls")

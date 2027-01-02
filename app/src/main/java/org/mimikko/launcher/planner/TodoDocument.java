@@ -46,9 +46,9 @@ final class TodoDocument {
         return doc;
     }
 
-    /** A pause can commit without closing the editor. Reopen would read this exact journal title. */
-    TodoDocument committed(String resolvedTitle) {
-        title = resolvedTitle;
+    /** Snapshot the saved live model, independently of any normalized journal copy. */
+    TodoDocument committed(String modelTitle) {
+        title = modelTitle;
         return copy();
     }
 

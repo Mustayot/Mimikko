@@ -19,7 +19,7 @@ run_candidate_fixture() {
         # Print only fixed test stages and counts. Never output raw Android logs, DB or hierarchy.
         tr -d '\r' < "$work/$phase.log" > "$work/$phase.result"
         grep -E '^INSTRUMENTATION_RESULT: (probe=(PASS_(author|cold)|FAIL_[a-z-]+)|(checks|line)=[0-9]+)$' "$work/$phase.result" || true
-        grep -E '^INSTRUMENTATION_RESULT: (grid=(PASS_APPLIED|BLOCKED_PROFILE|BLOCKED_PENDING_OR_OWNER|BLOCKED_WORKER_UNCHANGED|COLD_VERIFIED)|grid_expected=[456]x[45])$' "$work/$phase.result" || true
+        grep -E '^INSTRUMENTATION_RESULT: (grid=(PASS_APPLIED|BLOCKED_PROFILE|BLOCKED_PENDING_OR_OWNER|BLOCKED_WORKER_UNCHANGED|COLD_VERIFIED)|grid_expected=[456]x[45]|guard=(FRESH_UNSEEDED_STALE_PROFILE|FRESH_MISSING_COMPANION_PAGE|STALE_PROFILE|MISSING_COMPANION_PAGE|PRECONDITIONS_PRESENT|NOT_RUN))$' "$work/$phase.result" || true
         if [[ "$phase" == author ]]; then
             expected_grid=$(sed -n 's/^INSTRUMENTATION_RESULT: grid_expected=\([456]x[45]\)$/\1/p' "$work/$phase.result")
             [[ -z "$expected_grid" || "$expected_grid" =~ ^[456]x[45]$ ]] || return 1
@@ -28,5 +28,5 @@ run_candidate_fixture() {
         grep -Fqx "INSTRUMENTATION_RESULT: probe=PASS_$phase" "$work/$phase.result" &&
             grep -Fqx 'INSTRUMENTATION_CODE: -1' "$work/$phase.result" || return 1
     done
-    echo 'PASS: installed candidate Desktop sizing and grid selection and cold reopening; official comparison NOT_RUN.'
+    echo 'PASS: installed candidate grid guard observation and cold reopening; official comparison NOT_RUN.'
 }

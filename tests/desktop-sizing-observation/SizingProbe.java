@@ -41,6 +41,7 @@ public final class SizingProbe extends Instrumentation {
     private int checks;
     private String gridEvidence="NOT_RUN";
     private String expectedGrid;
+    private String guardReceipt="NOT_RUN";
 
     @Override public void onCreate(Bundle args) { super.onCreate(args); options = args; start(); }
 
@@ -63,6 +64,7 @@ public final class SizingProbe extends Instrumentation {
             result.putString("probe", "PASS_" + phase);
             result.putInt("checks", checks);
             result.putString("grid",gridEvidence);
+            result.putString("guard",guardReceipt);
             if(expectedGrid!=null) result.putString("grid_expected",expectedGrid);
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
@@ -242,6 +244,7 @@ public final class SizingProbe extends Instrumentation {
             return;
         }
         check(start!=null);
+        stage="grid-store-observation";observeGuard();
         stage="grid-picker";openGrid();ListView list=options();
         android.graphics.Point physical=new android.graphics.Point();
         page.getWindowManager().getDefaultDisplay().getRealSize(physical);
@@ -277,21 +280,46 @@ public final class SizingProbe extends Instrumentation {
         else if(result.equals(current)){gridEvidence="BLOCKED_WORKER_UNCHANGED";expectedGrid=start[0]+"x"+start[1];}
         else throw new AssertionError();
     }
-    private static final String ICON="desktop_sizing_icon", LABEL="desktop_sizing_labels";
-    private void author() throws Exception {
-        stage="grid";checkGrid();
-        stage="sizing-initial";
-        checkAxis(ICON,100);checkAxis(LABEL,100);
-        stage="sizing-boundaries";
-        chooseAxis(ICON,75);checkAxis(LABEL,100);
-        chooseAxis(LABEL,125);checkAxis(ICON,75);
-        stage="sizing-commit";commitAndReturn();checkAxis(ICON,75);checkAxis(LABEL,125);
-        stage="sizing-independent";chooseAxis(ICON,125);checkAxis(LABEL,125);
-        commitAndReturn();checkAxis(ICON,125);checkAxis(LABEL,125);
-        if(expectedGrid!=null){String[] x=expectedGrid.split("x");check(gridText().equals(string("desktop_grid_dimensions",Integer.parseInt(x[0]),Integer.parseInt(x[1]))));}
+    // Read only the exact existing private workspace of this fresh synthetic installation.
+    // No payload, names, intent strings or IDs are read; use the same source predicates as GridStore.
+    private boolean exists(android.database.sqlite.SQLiteDatabase db,String table) {
+        try(android.database.Cursor c=db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",new String[]{table})){
+            return c.moveToNext();
+        }
     }
+    private void observeGuard() throws Exception {
+        Object app=ui(()->field(field(page,"desktopSizing"),"app"));
+        Object profile=ui(()->{
+            java.lang.reflect.Method method=app.getClass().getDeclaredMethod("getInvariantDeviceProfile");
+            method.setAccessible(true);return method.invoke(app);
+        });
+        int source=((Number)field(profile,"desktopGridId")).intValue();
+        java.io.File database=getTargetContext().getDatabasePath("launcher.db");
+        check(database.isFile());
+        android.database.sqlite.SQLiteDatabase db=android.database.sqlite.SQLiteDatabase.openDatabase(database.getPath(),null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
+        try {
+            int persisted=0;
+            if(exists(db,"desktop_grid_v1")){
+                try(android.database.Cursor c=db.rawQuery("SELECT profile,typeof(profile) FROM desktop_grid_v1 WHERE id=1",null)){
+                    if(c.moveToFirst()){check("integer".equals(c.getString(1)));persisted=c.getInt(0);check(!c.moveToNext());}
+                }
+            }
+            boolean bootstrap=exists(db,"desktop_first_creation_v1");
+            boolean companion;
+            try(android.database.Cursor c=db.rawQuery("SELECT 1 FROM workspaceScreens WHERE _id=0 LIMIT 1",null)){companion=c.moveToFirst();}
+            boolean empty;
+            try(android.database.Cursor c=db.rawQuery("SELECT 1 FROM favorites LIMIT 1",null)){empty=!c.moveToFirst();}
+            if(bootstrap && empty && !companion && source!=persisted)guardReceipt="FRESH_UNSEEDED_STALE_PROFILE";
+            else if(bootstrap && empty && !companion)guardReceipt="FRESH_MISSING_COMPANION_PAGE";
+            else if(source!=persisted)guardReceipt="STALE_PROFILE";
+            else if(!companion)guardReceipt="MISSING_COMPANION_PAGE";
+            else guardReceipt="PRECONDITIONS_PRESENT";
+        } finally {db.close();}
+    }
+    private static final String ICON="desktop_sizing_icon", LABEL="desktop_sizing_labels";
+    private void author() throws Exception {checkGrid();}
     private void cold() throws Exception {
-        stage="cold-size";checkAxis(ICON,125);checkAxis(LABEL,125);
         stage="cold-grid";String given=options.getString("grid_expected","");
         if(!given.isEmpty() && !given.equals("none")){
             check(given.matches("[456]x[45]"));

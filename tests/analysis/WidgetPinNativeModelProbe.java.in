@@ -1,7 +1,7 @@
     static final List<Runnable> TASKS=new ArrayList<>();
     static final List<Long> SCREENS=new ArrayList<>(List.of(0L,1L));
     static final BgDataModel DATA=new BgDataModel();
-    static boolean loaded, failWrite, failRank, failTyped, typed;
+    static boolean loaded, failWrite, failRank, failTyped, typed, observeLanding;
     static long screenCounter=10,itemCounter=20;
     static int modelWrites, callbacks, lateRevoke=-1;
     static final List<Runnable> UI=new ArrayList<>();
@@ -208,7 +208,7 @@
         List<Long> mScreenOrder=new ArrayList<>();
         static final long EXTRA_EMPTY_SCREEN_ID=-201,CUSTOM_CONTENT_SCREEN_ID=-301;
         CellLayout mManualPinPage;
-        boolean mManualPinDrag;
+        boolean mManualPinDrag,mManualPinRemoving;
         Runnable mRemoveEmptyScreenRunnable;
         boolean addExtraEmptyScreen(){
             if(pages.containsKey(EXTRA_EMPTY_SCREEN_ID))return false;
@@ -218,7 +218,7 @@
             return true;
         }
         int indexOfChild(CellLayout page){return mScreenOrder.indexOf(page.screen);}
-        void setCurrentPage(int index){mDragTargetLayout=mDropToLayout=pages.get(mScreenOrder.get(index));}
+        void setCurrentPage(int index){onManualPinPageNavigation(index);mDragTargetLayout=mDropToLayout=pages.get(mScreenOrder.get(index));}
         void removeView(CellLayout page){page.attached=false;page.parent=null;}
         void showPageIndicatorAtCurrentScroll(){}
         CellLayout mDropToLayout,mDragTargetLayout;
@@ -232,7 +232,9 @@
         boolean transitionStateShouldAllowDrop(){return allowTransition;}
         boolean isSwitchingState(){return false;}boolean isPageInTransition(){return moving;}
         int getCurrentPage(){return mDropToLayout==null?0:mScreenOrder.indexOf(mDropToLayout.screen);}int getNextPage(){return otherPage?getCurrentPage()+1:getCurrentPage();}
-        View getChildAt(int i){return mDropToLayout;}
+        View getChildAt(int i){return i>=0&&i<mScreenOrder.size()?pages.get(mScreenOrder.get(i)):null;}
+        boolean isTouchActive(){return false;}
+        boolean isInOverviewMode(){return false;}
         boolean isPointInSelfOverHotseat(int x,int y){return mLauncher.rawHotseat;}
         long getIdForScreen(CellLayout p){return p.screen;}
         boolean alreadyPinned(ItemInfo item){return false;}
@@ -330,8 +332,25 @@
         }
         void exitSpringLoadedDragModeDelayed(boolean success,int delay,Runnable after){exits++;lastExit=success;}
         void runOnUiThread(Runnable action){UI.add(action);}
+        enum State {WORKSPACE,WORKSPACE_SPRING_LOADED,APPS}
+        State mState=State.WORKSPACE;boolean mPaused;
+        ManualPinPageLanding.Bind mManualPinLanding;boolean mManualPinLandingBindingReset;
+        $LANDING_BIND
+        void beginNativeReload(){
+            captureManualPinLanding(); // actual UI startBinding hook
+            long fallback=workspace.mScreenOrder.get(workspace.getCurrentPage());
+            workspace.pages.clear();workspace.mScreenOrder.clear();
+            UI.add(()->{
+                long reveal=consumeManualPinLanding(new ArrayList<>(SCREENS),fallback,typed?new CompanionTopologyRuntime.Binding():null);
+                check(consumeManualPinLanding(new ArrayList<>(SCREENS),fallback,null)==fallback,
+                        "consumed new-page visual continuation replayed on second bind");
+                for(long screen:SCREENS)workspace.page(screen);
+                workspace.setCurrentPage(workspace.mScreenOrder.indexOf(reveal));
+            });
+        }
     }
     $MANUAL_CONSENT
+    $LANDING_CLASS
     static class ReconcileHost {
         static final int BIND=11,CONFIGURE=5,REBIND_EXISTING=12,CONFIGURE_EXISTING=13,
                 INVALID_APPWIDGET_ID=-1;

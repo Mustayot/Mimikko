@@ -25,6 +25,7 @@ import com.android.launcher3.model.AddWorkspaceItemsTask;
 import com.android.launcher3.model.ManualShortcutDockTask;
 import com.android.launcher3.model.ManualNewPageShortcutTask;
 import com.android.launcher3.WidgetPinDestination;
+import com.android.launcher3.ManualPinPageLanding;
 import com.android.launcher3.userevent.nano.LauncherLogProto;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingItemDragHelper;
@@ -204,6 +205,7 @@ public final class ClassicShortcutPinDrag extends BaseItemDragListener {
             if (!request.accept() || !ClassicShortcutPinActivity.ownsHome(launcher)) return false;
             ConfirmedShortcutPin exact = ConfirmedShortcutPin.resolveAcceptedDrop(launcher, displayed);
             if (exact == null) return false;
+            ManualPinPageLanding.shortcutAccepted(destination, exact);
             launcher.getModel().enqueueModelUpdateTask(new ManualNewPageShortcutTask(exact, destination));
             placementQueued = true;
             return true;

@@ -91,9 +91,17 @@ public final class ConfirmedWidgetPin extends LauncherAppWidgetInfo {
     }
 
     /** Called only after the worker's synchronous durable/model commit is established. */
-    public void markCommitted() { committed = true; }
+    public void markCommitted() {
+        committed = true;
+        if (destination() != null && destination().isNewPage()) {
+            ManualPinPageLanding.widgetFinished(destination(), appWidgetId, screenId);
+        }
+    }
 
     public void finish(Context context) {
+        if (!committed && destination() != null && destination().isNewPage()) {
+            ManualPinPageLanding.widgetFinished(destination(), appWidgetId, -1);
+        }
         settle(context, claim, committed);
     }
 

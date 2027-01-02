@@ -6,6 +6,7 @@ import com.android.launcher3.AllAppsList;
 import com.android.launcher3.ConfirmedShortcutPin;
 import com.android.launcher3.LauncherAppState;
 import com.android.launcher3.WidgetPinDestination;
+import com.android.launcher3.ManualPinPageLanding;
 
 import org.mimikko.launcher.HomeChoice;
 
@@ -24,18 +25,22 @@ public final class ManualNewPageShortcutTask extends BaseModelUpdateTask {
         if (attempted) return;
         attempted = true;
         Context context = app.getContext();
-        synchronized (data) {
-            if (pin == null || destination == null || !destination.isNewPage()
-                    || destination.spanX != 1 || destination.spanY != 1
-                    || data.companionTopology != null || !HomeChoice.held(context)
-                    || !pin.isStillPinned(context)) return;
-            try {
+        boolean committed = false;
+        try {
+            synchronized (data) {
+                if (pin == null || destination == null || !destination.isNewPage()
+                        || destination.spanX != 1 || destination.spanY != 1
+                        || data.companionTopology != null || !HomeChoice.held(context)
+                        || !pin.isStillPinned(context)) return;
                 if (!getModelWriter().addConfirmedPinOnNewPage(pin, destination)) return;
-            } catch (RuntimeException unavailable) {
-                // A failed assertion or uncertain write never hunts another screen.
-                app.getModel().forceReload();
-                return;
+                committed = true;
             }
+        } catch (RuntimeException unavailable) {
+            // A failed assertion or uncertain write never hunts another screen.
+            app.getModel().forceReload();
+            return;
+        } finally {
+            ManualPinPageLanding.shortcutFinished(destination, pin, committed ? pin.screenId : -1);
         }
         app.getModel().forceReload();
     }

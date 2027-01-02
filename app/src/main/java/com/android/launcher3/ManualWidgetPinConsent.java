@@ -125,11 +125,13 @@ final class ManualWidgetPinConsent {
         NewPageScope newPage = destination.isNewPage()
                 ? new NewPageScope(home.getWorkspace(), destination) : null;
         if (newPage != null && !newPage.current(home, destination)) return false;
+        if (newPage != null) ManualPinPageLanding.offer(home, destination);
         Session started = null;
         boolean handed = false;
         try {
             WidgetPinRequestController.Next next = controller.beginManual(destination,
-                    () -> vacant(home, destination));
+                    () -> vacant(home, destination),
+                    id -> ManualPinPageLanding.widgetAccepted(destination, id));
             if (next == WidgetPinRequestController.Next.QUEUED) {
                 handed = true;
                 // A transition failure cannot revoke an already accepted receipt.
@@ -165,6 +167,7 @@ final class ManualWidgetPinConsent {
             return false;
         } finally {
             if (!handed) {
+                ManualPinPageLanding.discard(destination);
                 if (started != null && active == started) {
                     active = null;
                     home.setWaitingForResult(null);
@@ -195,6 +198,7 @@ final class ManualWidgetPinConsent {
                     }
                 } finally {
                     session.controller.cancel();
+                    if (!queued) ManualPinPageLanding.discard(session.destination);
                 }
             }
         } catch (RuntimeException unavailable) {
@@ -211,6 +215,7 @@ final class ManualWidgetPinConsent {
             Session session = active;
             if (session != null && session.code == args.getRequestCode()) {
                 active = null;
+                ManualPinPageLanding.discard(session.destination);
                 session.controller.cancel();
             } else {
                 discardCold(home, args);

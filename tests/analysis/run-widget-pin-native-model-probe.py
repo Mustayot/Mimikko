@@ -57,10 +57,26 @@ def main():
     original=original.replace("static final int ITEM_TYPE_APPWIDGET=4;", "static final int ITEM_TYPE_APPWIDGET=4,CONTAINER_DESKTOP=-100;")
     manual=(APP / "ManualWidgetPinConsent.java").read_text()
     extra=extra.replace("$MANUAL_CONSENT","static "+manual[manual.index("final class ManualWidgetPinConsent"):])
+    landing=(APP / "ManualPinPageLanding.java").read_text()
+    extra=extra.replace("$LANDING_CLASS","static "+landing[landing.index("public final class ManualPinPageLanding"):])
     route_methods="\n".join(method(hosted,m) for m in ("static boolean handles(", "void result(",
                     "void abandonForCompanionEpoch(", "void abandon(", "static Intent snapshotResult("))
     extra=extra.replace("$HOSTED_ROUTE",route_methods)
     launcher=(root / "Launcher.java").read_text()
+    if not args.parent_red:
+        # The production UI callbacks must invoke the tested actual helpers on the real bind route.
+        assert "captureManualPinLanding();" in method(launcher,"public void startBinding(")
+        assert "consumeManualPinLanding(orderedScreenIds, revealScreenId, topology)" in method(launcher,
+            "public void bindScreens(ArrayList<Long> orderedScreenIds, long revealScreenId,\n")
+        assert "cancelManualPinLanding();" in method(launcher,"public boolean dispatchTouchEvent(")
+        landing_bind="\n".join(method(launcher,m) for m in (
+            "private boolean manualPinLandingHomeState(", "private void captureManualPinLanding(",
+            "private long consumeManualPinLanding(", "private void cancelManualPinLanding(",
+            "void retireManualPinLandingOnNavigation("))
+        extra=extra.replace("$LANDING_BIND",landing_bind.replace("mWorkspace","workspace"))
+    else:
+        extra=extra.replace("$LANDING_BIND","void captureManualPinLanding() {} long consumeManualPinLanding(List<Long> o,long f,CompanionTopologyRuntime.Binding b){return f;} void cancelManualPinLanding() {} void retireManualPinLandingOnNavigation() {}")
+
     route=method(launcher,"private void handleActivityResult(")
     assert "HostedWidgets.handles(requestCode)" in route and "mHostedWidgets.result(mPendingRequestArgs" in route
     assert "requestCode != pendingCode" in route and "mHostedWidgets.abandonForCompanionEpoch(stale)" in route
@@ -79,7 +95,7 @@ def main():
     code=re.search(r"private static final int REQUEST_HOME_CHOICE\s*=\s*[^;]+;",home_choice).group()
     original=original.replace("static class HomeChoice { static boolean held(Context c){return held;} }",
         "static class HomeChoice { static boolean held(Context c){return held;} "+code+" "+method(home_choice,"static boolean handles(")+" }")
-    original="import java.util.concurrent.atomic.AtomicInteger;\n"+original
+    original="import java.lang.ref.WeakReference;\nimport java.util.concurrent.atomic.AtomicInteger;\n"+original
     original=original.replace("static class PendingAddWidgetInfo { int spanX,spanY;PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){} }",
         "static class PendingAddWidgetInfo extends ItemInfo { final LauncherAppWidgetProviderInfo info; PendingAddWidgetInfo(LauncherAppWidgetProviderInfo i){info=i;itemType=4;user=i.getProfile();} }")
     drag_probe=(ROOT / "tests/analysis/WidgetPinManualDragProbe.java.in").read_text()
@@ -104,11 +120,11 @@ def main():
         ws += "\nvoid offerManualPinPage(boolean manual, boolean accessible) {}"
         ws += "\nList<Long> manualPinPageOrder(CellLayout page){return null;}"
         ws += "\nList<Long> manualPinDurableOrder(){return Collections.emptyList();}"
-        ws += "\nvoid removeManualPinPage() {}"
+        ws += "\nvoid removeManualPinPage() {} void onManualPinPageNavigation(int whichPage) {}"
     else:
         ws += "\n"+"\n".join(method(workspace,m) for m in (
             "private void offerManualPinPage(", "List<Long> manualPinPageOrder(",
-            "List<Long> manualPinDurableOrder(", "private void removeManualPinPage("))
+            "List<Long> manualPinDurableOrder(", "private void removeManualPinPage(", "private void onManualPinPageNavigation("))
     extra=extra.replace("$NATIVE_WORKSPACE",ws)
     drag_probe=drag_probe.replace("$NATIVE_DROP",method(drop,"private void drop(DropTarget dropTarget, Runnable flingAnimation)")
         .replace("        final View dropTargetAsView", "        lastAccepted = accepted;\n        final View dropTargetAsView"))
@@ -191,7 +207,7 @@ def main():
                 SCREENS.clear();SCREENS.addAll(all);
             }
             static void pruneWorkspaceScreens(Context c,List<Long> ids){SCREENS.removeAll(ids);}
-            void forceReload(){}
+            void forceReload(){if(observeLanding&&dragHome!=null)UI.add(dragHome::beginNativeReload);}
         }""")
     original=original.replace("static LauncherAppState getInstance(Context c){return new LauncherAppState();}",
         "Context getContext(){return CTX;} LauncherModel getModel(){return new LauncherModel();} "

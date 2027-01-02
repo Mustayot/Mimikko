@@ -115,8 +115,18 @@ and database rank order, allocates a positive ID and atomically asserts the
 exact rank rows, absence of conflicting/new-page favorite and widget ID, and
 inserts the page rank and favorite in the same existing PlacementBatch/provider
 SQLite transaction. Refusal or rollback never hunts another page. The saved
-rank and item are reread through native model reload (the precise original
-transition/animation after release is unqualified). No optional typed companion
+rank and item are reread through native model reload. The exact selected
+temporary owner's process-local landing continuation follows the actual
+accepted widget ID (or corroborated shortcut object), then only an actual
+committed screen ID. Cleanup transfers only that selected view's continuation
+to its predecessor; navigation, a new Home intent, local touch, stale
+callback, changed grid or mismatched appended order retires the visual
+continuation. The same eligible Home captures it before native
+`startBinding` clears views and consumes it once in the actual
+`bindScreens` reveal selection. A resumed bind may already have set the
+loading flag; actual attached identity remains the qualification. The
+durable receipt carries no visual promise across process death. The
+precise original transition/animation remains unqualified. No optional typed companion
 topology is activated. An accepted OS authorization remains distinct from
 local placement.
 
@@ -161,12 +171,17 @@ local placement.
   outside this exact rectangle remain separate parity gaps.
 - Exact `def542f` native Workspace negative control fails
   `native manual drag did not offer its own temporary page direct`.
-  The forward 2,057-control native drag/model probe, 47 receipt-store
+  The forward native drag/model probe, 47 receipt-store
   controls and 225 native transaction/rollback/cold reopen controls exercise the explicitly selected
-  new page, direct and deferred consent, canceled/unowned page, changed
+  new page, committed-page reveal after direct and deferred consent, selection-retirement controls, canceled/unowned page, changed
   order/owner, wrong provider/grid, write failure, and cold private receipt.
   The disposable file-backed SQLite peer checks reopened rank/favorite state;
-  this is not a real Android restart. The current source-8/API35 scoped
+  this is not a real Android restart. The earlier candidate's independent
+  selected-at-drop=-201 / displayed-after-cleanup=42 / committed=17 observer
+  failed. The forward bind route selects the exact committed screen while
+  same-owner selection remains current, keeps later navigation including
+  away-and-back, and never replays a cold queued receipt's visual continuation.
+  The current source-8/API35 scoped
   compilation, native shortcut preview/dock, native target/hover (25)
   and adjacent shortcut queue (21) checks passed.
 - Installed Android, real global drag, task/window routing, binding consent,

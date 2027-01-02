@@ -58,6 +58,7 @@ $ITEM
         boolean isStillBound(Context context){return bound;}
     }
     static class Workspace {static final long EXTRA_EMPTY_SCREEN_ID=-201;}
+    static class ManualPinPageLanding {static void shortcutFinished(WidgetPinDestination d,ConfirmedShortcutPin p,long screen){}}
     record ShortcutKey(String key){
         static ShortcutKey fromItemInfo(ItemInfo item){return new ShortcutKey("synthetic-pin");}
     }

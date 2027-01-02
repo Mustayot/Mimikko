@@ -355,3 +355,67 @@ visible shells, replacement, old decoder delivery before removal notification,
 failed writes, attach/detach/recreation, teardown and unmodified base chrome.
 Actual Android focus, compositor/rendering and paired official 2.7.6 remain
 **NOT_RUN**.
+
+
+## Committed skin across Mine, Personal info and Feedback
+
+**PROVISIONAL #14/#15/#17/#33, local M213 → M203/M202 → M188/M207.**
+The retained [BaseSkinActivity.aeq/a](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseSkinActivity.java)
+applies the committed Custom bitmap to the owned decor and passes palette
+values to the derived page's o callback. In the [Mine fragment aeq](../../reference/source/com/mimikko/user/function/main/a.java#L487-L504)
+the fixed character header is explicitly hidden for Custom. The
+[UserInfoActivity.o](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java#L255-L265)
+colors specific field icons rather than their editable values; c0 maps the
+locally reachable launcher-name, gender, region, career, birthday and
+introduction icons to gv, gx, h1, gu, gs and jj respectively. The
+[FeedbackActivity.o](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L66-L84)
+colors section compound-drawable markers, the checked radio mark and the
+commit control. These are L3 static observations; the [lineage](version-lineage.md#53-result-of-m2--smali-level-diff-of-l1-against-l3)
+records Mine name/ID changes separately. No signed-in state, server
+feedback acceptance or remote profile field is inferred.
+
+The existing local Mine launches the same M203 selector. Explicit Custom
+Apply continues to commit only the app-private M202 settings record. On
+return, Mine's confirmed photo uses the shared readable backdrop instead
+of the fixed header; the truthful local guest label uses dark readable
+ink. The original local Mine header/card structure and exact previous
+scroll background and ink return with Default. Personal info binds the
+same committed color/background to the actual full-page dialog; only the
+six existing field rows receive their exact hash-pinned original vectors
+in the opt-in art profile. This does not add unavailable registration or
+account-title fields. The ordinary build does not install substitute
+icons. Feedback marks only its retained type/content/attachment headings
+using the original simple m8 marker geometry, checked radio mark and local
+commit control. The unchecked/disabled states, actual body text and
+selected type remain unchanged. The local commit's ink retains contrast
+against the chosen accent. There is still no remote submission.
+
+[PrivatePageSkin](../../app/src/main/java/com/android/launcher3/PrivatePageSkin.java)
+owns the exact attached, resumed and focused Activity or Dialog window
+and uses the existing revision-fenced SettingsThemeSurface to decode
+and retire asynchronously. Custom admission must confirm FLAG_SECURE
+on that window before any private frame or accent is submitted; a failed
+acquisition does not paint. Covered, paused, detached, closing and retired
+windows invalidate their generation and unobserve. The publication itself
+checks the real window focus even before its focus callback arrives. A
+committed change/Default/Remove withdraws old paint before waiting for a
+decode; secure protection is sticky once acquired, including while Default
+is drawn and until window destruction. Profile dialogs own a different
+window from Mine. These read-only bindings never publish image bytes or
+source URIs, write a draft, mutate the user's profile or alter permissions.
+The approved settings-store deletion and existing feedback/profile Save
+and Discard owners remain unchanged.
+
+[Verified, host] The real M203 panel/store + native product-skin replay
+exercise Mine on Default → covered → explicit Custom Apply → same Mine,
+profile dialog cover and retirement, replacement/new profile, stock
+fallback, Feedback markers/checked state/local commit, Default and
+deliberate Remove. Prior WIP reproduced a late private picture despite
+lost native focus; focus and secure-refusal controls block it. Existing
+local Mine route, editable draft/recreation and Feedback media/draft
+controls pass independently; they do not treat synthetic views as
+installed Android. Official AAPT2 scoped actual stock and pinned Classic
+resource linking and Java source/target 8 compilation cover the changed
+native classes with their generated R tables and checked support-compat
+dependency. Full local Gradle, installed pixels, real-device focus/IME
+timing, paired official 2.7.6 and signed-in behavior remain **NOT_RUN**.

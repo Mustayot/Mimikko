@@ -183,7 +183,12 @@ public final class PrivatePageSkin implements View.OnAttachStateChangeListener,
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
-        update();
+        if (!focused) {
+            if (active) {
+                active = false;
+                surface.invalidate();
+            }
+        } else update();
     }
 
     private void update() {

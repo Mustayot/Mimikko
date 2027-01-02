@@ -85,7 +85,8 @@ final class SettingsThemeSurface {
 
     private void bindVisible() {
         if (!resumed || owner.isDestroyed() || owner.isFinishing()
-                || !paper.isAttachedToWindow() || !toolbar.isAttachedToWindow()) return;
+                || !paper.isAttachedToWindow() || !toolbar.isAttachedToWindow()
+                || (keepWindowSecure && !paper.hasWindowFocus())) return;
         if (change == null) {
             Runnable visit = new Runnable() {
                 @Override public void run() {
@@ -158,7 +159,8 @@ final class SettingsThemeSurface {
 
     private boolean owns(int view) {
         return change != null && view == generation && !owner.isDestroyed() && !owner.isFinishing()
-                && paper.isAttachedToWindow() && toolbar.isAttachedToWindow();
+                && paper.isAttachedToWindow() && toolbar.isAttachedToWindow()
+                && (!keepWindowSecure || paper.hasWindowFocus());
     }
 
     private void showRetainedTheme() {
@@ -172,7 +174,18 @@ final class SettingsThemeSurface {
         if (value.custom()) {
             if ((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
                 if (chrome != null && !keepWindowSecure) { clearOwnedTheme(); return; } // Roster never owns this flag.
-                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                try {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                } catch (RuntimeException refused) {
+                    clearOwnedTheme();
+                    showRetainedTheme();
+                    return;
+                }
+                if ((window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
+                    clearOwnedTheme();
+                    showRetainedTheme();
+                    return;
+                }
                 ownsSecure = !keepWindowSecure;
             }
             // Don't mutate the original toolbar ColorDrawable when applying the accent.

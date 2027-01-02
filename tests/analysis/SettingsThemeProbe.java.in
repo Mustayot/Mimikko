@@ -376,11 +376,27 @@ $ACTUAL_PHOTO_READ
     }
     static class Context {
         float density = 1f;
+        boolean originalIcons = true;
+        boolean getBoolean(int id) { return originalIcons; }
+        Drawable getDrawable(int id) { return new Drawable(id); }
         Context getTheme() { return this; }
         Context getResources() { return this; }
         String getString(int id, Object... args) { return Integer.toString(id); }
         Context getDisplayMetrics() { return this; }
         boolean resolveAttribute(int id, TypedValue value, boolean resolve) { return false; }
+    }
+    static class ContextWrapper extends Context {
+        final Context base;
+        ContextWrapper(Context base) { this.base = base; }
+        Context getBaseContext() { return base; }
+        @Override Context getResources() { return base.getResources(); }
+    }
+    static final class Drawable {
+        final int id;
+        int width, height;
+        Drawable(int id) { this.id = id; }
+        Drawable mutate() { return this; }
+        void setBounds(int x, int y, int w, int h) { width = w; height = h; }
     }
     static class TypedValue { int resourceId; }
     static class Paint {
@@ -395,7 +411,7 @@ $ACTUAL_PHOTO_READ
     // Platform stand-ins used to instantiate the actual panel (including its render()).
     static final class android {
         static final class R {
-            static final class attr { static final int state_checked=1; static final int selectableItemBackgroundBorderless = 0; }
+            static final class attr { static final int state_checked=1, state_enabled=2; static final int selectableItemBackgroundBorderless = 0; }
             static final class string { static final int cancel = 0; }
         }
         static final class view { static final class Gravity { static final int CENTER = 0; } }
@@ -407,10 +423,23 @@ $ACTUAL_PHOTO_READ
 
     static final class ColorStateList {
         final int[] colors;
-        ColorStateList(int[][] states, int[] colors) { this.colors=colors; }
+        final int[][] states;
+        ColorStateList(int[][] states, int[] colors) { this.states=states; this.colors=colors; }
         static ColorStateList valueOf(int c) { return new ColorStateList(null,new int[]{c}); }
         int getDefaultColor() { return colors[colors.length-1]; }
-        int getColorForState(int[] state,int fallback) { return state.length==0 ? getDefaultColor():colors[0]; }
+        int getColorForState(int[] state,int fallback) {
+            if (states == null) return colors[0];
+            for (int i = 0; i < states.length; i++) {
+                boolean match = true;
+                for (int need : states[i]) {
+                    boolean found = false;
+                    for (int actual : state) if (actual == Math.abs(need)) found = true;
+                    if (found != (need > 0)) { match = false; break; }
+                }
+                if (match) return colors[i];
+            }
+            return fallback;
+        }
     }
     static final class ViewTreeObserver {
         interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean f); }
@@ -432,7 +461,16 @@ $ACTUAL_PHOTO_READ
         void setThumbTintList(ColorStateList t) { thumb=t; }
     }
     static final class Color {
-        static final int WHITE = 0xffffffff;
+        static final int WHITE = 0xffffffff, BLACK = 0xff000000;
+        static float luminance(int color) {
+            double r = channel((color >>> 16) & 255), g = channel((color >>> 8) & 255),
+                    b = channel(color & 255);
+            return (float) (r * .2126 + g * .7152 + b * .0722);
+        }
+        private static double channel(int value) {
+            double n = value / 255.0;
+            return n <= .04045 ? n / 12.92 : Math.pow((n + .055) / 1.055, 2.4);
+        }
     }
     static final class GradientDrawable {
         static final int OVAL = 1;
@@ -453,7 +491,10 @@ $ACTUAL_PHOTO_READ
         boolean enabled = true, selected;
         String description;
         java.util.function.Consumer<View> click;
-        View(Context owner) {}
+        Context context = new Context();
+        View(Context owner) { context = owner; }
+        Context getContext() { return context; }
+        int getVisibility() { return visibility; }
         @SuppressWarnings("unchecked")
         <T extends View> T findViewById(int id) { return (T) lookup.get(id); }
         final java.util.Map<Integer, View> lookup = new java.util.HashMap<>();
@@ -471,7 +512,7 @@ $ACTUAL_PHOTO_READ
         int getWidth() { return 48; }
         int getHeight() { return 48; }
         float getX() { return 0; }
-        Context getResources() { return new Context(); }
+        Context getResources() { return context.getResources(); }
         void tap() {
             check(isEnabled() && isAttachedToWindow() && click != null, "disabled or stale control");
             click.accept(this);
@@ -504,6 +545,14 @@ $ACTUAL_PHOTO_READ
         ColorStateList getTextColors() { return ink; }
         void setTextColor(ColorStateList t) { ink=t; }
         void setTextColor(int c) { ink=ColorStateList.valueOf(c); }
+        Drawable startDrawable;
+        ColorStateList compoundTint;
+        int drawablePadding;
+        void setCompoundDrawableTintList(ColorStateList value) { compoundTint = value; }
+        void setCompoundDrawablesRelative(Drawable start, Drawable top, Drawable end, Drawable bottom) {
+            startDrawable = start;
+        }
+        void setCompoundDrawablePadding(int value) { drawablePadding = value; }
         int textId;
         TextView(Context owner) { super(owner); }
         void setText(int id) { textId = id; }
@@ -647,6 +696,7 @@ $PANEL
 
 $SURFACE
 $ROSTER_SKIN
+$PRIVATE_PAGE_SKIN
 $HELP
 
     static final class Surface {
@@ -2003,6 +2053,153 @@ $HELP
         ordinary.onDestroy();
     }
 
+    static View securePaper(Activity owner, Window window, Object normal) {
+        return new View(normal) {
+            @Override void setBackground(Object value) {
+                if (value instanceof String) check(
+                        (window.flags.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
+                        "private paint submitted before its own window was secure");
+                super.setBackground(value);
+            }
+        };
+    }
+
+    static void productSkin(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        int secure = WindowManager.LayoutParams.FLAG_SECURE;
+        Activity mine = new Activity();
+        mine.files = root.toFile();
+        Object originalPaper = new Object(), originalBar = new Object(), originalScroll = new Object();
+        View paper = securePaper(mine, mine.window, originalPaper), toolbar = new View(originalBar);
+        View scroll = new View(originalScroll), header = new View(mine);
+        TextView guest = new TextView(mine);
+        mine.content.put(R.id.local_mine_root, paper);
+        mine.content.put(R.id.local_mine_toolbar, toolbar);
+        mine.content.put(R.id.local_mine_scroll, scroll);
+        mine.content.put(R.id.local_mine_header_art, header);
+        mine.content.put(R.id.local_mine_guest_label, guest);
+        PrivatePageSkin mineSkin = PrivatePageSkin.mine(mine);
+        mineSkin.resume();
+        drainTheme();
+        check(paper.getBackground() == originalPaper && mine.window.flags.flags == 0
+                && header.getVisibility() == View.VISIBLE, "Default Mine changed or became secure");
+
+        // The actual M203 panel supplies the committed theme while the originating Mine is covered.
+        paper.focus(false);
+        mineSkin.pause();
+        Panel panel = new Panel(store);
+        document(panel);
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.album.choose(0);
+        panel.drain();
+        panel.frame.confirm();
+        panel.drain();
+        panel.color = 10;
+        panel.applyCustom();
+        panel.drain();
+        SettingsTheme.Snapshot committed = store.read();
+        int accent = committed.accent();
+        check(committed.custom() && paper.getBackground() == originalPaper
+                && mine.window.flags.flags == 0, "covered Mine observed the private image");
+        paper.focus(true);
+        drainTheme();
+        check(paper.getBackground() == originalPaper, "focus-before-resume painted Mine");
+        mineSkin.resume();
+        drainTheme();
+        check(paper.getBackground() instanceof String && scroll.getBackground() == null
+                && header.getVisibility() == View.GONE && guest.getTextColors().getDefaultColor() == 0xff333333
+                && ((ColorDrawable) toolbar.getBackground()).color == RosterSkin.CUSTOM_TOOLBAR_COLOR,
+                "Custom Mine did not reveal committed photo and hide its fixed header");
+        check(mine.window.flags.flags == secure, "Mine did not own sticky secure protection");
+
+        Window profileWindow = new Window();
+        View profilePaper = securePaper(mine, profileWindow, originalPaper), profileBar = new View(originalBar);
+        profilePaper.lookup.put(R.id.launcher_info_toolbar, profileBar);
+        int[] ids = {R.id.launcher_info_name_icon_label, R.id.launcher_info_gender,
+                R.id.launcher_info_region, R.id.launcher_info_career, R.id.launcher_info_birthday,
+                R.id.launcher_info_introduction_icon_label};
+        int[] arts = {R.drawable.profile_name_icon, R.drawable.profile_gender_icon,
+                R.drawable.profile_region_icon, R.drawable.profile_career_icon,
+                R.drawable.profile_birthday_icon, R.drawable.profile_introduction_icon};
+        TextView[] rows = new TextView[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            rows[i] = new TextView(mine);
+            profilePaper.lookup.put(ids[i], rows[i]);
+        }
+        paper.focus(false);
+        PrivatePageSkin profile = PrivatePageSkin.profile(new ContextWrapper(mine), profileWindow, profilePaper);
+        profile.resume();
+        drainTheme();
+        check(profilePaper.getBackground() instanceof String && profileWindow.flags.flags == secure
+                && paper.getBackground() == originalPaper && mine.window.flags.flags == secure,
+                "profile did not own its distinct secure window or Mine was left painted");
+        for (int i = 0; i < rows.length; i++) {
+            check(rows[i].startDrawable.id == arts[i] && rows[i].startDrawable.width == 24
+                    && rows[i].compoundTint.getDefaultColor() == accent
+                    && rows[i].ink.getDefaultColor() == 0xffffffff, "wrong profile icon/accent or label recolored");
+        }
+        // A dirty confirmation covers the profile. Closing it cannot let the old worker
+        // repaint the retired window. A new dialog reads the latest committed state.
+        profilePaper.focus(false);
+        check(profilePaper.getBackground() == originalPaper && profileWindow.flags.flags == secure,
+                "covered profile kept private paper or released secure");
+        profilePaper.focus(true);
+        check(!ForkJoinPool.work.isEmpty(), "no new current-profile read on return");
+        ForkJoinPool.work.remove().run();
+        profile.close();
+        drainTheme();
+        check(profilePaper.getBackground() == originalPaper
+                && rows[0].compoundTint.getDefaultColor() == 0xfff7657c
+                && profileWindow.flags.flags == secure, "late profile result repainted or cleared protection");
+
+        // New independent Feedback window receives the same committed snapshot.
+        Activity feedback = new Activity();
+        feedback.files = root.toFile();
+        View feedbackPaper = securePaper(feedback, feedback.window, originalPaper), feedbackBar = new View(originalBar);
+        TextView[] sections = {new TextView(feedback), new TextView(feedback), new TextView(feedback)};
+        CompoundButton[] categories = {new CompoundButton(feedback), new CompoundButton(feedback)};
+        ColorStateList originalRadio = new ColorStateList(new int[][]{{-android.R.attr.state_enabled},
+                {android.R.attr.state_checked}, {}}, new int[]{0xff999999, 0xff112233, 0xff445566});
+        for (CompoundButton choice : categories) choice.setButtonTintList(originalRadio);
+        Button keep = new Button(feedback);
+        ColorStateList normalKeep = ColorStateList.valueOf(0xff998877);
+        ColorStateList normalInk = keep.getTextColors();
+        keep.setBackgroundTintList(normalKeep);
+        feedback.window.addFlags(secure); // Existing Feedback lifetime protection.
+        PrivatePageSkin feedbackSkin = PrivatePageSkin.feedback(feedback, feedbackPaper, feedbackBar,
+                sections, categories, keep);
+        feedbackSkin.resume();
+        drainTheme();
+        for (TextView label : sections) {
+            check(label.startDrawable.id == R.drawable.feedback_section_marker
+                    && label.startDrawable.width == 3 && label.startDrawable.height == 21
+                    && label.compoundTint.getDefaultColor() == accent
+                    && label.ink.getDefaultColor() == 0xffffffff, "feedback heading ink or mark changed incorrectly");
+        }
+        check(categories[0].getButtonTintList().getColorForState(new int[]{android.R.attr.state_enabled,
+                        android.R.attr.state_checked}, 0) == accent
+                && categories[0].getButtonTintList().getColorForState(new int[]{android.R.attr.state_enabled}, 0)
+                        == 0xff445566 && keep.getBackgroundTintList().getDefaultColor() == accent,
+                "feedback checked, unchecked or commit palette wrong");
+        check(feedbackPaper.getBackground() instanceof String && store.revision() > 0,
+                "feedback did not read actual committed theme");
+        // Reset while Feedback is still open; withdrawal precedes delayed decode.
+        store.apply(committed, committed.useDefault());
+        while (!feedback.main.ready.isEmpty()) feedback.main.ready.remove().run();
+        check(feedbackPaper.getBackground() == originalPaper && keep.getBackgroundTintList() == normalKeep
+                && keep.getTextColors() == normalInk && categories[0].getButtonTintList() == originalRadio
+                && sections[0].compoundTint.getDefaultColor() == 0xfff7657c
+                && feedback.window.flags.flags == secure, "Default did not restore exact feedback chrome");
+        drainTheme();
+        feedbackSkin.close();
+        paper.focus(true);
+        drainTheme();
+        check(paper.getBackground() == originalPaper && scroll.getBackground() == originalScroll
+                && header.getVisibility() == View.VISIBLE && mine.window.flags.flags == secure,
+                "return to Mine restored obsolete theme or lost default header");
+        mineSkin.close();
+    }
+
     public static void main(String[] ignored) throws Exception {
         Path root = Files.createTempDirectory(java.nio.file.Paths.get("."), "theme");
         switch (ignored[0]) {
@@ -2010,6 +2207,7 @@ $HELP
                 interruptedSelection(Files.createDirectory(root.resolve("pick")));
                 realShellRoute(Files.createDirectory(root.resolve("shell"))); break;
             case "help_skin": helpIndexAndTopics(root); break;
+            case "product_skin": productSkin(root); break;
             case "frame": framing(root); break;
             case "import": allocationInPicker(root); break;
             case "blur": allocationInPreview(root); break;

@@ -81,6 +81,15 @@ $THEME
         static void open(Activity owner) { owner.startActivity(new Intent(owner, FeedbackDraftActivity.class)); }
     }
 
+    static final class PrivatePageSkin {
+        final Activity owner;
+        int resumes, pauses, closes;
+        PrivatePageSkin(Activity owner) { this.owner = owner; }
+        static PrivatePageSkin mine(Activity owner) { return new PrivatePageSkin(owner); }
+        void resume() { resumes++; }
+        void pause() { pauses++; }
+        void close() { closes++; }
+    }
     static final class GuestAvatarActivity {
         static void open(Activity owner) { owner.startActivity(new Intent(owner, GuestAvatarActivity.class)); }
     }
@@ -202,6 +211,7 @@ $THEME
         LocalMineActivity mine = enter(disk, null);
         View skin = mine.findViewById(R.id.local_mine_theme);
         check(skin.listener != null, "ordinary Mine has no Custom skin action");
+        check(mine.pageSkin.owner == mine && mine.pageSkin.resumes == 1, "Mine did not bind/resume skin");
         skin.focused = false;
         skin.tap();
         skin.focused = true;
@@ -214,7 +224,7 @@ $THEME
         check(mine.launches == 0, "covered or detached skin control launched out of Mine");
         mine.onPause();
         skin.tap();
-        check(mine.launches == 0, "paused Mine opened the theme");
+        check(mine.launches == 0 && mine.pageSkin.pauses == 1, "paused Mine opened the theme or kept its skin");
         mine.onResume();
 
         mine.blocked = new ActivityNotFoundException();
@@ -233,13 +243,15 @@ $THEME
         check(mine.launches == 1, "duplicate click opened a second M203 selector");
         mine.onPause();
         mine.onResume();
-        check(mine.findViewById(R.id.local_mine_theme) == skin && !mine.finishing,
+        check(mine.findViewById(R.id.local_mine_theme) == skin && !mine.finishing
+                && mine.pageSkin.resumes == 3,
                 "Back did not return to the same Mine");
         skin.tap();
         check(mine.launches == 2 && disk.writes == 0, "reentry failed or wrote to the profile");
         mine.onPause();
         mine.onStop();
         mine.onDestroy();
+        check(mine.pageSkin.closes == 1, "Mine did not retire skin at destruction");
 
         disk.memory.put(GuideProfile.INITIALIZED,true);
         disk.memory.put(GuideProfile.NAME,"Fixture");

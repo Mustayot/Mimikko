@@ -1380,6 +1380,102 @@ public final class PhotoReviewProbe {
                 "explicit mixed Finish did not deliver exactly chosen ordered subset once");
     }
 
+    private static void mixedReviewRetainsDonorOffscreenPages() throws Exception {
+        List<String> failures=new ArrayList<>();
+        for (int count : new int[]{3,4,5}) {
+            FeedbackDraftActivity owner=new FeedbackDraftActivity();
+            List<List<Uri>> commits=new ArrayList<>();
+            List<Uri> ids=Arrays.asList(A,B,C,new Uri("content://fixture/d"),new Uri("content://fixture/e"));
+            Map<Uri,Bitmap> images=new LinkedHashMap<>();
+            for(int i=0;i<count;i++) images.put(ids.get(i),new Bitmap(0x100+i));
+            Dialog window=openMixed(owner,images,Collections.singletonMap(B,61000L),commits).window;
+            int limit=count==3 ? 2:3;
+            PhotoReviewPager pager=mixedPager(window);
+            PhotoReviewImage first=(PhotoReviewImage)pager.viewAt(0);
+            Bitmap firstBitmap=first.image;
+            first.tap();
+            PhotoReviewViewport transform=(PhotoReviewViewport)field(first,"viewport");
+            float centeredLeft=transform.left(),centeredTop=transform.top();
+            MotionEvent down=new MotionEvent(MotionEvent.ACTION_DOWN,150,100,1);
+            pager.onInterceptTouchEvent(down);first.onTouchEvent(down);
+            first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE,160,90,1));
+            first.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP,160,90,1));
+            float zoom=transform.zoom(),left=transform.left(),top=transform.top();
+            require(zoom>1 && (left!=centeredLeft || top!=centeredTop) && pager.getCurrentItem()==0,
+                    "offscreen zoom/pan fixture must actually pan as well as zoom");
+            CheckBox check=window.root.findViewById(R.id.photo_album_review_checked);
+            TextView pos=window.root.findViewById(R.id.photo_album_review_position);
+            TextView duration=window.root.findViewById(R.id.photo_album_review_status);
+            Button next=window.root.findViewById(R.id.photo_album_review_next);
+            Button prev=window.root.findViewById(R.id.photo_album_review_previous);
+            Button done=finish(window);
+            check.tap(); // uncheck only the first frame
+            require(!check.checked && field(first,"viewport")==transform,"offscreen check reset viewport");
+            for(int page=1;page<=limit;page++) {
+                next.tap();
+                require(pager.getCurrentItem()==page && check.checked
+                        && pos.text.equals(owner.getString(R.string.photo_album_review_position,page+1,count))
+                        && duration.visibility==(page==1 ? View.VISIBLE:View.GONE)
+                        && duration.text.equals(page==1 ? "01:01":""),"offscreen navigation metadata at "+count+"/"+page);
+            }
+            for(int page=limit;page>0;page--)prev.tap();
+            PhotoReviewImage returned=(PhotoReviewImage)pager.selectedView();
+            if(returned!=first || returned.image!=firstBitmap || field(returned,"viewport")!=transform
+                    || transform.zoom()!=zoom || transform.left()!=left || transform.top()!=top) {
+                failures.add(count+" entries lost zoom/pan after "+limit+" Next/Previous steps");
+                window.dismiss();
+                continue;
+            }
+            require(!check.checked && done.text.equals(owner.getString(R.string.photo_album_review_done,count-1,count))
+                    && duration.visibility==View.GONE && commits.isEmpty(),
+                    "retained first page changed selection, metadata or draft");
+            if(count==5) {
+                require(pager.children.size()==4,"five offered rows must follow donor radius three at edge");
+                for(int n=0;n<4;n++)next.tap();
+                require(first.image==null && pager.children.size()==4,
+                        "beyond the donor radius three old page art not retired");
+                for(int n=0;n<4;n++)prev.tap();
+                require(pager.selectedView()!=first && ((PhotoReviewImage)pager.selectedView()).image==firstBitmap
+                        && ((PhotoReviewViewport)field(pager.selectedView(),"viewport")).zoom()==1,
+                        "beyond-radius return must remount, not retain an unbounded inspection view");
+            }
+            // A centrally selected page includes every donor-qualified mounted view;
+            // each exact frame must be present before secure retirement.
+            pager.setCurrentItem(1,true);
+            List<PhotoReviewImage> mounted=new ArrayList<>();
+            for(int i=0;i<count;i++){
+                PhotoReviewImage member=(PhotoReviewImage)pager.viewAt(i);
+                require(member.image==images.get(ids.get(i)),"wrong admitted mixed frame "+count+"/"+i);
+                mounted.add(member);
+            }
+            java.util.function.Consumer<View> retiredFinish=done.click;
+            focusMixed(window,false);
+            require(pager.children.isEmpty() && mounted.stream().allMatch(view->view.image==null)
+                    && !check.enabled && !done.enabled,"cover retained farther mixed poster/controls");
+            focusMixed(window,true);
+            PhotoReviewPager rebound=mixedPager(window);
+            require(rebound!=pager && rebound.getCurrentItem()==1 && check.checked
+                    && duration.text.equals("01:01") && done.text.equals(owner.getString(R.string.photo_album_review_done,count-1,count)),
+                    "cover/reentry changed restored mixed ordinal or choices");
+            retiredFinish.accept(done);
+            pager.setCurrentItem(0,true);
+            require(window.isShowing() && commits.isEmpty(),"retired owner delivered a stale Finish");
+            List<PhotoReviewImage> remounted=new ArrayList<>();
+            for(int i=0;i<count;i++)remounted.add((PhotoReviewImage)rebound.viewAt(i));
+            // Revoke the farthest extra mounted page while looking at the video poster.
+            owner.revoked=ids.get(count-1);
+            rebound.redraw();
+            require(remounted.stream().allMatch(view->view.image==null) && !done.enabled
+                    && owner.resolver.reads.isEmpty() && owner.resolver.writes.isEmpty() && commits.isEmpty(),
+                    "farther revoked mixed page disclosed a frame or admitted another read/commit");
+            owner.drain();
+            require(!window.isShowing() && rebound.children.isEmpty() && commits.isEmpty(),
+                    "whole-visit revoke did not retire all extra mounted views");
+        }
+        require(failures.isEmpty(),"M207 donor offscreen inspection retention: "+failures);
+        System.out.println("M207 donor offscreen thresholds 3/4/5 retain transforms and securely retire");
+    }
+
     private static void mixedReviewRefusalAndCapture() throws Exception {
         FeedbackDraftActivity owner=new FeedbackDraftActivity();
         List<List<Uri>> commits=new ArrayList<>();
@@ -1443,6 +1539,7 @@ public final class PhotoReviewProbe {
 
     public static void main(String[] args) throws Exception {
         mixedReviewNativeJourney();
+        mixedReviewRetainsDonorOffscreenPages();
         mixedReviewRefusalAndCapture();
         editAlbumWhilePreviewLoads();
         failedPreviewAndPendingLimit();

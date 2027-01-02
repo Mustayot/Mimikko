@@ -215,7 +215,10 @@ final class FeedbackMediaReview {
 
         ReviewPager() {
             super(window.getContext());
-            setOffscreenPageLimit(1);
+            // GalleryAlbumActivity.aqV retains two pages for three entries,
+            // and three for larger offers. These are already bounded decoded
+            // frames, not the file-backed album pager's read queue.
+            setOffscreenPageLimit(order.size() > 3 ? 3 : order.size() == 3 ? 2 : 1);
             addOnPageChangeListener(new SimpleOnPageChangeListener() {
                 @Override public void onPageSelected(int page) {
                     if (ownsWindow() && !mounting) bindPage(ReviewPager.this, page);

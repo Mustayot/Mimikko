@@ -883,6 +883,7 @@ class PhotoReview(unittest.TestCase):
             self.assertIn("M301 native pager adapter/edge, selection and revoked-neighbour controls passed", result.stdout)
             self.assertIn("M301 revoked neighbour resumes opposite page before native turn", result.stdout)
             self.assertIn("M207 mixed native pager, transform and exact draft receipt controls passed", result.stdout)
+            self.assertIn("M207 donor offscreen thresholds 3/4/5 retain transforms and securely retire", result.stdout)
 
 
 class GalleryGesturesTest(unittest.TestCase):

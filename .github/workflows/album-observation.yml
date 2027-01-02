@@ -1,0 +1,40 @@
+name: Installed candidate album observation
+on:
+  push:
+    branches: [probe/album-installed-64c0380]
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths: [.github/workflows/album-observation.yml, 'tests/album-observation/**']
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.ref == 'refs/heads/probe/album-installed-64c0380' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'probe/album-installed-64c0380')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            app
+            gradle
+            tests/album-observation
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Verify exact source and isolate synthetic probe
+        run: |
+          test "$(git rev-parse HEAD:app)" = "$(git rev-parse 64c0380c1fb08d64a34d607c247e8c99b44c6a76:app)"
+          git diff --exit-code --quiet 64c0380c1fb08d64a34d607c247e8c99b44c6a76 HEAD -- . ':!tests/album-observation' ':!.github/workflows/album-observation.yml'
+          git archive HEAD -- archived/decoded/assets/china_cities.db $(cat app/guide-inputs.txt) | tar -x
+          python3 -B tools/build/ci_compiler.py
+      - name: Build and run candidate-only album on a clean offline API 28 AVD
+        run: bash tests/album-observation/run.sh

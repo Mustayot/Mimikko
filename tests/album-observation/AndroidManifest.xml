@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.mimikko.observation">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="28"/>
+    <application android:label="Disposable album observation" android:allowBackup="false">
+        <provider android:name="org.mimikko.observation.SyntheticDocuments"
+            android:authorities="org.mimikko.observation.documents"
+            android:exported="true" android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER"/></intent-filter>
+        </provider>
+    </application>
+    <instrumentation android:name="org.mimikko.observation.AlbumProbe" android:targetPackage="org.mimikko.launcher"/>
+</manifest>

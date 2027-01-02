@@ -158,7 +158,6 @@ public final class DesktopTools extends Activity {
         super.onStart();
         if (getIntent().getBooleanExtra(QUICK_MENU, false) && body != null) bindQuickMenu();
         if (newBackup != null) newBackup.start();
-        if (backupShelf != null && restorePanel == null) backupShelf.refresh();
     }
 
     @Override protected void onStop() {
@@ -204,7 +203,7 @@ public final class DesktopTools extends Activity {
         foreground = true;
         if (newBackup != null) newBackup.resume();
         iconPacks.resume();
-        if (backupShelf != null && restorePanel == null) backupShelf.resume();
+        if (backupShelf != null && restorePanel == null) backupShelf.resumeFromActivity();
         if (themeSurface != null) themeSurface.resume();
         if (homeNotice != null) homeNotice.refresh();
         if (desktopSizing != null) desktopSizing.resume();

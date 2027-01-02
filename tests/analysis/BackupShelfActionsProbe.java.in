@@ -83,6 +83,10 @@ final class BackupShelfActionsProbe {
             privateNotes();
             return;
         }
+        if (args[0].equals("same-shelf-resume")) {
+            sameShelfResume();
+            return;
+        }
         if (args[0].equals("delete-continuity")) {
             deleteRetainsOtherRows(false);
             deleteRetainsOtherRows(true);
@@ -200,6 +204,76 @@ final class BackupShelfActionsProbe {
         } catch (IOException refused) { }
         System.out.println("managed backup: restore, delete, share and cache controls passed");
     }
+    private static void sameShelfResume() throws Exception {
+        Path root = Files.createTempDirectory(Paths.get("."), "same-shelf-resume");
+        LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
+        save(shelf, "Keep", DesktopSnapshot.SETTINGS);
+        Activity activity = newActivity(root);
+        ArrayDeque<Runnable> reads = new ArrayDeque<>();
+        LinearLayout parent = new LinearLayout(activity);
+        List<LocalBackupShelf.Entry> opened = new ArrayList<>();
+        BackupShelfView view = new BackupShelfView(activity, parent, opened::add, reads::add);
+        // Initial mounted shelf. Before the child opens, keep a previously
+        // returned listing callback queued so out-of-order publication is tested.
+        view.resume();
+        view.refresh();
+        flush(activity, reads);
+        Button keep = row(parent, "Keep.mmd");
+        Runnable staleClick = keep.queuedClick();
+        view.refresh();
+        reads.remove().run();
+        view.pause();
+        save(shelf, "New snapshot", DesktopSnapshot.SETTINGS);
+        // No onStart/onStop: actual installed reproduction returned through
+        // exactly this pause/resume edge with a successfully committed file.
+        ShelfResumeOwner.resume(view, null);
+        require(reads.size() == 1, "same-started Activity resume omitted or duplicated shelf listing");
+        activity.deliver(); // Delayed pre-save listing must not bind a stale generation.
+        staleClick.run();
+        require(!keep.isEnabled() && opened.isEmpty(), "older generation regained authority");
+        flush(activity, reads);
+        Button added = row(parent, "New snapshot.mmd");
+        require(added.isEnabled() && row(parent, "Keep.mmd") == keep, "valid save did not appear on same shelf");
+        added.click();
+        require(opened.size() == 1 && shelf.read(opened.get(0)).sections == DesktopSnapshot.SETTINGS,
+                "new shelf row did not open exact committed Settings copy");
+
+        // Cancel/refusal of a subsequent save never invents a new row. A same-name
+        // duplicate is refused by actual private storage; no extra publish/read.
+        view.pause();
+        try {
+            save(shelf, "New snapshot", DesktopSnapshot.SETTINGS);
+            throw new AssertionError("duplicate save was not refused");
+        } catch (java.nio.file.FileAlreadyExistsException expected) { }
+        ShelfResumeOwner.resume(view, null);
+        require(reads.size() == 1, "return must reconcile exactly once");
+        flush(activity, reads);
+        require(row(parent, "New snapshot.mmd") == added && shelf.entries().size() == 2,
+                "duplicate/cancel invented or replaced a shelf entry");
+        // The restore panel owns its own foreground; the Activity resume route
+        // must not refresh a covered shelf. In-Activity return is not a new resume.
+        view.pause();
+        ShelfResumeOwner.resume(view, new Object());
+        require(reads.isEmpty(), "covered restore triggered shelf read");
+        view.resume();
+        require(reads.isEmpty(), "in-Activity restore return triggered redundant read");
+
+        // A recreated Activity obtains its own listing; an obsolete owner cannot
+        // install late entries into the retired view or its replacement.
+        view.refresh();
+        reads.remove().run();
+        activity.destroyed = true;
+        activity.deliver();
+        Activity recreated = newActivity(root);
+        ArrayDeque<Runnable> freshReads = new ArrayDeque<>();
+        LinearLayout freshParent = new LinearLayout(recreated);
+        BackupShelfView fresh = new BackupShelfView(recreated, freshParent, opened::add, freshReads::add);
+        ShelfResumeOwner.resume(fresh, null);
+        require(freshReads.size() == 1, "new Activity omitted initial read");
+        flush(recreated, freshReads);
+        require(row(freshParent, "New snapshot.mmd").isEnabled(), "recreated shelf lost valid copy");
+    }
+
     private static void deleteRetainsOtherRows(boolean replace) throws Exception {
         Path root = Files.createTempDirectory(Paths.get("."), "keep-visible-shelf");
         LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());

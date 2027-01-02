@@ -386,6 +386,37 @@ installation with two synthetic copies, cancel deletion, remove only one copy,
 and verify the other still opens the restore confirmation. Repeat on a corrupt
 managed copy and after stale/changed storage. Never use real backups as test data.
 
+#### Reconcile the same-started shelf after returning from the save form
+
+[Verified, installed candidate observation] A private Settings-only save on the
+isolated API 28 emulator published and decoded its exact selected fields, but
+the underlying M159 Activity received one pause/resume and **no** stop/start.
+The first listing generation remained unchanged; the empty shelf did not show
+the confirmed copy until an ordinary shelf reopen. The [bounded native diagnostic
+run](https://github.com/Mustayot/Mimikko/actions/runs/53287626981) reproduced this
+without a second save or any other document access. This is candidate-only
+evidence, not paired official parity.
+
+[Provisional repair] Reconcile the list once on actual Activity resume, rather
+than only on start. The same generation fence disables obsolete rows and
+discards older listing callbacks; confirmed deletion invalidation coalesces
+with the resumed listing. In-Activity restore return retains its existing
+separate lifecycle. No save retry, fabricated row, extra grant, or change of
+private scope is introduced. The [host case](../../tests/ci/test_backup_shelf_actions.py)
+runs the exact Activity-resume route with real private snapshot storage,
+out-of-order listing callbacks, duplicate refusal, covered restore, and
+recreated owner. [Verified, installed candidate] On exact repaired source ae3b87da,
+the [forward diagnostic](https://github.com/Mustayot/Mimikko/actions/runs/53288305971)
+reproduced the parent host failure, passed the forward shelf probe and scoped
+API 35 compilation, and installed the candidate on a fresh isolated API 28
+emulator. The same child save returned to the same shelf with no stop/start,
+one pause/resume, and exactly one new listing generation (1 → 2). The exact
+Settings-only row appeared without reopening and its decoded bytes matched the
+parent's valid synthetic copy. The 127 authoring and 22 cold-reopen assertions
+also covered review cancellation, explicit restore, and dormant Quick Menu
+options. No official APK was installed for this diagnostic; physical and
+paired official 2.7.6 fidelity remain **NOT_RUN**.
+
 #### Keep the shelf mounted after deleting a copy
 
 [Verified, L3 static] [BackupListActivity.removeItem](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L397-L403)

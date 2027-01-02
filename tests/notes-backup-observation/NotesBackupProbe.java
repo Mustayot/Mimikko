@@ -296,7 +296,7 @@ public final class NotesBackupProbe extends Instrumentation {
         child(idIs("launcher_settings_backups"));
         await(this::page,button("desktop_save"));
     }
-    private Choose namedShelf() {String label=NAME+"\n"+string("snapshot_notes");return v->v instanceof Button && label.contentEquals(((Button)v).getText());}
+    private Choose namedShelf() {String label=NAME+".mmd\n"+string("snapshot_notes");return v->v instanceof Button && label.contentEquals(((Button)v).getText());}
     private Choose counts() {return textAny(string("notes_backup_counts",0,3,1));}
     private void reviewCreate() throws Exception {
         action("snapshot_save_device");
@@ -340,7 +340,7 @@ public final class NotesBackupProbe extends Instrumentation {
         finishPage();page=shelf;see(string("snapshot_device_empty"));
         stage="save-notes";child(button("desktop_save"));write((EditText)await(this::page,idIs("snapshot_new_name")),NAME);
         setBox("snapshot_home",false);setBox("snapshot_settings",false);setBox("snapshot_notes",true);setBox("snapshot_wallpaper",false);
-        reviewCreate();action("notes_backup_save_here");page=shelf;await(this::page,namedShelf());
+        reviewCreate();action("notes_backup_save_here");page=shelf;stage="saved-shelf-record";await(this::page,namedShelf());checks++;
         stage="share-absent";
         View item=await(this::page,namedShelf());check(ui(()->item.isEnabled()&&item.performLongClick()));
         WindowSource sheet=()->modal(field(field(page,"backupShelf"),"actions"));

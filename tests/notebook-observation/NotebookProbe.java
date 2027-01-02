@@ -2,13 +2,11 @@ package org.mimikko.observation;
 
 import android.app.Activity;
 import android.accessibilityservice.AccessibilityService;
-import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.UiAutomation;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.app.Dialog;
 import android.app.Instrumentation;
-import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -20,11 +18,8 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.NumberPicker;
-import android.widget.RadioButton;
 import android.widget.TextView;
 import java.lang.reflect.Field;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -41,6 +36,8 @@ public final class NotebookProbe extends Instrumentation {
     private Activity page;
     private String stage = "target";
     private int checks;
+    private final java.util.concurrent.atomic.AtomicInteger pauses=new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicInteger resumes=new java.util.concurrent.atomic.AtomicInteger();
 
     @Override public void onCreate(Bundle args) { super.onCreate(args); options = args; start(); }
 
@@ -58,6 +55,13 @@ public final class NotebookProbe extends Instrumentation {
             waitForIdleSync();
             check(page.getComponentName().equals(route.getComponent()));
             check((page.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0);
+            page.getApplication().registerActivityLifecycleCallbacks(new android.app.Application.ActivityLifecycleCallbacks(){
+                public void onActivityPaused(Activity a){if(a==page)pauses.incrementAndGet();}
+                public void onActivityResumed(Activity a){if(a==page)resumes.incrementAndGet();}
+                public void onActivityCreated(Activity a,Bundle s){} public void onActivityStarted(Activity a){}
+                public void onActivityStopped(Activity a){} public void onActivitySaveInstanceState(Activity a,Bundle s){}
+                public void onActivityDestroyed(Activity a){}
+            });
             String phase = options.getString("phase", "");
             if (phase.equals("author")) author(); else if (phase.equals("cold")) cold(); else throw new AssertionError();
             stage = "cleanup";
@@ -68,6 +72,10 @@ public final class NotebookProbe extends Instrumentation {
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("probe", "FAIL_" + stage);
+            // Only lines in this disposable probe; no raw exception, data, hierarchy or device logs.
+            for (StackTraceElement e:failure.getStackTrace())
+                if(getClass().getName().equals(e.getClassName()) && e.getLineNumber()>0 &&
+                    !e.getMethodName().equals("check")){result.putInt("line",e.getLineNumber());break;}
             result.putInt("checks", checks);
             finish(Activity.RESULT_CANCELED, result);
         }
@@ -197,13 +205,11 @@ public final class NotebookProbe extends Instrumentation {
             if(!f.requestFocus() || !f.isShown() || !f.hasWindowFocus() || f.length()==0) return false;
             if(!f.onTextContextMenuItem(android.R.id.selectAll) || f.getSelectionStart()!=0 ||
                     f.getSelectionEnd()!=f.length()) return false;
-            android.view.inputmethod.EditorInfo info=new android.view.inputmethod.EditorInfo();
-            android.view.inputmethod.InputConnection ic=f.onCreateInputConnection(info);
-            if(ic==null)return false;
-            boolean down=ic.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_DEL));
-            boolean up=ic.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP,android.view.KeyEvent.KEYCODE_DEL));
-            return down&&up;
+            return true;
         }));
+        // API 28 BaseInputConnection.sendKeyEvent returns false even after dispatch.
+        // Observe the real focused field after a platform Delete key sequence instead.
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DEL);
         long end=SystemClock.uptimeMillis()+2000;
         while(SystemClock.uptimeMillis()<end && ui(()->f.length())!=0) SystemClock.sleep(50);
         check(ui(()->f.length()==0));
@@ -219,6 +225,7 @@ public final class NotebookProbe extends Instrumentation {
         check(component!=null && pkg.equals(component.getPackageName()));
         settings.setComponent(component);
         UiAutomation auto=getUiAutomation();
+        int oldPause=pauses.get(),oldResume=resumes.get();
         ui(()->{page.startActivity(settings);return true;});
         long end=SystemClock.uptimeMillis()+8000;
         boolean front=false;
@@ -227,9 +234,10 @@ public final class NotebookProbe extends Instrumentation {
             if(root!=null) {front=pkg.equals(chars(root.getPackageName()));root.recycle();}
             if(!front) SystemClock.sleep(80);
         }
-        check(front && ui(()->editor()!=null && !editor().hasWindowFocus()));
+        check(front && pauses.get()==oldPause+1);
         check(auto.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK));
         await(this::editor,v->v.getId()==id("todo_editor_back","id"));
+        check(resumes.get()==oldResume+1);
     }
     // No dump, mutation, or unconstrained reads. The ID is recovered only from the one exact synthetic
     // kind/parent/title; subsequent version checks additionally require its ID and same owner.

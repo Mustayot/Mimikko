@@ -17,7 +17,7 @@ run_candidate_fixture() {
         adb shell am instrument -w -r -e phase "$phase" org.mimikko.observation/.NotebookProbe > "$work/$phase.log" || return 2
         # Print only fixed test stages and counts. Never output raw Android logs, DB or hierarchy.
         tr -d '\r' < "$work/$phase.log" > "$work/$phase.result"
-        grep -E '^INSTRUMENTATION_RESULT: (probe=(PASS_(author|cold)|FAIL_[a-z-]+)|checks=[0-9]+)$' "$work/$phase.result" || true
+        grep -E '^INSTRUMENTATION_RESULT: (probe=(PASS_(author|cold)|FAIL_[a-z-]+)|(checks|line)=[0-9]+)$' "$work/$phase.result" || true
         grep -Fqx "INSTRUMENTATION_RESULT: probe=PASS_$phase" "$work/$phase.result" &&
             grep -Fqx 'INSTRUMENTATION_CODE: -1' "$work/$phase.result" || return 1
     done

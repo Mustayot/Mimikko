@@ -387,6 +387,42 @@ final class FeedbackPhotoOwnerProbe {
         check(excess.isRecycled()&&owner.photos.size()==5&&owner.albumVisit==null,"full grid admitted capture or leaked preview");
     }
 
+    static void selectedAndInventoryBudgets() {
+        Screen owner=new Screen(); owner.autoFinish=false;
+        for(int i=0;i<4;i++)owner.photos.put(still(),new Bitmap());
+        owner.openAlbum();FeedbackAlbumVisit visit=owner.albumVisit;
+        Uri a=still(),b=still(),c=still(),d=still();
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        owner.onActivityResult(owner.pickRequest,-1,new Intent(a,null));owner.drain();
+        check(visit.capacity()==1&&visit.remaining()==0&&visit.count()==1,"four committed narrowed selected capacity incorrectly");
+        owner.albumPreview(owner.albumDialog,a);owner.mediaReview.toggle(a);owner.mediaReview.window.dismiss();
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        check(owner.pickRequest!=0&&owner.pickCapacity==1,"unchecking in actual preview still forbids a new explicit receipt");
+        owner.onActivityResult(owner.pickRequest,-1,new Intent(b,null));owner.drain();
+        check(visit.selected().equals(List.of(b))&&visit.frame(a)!=null&&!visit.toggle(a),"recheck at selected cap mutated owner");
+        visit.toggle(b);
+        Map<Uri,Bitmap> excess=new LinkedHashMap<>();excess.put(c,new Bitmap());excess.put(d,new Bitmap());
+        check(!visit.append(excess,Map.of(),false)&&visit.order().equals(List.of(a,b)),
+                "oversized source receipt partially appended");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        owner.onActivityResult(owner.pickRequest,-1,new Intent(c,null));owner.drain();
+        visit.toggle(c);
+        check(visit.count()==0&&visit.inventoryFull()&&visit.remaining()==0&&visit.order().equals(List.of(a,b,c)),
+                "seven total retained posters must cap new receipts without evicting unchecked rows");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.VIDEO);
+        check(owner.pickRequest==0&&!owner.capture.pending()&&owner.resolver.calls.equals(List.of(a,b,c)),
+                "at inventory bound, opening a source performed a read or launched a camera");
+        check(visit.toggle(b)&&visit.checkedOrder(b)==1,"full inventory prevented selecting an already-present tile");
+        visit.remove(b);
+        check(visit.remaining()==1&&!visit.inventoryFull()&&!visit.contains(b),"explicit Remove did not reopen exactly one slot");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        owner.onActivityResult(owner.pickRequest,-1,new Intent(d,null));owner.drain();
+        owner.albumFinish(owner.albumDialog);
+        check(owner.photos.size()==5&&owner.photos.containsKey(d)&&!owner.photos.containsKey(a)&&!owner.photos.containsKey(c)
+                &&owner.resolver.calls.equals(List.of(a,b,c,d)),"Finish did not retain only the newly checked attachment");
+    }
+
     static void sameVisitMarker() {
         Screen owner=new Screen(); owner.autoFinish=false;
         Uri prior=still(), a=still(), v=new Uri("content","test.video"), extra=still();
@@ -496,7 +532,7 @@ final class FeedbackPhotoOwnerProbe {
     }
 
     public static void main(String[] args) {
-        if(args.length>0 && args[0].equals("same-visit")){sameVisitMarker();return;}
+        if(args.length>0 && args[0].equals("same-visit")){sameVisitMarker();selectedAndInventoryBudgets();return;}
         if(args.length>0 && args[0].equals("capture")){ capturedOffer(); return; }
         if(args.length>0 && "mixed".equals(args[0])) {
             Screen owner=new Screen(); owner.autoFinish=false;

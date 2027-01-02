@@ -16,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -182,7 +183,9 @@ final class FeedbackAlbumDialog {
             controls.addView(checked, new LinearLayout.LayoutParams(0, dp(48), 1));
             checked.setOnClickListener(v -> {
                 if (control(v, token) && visit.frame(item) == frame && owner.albumGrants(visit)) {
-                    visit.toggle(item);
+                    if (!visit.toggle(item)) {
+                        Toast.makeText(owner, R.string.feedback_pick_limit, Toast.LENGTH_SHORT).show();
+                    }
                     render();
                 } else if (canPresent()) render();
             });

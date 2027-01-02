@@ -12,6 +12,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -169,7 +170,9 @@ final class FeedbackMediaReview {
                 return;
             }
             if (!grants()) return;
-            visit.toggle(item); // Keep the same parent-owned checked order as the grid, even on refusal.
+            if (!visit.toggle(item)) {
+                Toast.makeText(owner, R.string.feedback_pick_limit, Toast.LENGTH_SHORT).show();
+            }
             renderSelection(); // Never reset the current image's inspection transform.
         });
         back.setOnClickListener(v -> {

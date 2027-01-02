@@ -146,9 +146,18 @@ Preview and Finish operate on the same selected list (cFZ, bQ, aqR).
 [secure granted-only Album grid](../../app/src/main/java/com/android/launcher3/FeedbackAlbumDialog.java).
 Its [visit state](../../app/src/main/java/com/android/launcher3/FeedbackAlbumVisit.java)
 accumulates explicitly chosen documents and camera image/video posters
-before any draft attachment is committed. The capacity is five minus
-already committed attachments; a staged but unchecked poster still
-occupies memory, so explicit Remove frees its slot. Documents append in
+before any draft attachment is committed. The checked limit is five **including already committed attachments**.
+As in AlbumFragment.cFV/cFZ, unchecking frees a selection slot while the tile remains available.
+Grid and pager operate on the same checked order: a full-set recheck is refused in place.
+Sources accept the entire offered group or nothing, within both available bounds.
+The local explicit-source adaptation also caps retained poster **inventory** at seven
+across committed attachments and this visit (five original selection slots plus two
+extra poster slots). With four committed, one can be checked and three staged tiles
+can be retained. A full inventory tells the user to Remove a tile; it never silently
+evicts or rereads a neighbor. Inspecting or checking an already retained tile needs no inventory slot.
+Seven 768×768 edges represent at most 4,128,768 retained pixels (15.75 MiB at
+4 bytes/pixel, 31.5 MiB at 8). These are pixel-storage figures, not a process-heap
+cap: codec temporaries, stride, views and queued draws are not included. Documents append in
 the chooser receipt's order (not assumed tap order); a newly captured
 image/poster appears directly after the camera tile, and its checked order
 appends after earlier selections. A native camera popup offers the two

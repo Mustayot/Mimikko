@@ -56,4 +56,5 @@
     <string name="feedback_capture_video">Record a video</string>
     <string name="feedback_album_remove">Remove</string>
     <string name="feedback_album_camera">Camera</string>
+    <string name="feedback_album_inventory_full">This album is holding its maximum number of previews. Remove a tile to add another photo or video.</string>
 </resources>

@@ -1,7 +1,8 @@
 import java.util.*;
 import java.util.function.*;
 
-/** Real shared entry, editor, dialog and document with an in-memory journal and Android doubles. */
+/** Real shared entry, editor, dialog and document with Android doubles and a synthetic journal.
+ * The new return journeys additionally mirror each admitted journal write to a disposable SQLite file. */
 class ChecklistEntryProbe {
     $TodoDocument
     $TodoEditor
@@ -75,14 +76,47 @@ class ChecklistEntryProbe {
     static class FolderIndex {
         static class Folder { int parent; }
         Folder get(int id) { throw new AssertionError(); }
+        $UNIQUE
     }
     static class Planner {
         static class StaleEdit extends RuntimeException {}
         TodoDocument stored;
         boolean stale;
+        String existingTitle;
         int writes;
         FolderIndex.Folder parent;
         NotebookLockIndex.Visit expectedVisit;
+        String witness;
+        void useDatabase(String name) {
+            if (System.getProperty("checklist.sqlite.helper") != null) {
+                witness = name;
+                database("init", "0", "", "");
+            }
+        }
+        private String document(TodoDocument document) {
+            StringJoiner rows = new StringJoiner("|");
+            for (TodoDocument.Row row : document.rows) {
+                rows.add(Base64.getEncoder().encodeToString(
+                        row.content.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                        + ":" + row.completed + ":" + row.requiredRows);
+            }
+            return rows.toString();
+        }
+        private void database(String operation, String version, String title, String document) {
+            if (witness == null) return;
+            try {
+                Process process = new ProcessBuilder(System.getProperty("checklist.sqlite.python"),
+                        System.getProperty("checklist.sqlite.helper"), witness, operation,
+                        version, title, document).inheritIO().start();
+                check(process.waitFor() == 0);
+            } catch (java.io.IOException | InterruptedException failed) {
+                throw new AssertionError(failed);
+            }
+        }
+        void verifyDatabase() {
+            database("check", Integer.toString(writes),
+                    stored == null ? "" : stored.title, stored == null ? "" : document(stored));
+        }
         Reminder saveTodo(Reminder old, TodoDocument draft, FolderIndex.Folder folder) {
             return saveTodo(old, draft, folder, null);
         }
@@ -91,13 +125,18 @@ class ChecklistEntryProbe {
             if (stale) throw new StaleEdit();
             Reminder result = new Reminder();
             result.text = draft.displayTitle();
+            if (existingTitle != null) result.text = FolderIndex.unique(result.text,
+                    Collections.singletonList(existingTitle));
             stored = draft.copy();
             stored.title = result.text;
+            database("write", Integer.toString(writes), stored.title, document(stored));
             writes++;
+            verifyDatabase();
             return result;
         }
         TodoDocument readTodo(Reminder item, NotebookLockIndex.Visit visit) {
             check(expectedVisit == visit);
+            verifyDatabase();
             return stored.copy();
         }
     }
@@ -244,17 +283,39 @@ class ChecklistEntryProbe {
         public boolean commitText(CharSequence text, int pos) { return base.commitText(text, pos); }
     }
     interface OnEditor { boolean action(EditText view, int id, KeyEvent event); }
+    static final class Editable {
+        final String text;
+        Editable(String text) { this.text = text; }
+        public String toString() { return text; }
+    }
+    interface TextWatcher {
+        void beforeTextChanged(CharSequence text, int start, int count, int after);
+        void onTextChanged(CharSequence text, int start, int before, int count);
+        void afterTextChanged(Editable text);
+    }
     static class EditText extends TextView {
+        TextWatcher watcher;
+        void addTextChangedListener(TextWatcher value) { watcher = value; }
+        @Override void setText(Object value) {
+            String old = text;
+            super.setText(value);
+            if (watcher != null) {
+                watcher.beforeTextChanged(old, 0, old.length(), text.length());
+                watcher.onTextChanged(text, 0, old.length(), text.length());
+                watcher.afterTextChanged(new Editable(text));
+            }
+        }
         OnEditor editor;
-        int flags, selection;
+        int flags, selection, lines = 1;
+        String error;
         EditText(Activity owner) { super(owner); }
         void setInputType(int mode) {}
         void setSingleLine(boolean mode) {}
         void setImeOptions(int mode) {}
         void setHint(Object hint) {}
         void setOnEditorActionListener(OnEditor action) { editor = action; }
-        void setError(String text) {}
-        int getLineCount() { return 1; }
+        void setError(String text) { error = text; }
+        int getLineCount() { return lines; }
         void setSelection(int index) { check(index >= 0 && index <= text.length()); selection = index; }
         int getPaintFlags() { return flags; }
         void setPaintFlags(int value) { flags = value; }
@@ -437,7 +498,185 @@ class ChecklistEntryProbe {
         check("later row".equals(owner.planner.stored.rows.get(2).content));
     }
 
+    static void noContentJourney() {
+        for (int mode = 0; mode < 3; mode++) {
+            NotebookActions owner = new NotebookActions();
+            Planner journal = owner.planner;
+            journal.useDatabase("empty-" + mode);
+            journal.parent = new FolderIndex.Folder();
+            NotebookLockIndex.Visit visit = new NotebookLockIndex.Visit();
+            journal.expectedVisit = visit;
+            int[] returned = {0};
+            owner.edit(Reminder.Kind.TODO, null, journal.parent, visit, () -> returned[0]++);
+            TodoEditor editor = owner.todo;
+            if (mode == 0) editor.title.setText("title only");
+            if (mode == 1) ((CheckBox) control(editor, 0, 0)).setChecked(true);
+            if (mode == 2) {
+                editor.fields.get(0).setText(" \n\t\u00a0\ufeff");
+                editor.fields.get(0).requestFocus();
+                editor.fields.get(0).editor.action(editor.fields.get(0), 5, null);
+                editor.fields.get(1).setText("\r\u202f");
+            }
+            if (!owner.save() || !editor.showing() || journal.writes != 0)
+                throw new AssertionError("M258 documentEmpty must neither fail pause-save nor discard a covered draft");
+            if (mode == 0) check(editor.title.text.equals("title only"));
+            if (mode == 1) check(editor.draft.rows.get(0).completed);
+            if (mode == 2) check(editor.fields.size() == 2);
+            journal.verifyDatabase();
+            if (mode == 0) editor.dialog.customTitle.findViewById(R.id.todo_editor_back).click.run();
+            else if (mode == 1) editor.dialog.onBackPressed();
+            else editor.dialog.positive.click.run();
+            if (owner.todo != null || journal.writes != 0 || returned[0] != 1)
+                throw new AssertionError("M258 original no-content Back/OK exits without creating a journal entry");
+            journal.verifyDatabase();
+        }
+
+        NotebookActions owner = new NotebookActions();
+        Planner journal = owner.planner;
+        journal.useDatabase("existing");
+        journal.parent = new FolderIndex.Folder();
+        owner.edit(Reminder.Kind.TODO, null, journal.parent);
+        TodoEditor initial = owner.todo;
+        initial.title.setText("original");
+        initial.fields.get(0).setText("first");
+        ((CheckBox) control(initial, 0, 0)).setChecked(true);
+        initial.dialog.onBackPressed();
+        check(journal.writes == 1 && owner.todo == null);
+        TodoDocument stored = journal.stored.copy();
+        Reminder item = initial.item;
+        NotebookLockIndex.Visit visit = new NotebookLockIndex.Visit();
+        journal.expectedVisit = visit;
+        int[] returned = {0};
+        owner.edit(Reminder.Kind.TODO, item, journal.parent, visit, () -> returned[0]++);
+        TodoEditor existing = owner.todo;
+        existing.title.setText("changed title but no content");
+        existing.fields.get(0).setText("  ");
+        check(owner.save() && existing.showing() && journal.writes == 1);
+        check(existing.title.text.equals("changed title but no content"));
+        existing.dialog.customTitle.findViewById(R.id.todo_editor_back).click.run();
+        check(owner.todo == null && returned[0] == 1 && journal.writes == 1);
+        check(journal.stored.sameEdits(stored));
+        journal.verifyDatabase();
+        owner.edit(Reminder.Kind.TODO, item, journal.parent, visit, null);
+        check(owner.todo.title.text.equals("original") && owner.todo.fields.get(0).text.equals("first")
+                && owner.todo.draft.rows.get(0).completed);
+        owner.todo.fields.get(0).setText("changed");
+        journal.stale = true;
+        owner.todo.dialog.onBackPressed();
+        journal.verifyDatabase();
+        check(owner.todo != null && journal.writes == 1 && owner.todo.fields.get(0).text.equals("changed"));
+        journal.stale = false;
+        owner.todo.dialog.onBackPressed();
+        check(owner.todo == null && journal.writes == 2 && journal.stored.rows.get(0).content.equals("changed"));
+        owner.edit(Reminder.Kind.TODO, existing.item, journal.parent, visit, null);
+        TodoEditor retired = owner.todo;
+        retired.title.setText("not committed");
+        retired.fields.get(0).setText("");
+        check(owner.save() && retired.showing());
+        owner.retireProtected(visit);
+        check(owner.todo == null && journal.writes == 2);
+        retired.dialog.positive.click.run();
+        retired.title.setText("late title");
+        check(journal.writes == 2);
+        journal.verifyDatabase();
+    }
+
+    static void titleFieldJourney() {
+        NotebookActions owner = new NotebookActions();
+        owner.planner.useDatabase("title-field");
+        owner.planner.parent = new FolderIndex.Folder();
+        owner.edit(Reminder.Kind.TODO, null, owner.planner.parent);
+        TodoEditor editor = owner.todo;
+        editor.fields.get(0).setText("first");
+        check(owner.save() && editor.showing() && editor.item.text.equals("first"));
+        if (!editor.title.text.isEmpty())
+            throw new AssertionError("M258 automatic title on pause must not overwrite the active title field");
+        check(owner.save() && owner.planner.writes == 1);
+        editor.fields.get(0).setText("second");
+        check(owner.save() && editor.title.text.isEmpty() && editor.item.text.equals("first"));
+        check(owner.planner.writes == 2);
+        editor.title.setText("temporary");
+        editor.title.setText("");
+        editor.fields.get(0).setText("third");
+        check(owner.save() && editor.title.text.isEmpty() && editor.item.text.equals("third"));
+        check(owner.planner.writes == 3);
+        owner.planner.existingTitle = "collision";
+        editor.title.setText("collision");
+        check(owner.save() && editor.title.text.equals("collision")
+                && editor.item.text.equals("collision(1)") && editor.draft.title.equals("collision"));
+        check(owner.save() && owner.planner.writes == 4);
+        // No redundant save when the live field differs from the normalized durable clone.
+        editor.dialog.onBackPressed();
+        owner.edit(Reminder.Kind.TODO, editor.item, owner.planner.parent);
+        check(owner.todo.title.text.equals("collision(1)") && owner.planner.writes == 4);
+        // ECMAScript trim excludes ASCII file/group separators; this is not
+        // the original empty-document outcome and invalid content must retain the editor.
+        owner.todo.fields.get(0).setText("\u001c");
+        owner.todo.title.setText("");
+        owner.todo.dialog.onBackPressed();
+        check(owner.todo != null && owner.planner.writes == 4);
+        owner.todo.dialog.negative.click.run();
+        check(owner.todo == null && owner.planner.writes == 4);
+        owner.planner.verifyDatabase();
+    }
+
+    static void effectiveTitleJourney() {
+        for (boolean collision : new boolean[]{false, true}) {
+            NotebookActions owner = new NotebookActions();
+            owner.planner.useDatabase(collision ? "effective-collision" : "effective");
+            owner.planner.parent = new FolderIndex.Folder();
+            if (collision) owner.planner.existingTitle = "Alpha";
+            owner.edit(Reminder.Kind.TODO, null, owner.planner.parent);
+            TodoEditor editor = owner.todo;
+            editor.fields.get(0).setText("Alpha");
+            String durable = collision ? "Alpha(1)" : "Alpha";
+            check(owner.save() && owner.planner.writes == 1 && editor.item.text.equals(durable)
+                    && editor.draft.title.equals("Alpha") && editor.title.text.isEmpty());
+            editor.title.setText("temporary");
+            editor.title.setText("");
+            if (!owner.save() || owner.planner.writes != 1 || !editor.draft.title.isEmpty()
+                    || !editor.title.text.isEmpty() || !editor.item.text.equals(durable))
+                throw new AssertionError("M258 unchanged effective title must not write or resolve the cleared live title");
+            owner.planner.verifyDatabase();
+            owner.activity.density = 2;
+            editor.fields.get(0).lines = 3;
+            check(owner.save() && owner.planner.writes == 1 && editor.draft.title.isEmpty()
+                    && editor.saved.viewport == 320 && editor.saved.rows.get(0).requiredRows == 1);
+            editor.fields.get(0).setText("Beta");
+            owner.planner.stale = true;
+            check(!owner.save() && editor.showing() && editor.draft.title.isEmpty()
+                    && editor.title.text.isEmpty() && editor.fields.get(0).text.equals("Beta")
+                    && owner.planner.writes == 1);
+            owner.planner.verifyDatabase();
+            owner.planner.stale = false;
+            check(owner.save() && owner.planner.writes == 2 && editor.item.text.equals("Beta")
+                    && editor.draft.title.equals("Beta") && editor.title.text.isEmpty());
+            editor.dialog.onBackPressed();
+            owner.edit(Reminder.Kind.TODO, editor.item, owner.planner.parent);
+            check(owner.todo.title.text.equals("Beta") && owner.todo.fields.get(0).text.equals("Beta")
+                    && owner.planner.writes == 2);
+            owner.planner.verifyDatabase();
+            // A nonempty later row with no available first-row title is not
+            // documentEmpty. The existing validation must retain the draft.
+            TodoEditor opened = owner.todo;
+            opened.title.setText("");
+            opened.fields.get(0).setText("");
+            opened.fields.get(0).requestFocus();
+            opened.fields.get(0).editor.action(opened.fields.get(0), 5, null);
+            opened.fields.get(1).setText("later content");
+            opened.dialog.onBackPressed();
+            check(owner.todo == opened && owner.planner.writes == 2
+                    && opened.fields.get(1).text.equals("later content") && opened.title.error != null);
+            opened.dialog.negative.click.run();
+            check(owner.todo == null && owner.planner.writes == 2);
+            owner.planner.verifyDatabase();
+        }
+    }
+
     public static void main(String[] args) {
+        effectiveTitleJourney();
+        titleFieldJourney();
+        noContentJourney();
         keyedJourney();
         if (args.length != 0) {
             // Optionally supply the isolated, locally materialized rules; never print private content.

@@ -175,11 +175,24 @@ but the checked-in script does not establish automatic IME presentation.
 checklist editor with a fixed Back/title toolbar and an editable title
 above the scrolling rows. The centered saved title stays in the protected
 content, not the Window title. Visible Back uses the same guarded save
-and dismiss as Android Back and the existing OK button. A failed save
-keeps the editor open, and Cancel remains the explicit native compatibility
-action for discarding unsaved edits. Paper covers the fixed title and rows
-without a second selection or write. M252, checklist rows, folder identity,
-protected visits and the existing pause/save semantics are unchanged.
+and dismiss as Android Back and the existing OK button. The original
+[requestContent script](../../archived/decoded/assets/note_todo_edit/app.js)
+emits `documentEmpty` when concatenated row contents trim to empty,
+regardless of the editable title or checkmarks. The bridge's
+[documentEmpty callback](../../reference/source/com/mimikko/mimikkoui/note/ui/todo/NoteTodoFragment.java#L255-L260)
+does not write. That result now permits return without creating,
+deleting or replacing a durable checklist; ordinary cover keeps the
+live draft. A nonempty rejected write keeps the editor open, and Cancel
+remains the explicit native compatibility action for discarding unsaved
+edits. The original title watcher and document callback update the mutable
+title model without rewriting its visible field; the database manager can
+uniquify the separate durable copy. The native editor preserves the same
+distinction on pause, including the first-row fallback. Explicitly clearing
+the field without changing the effective saved title/content does not write
+or resolve the cleared live model; the next actual edit may therefore use a
+different first-row fallback. Cold reopening reads the durable title. Paper covers the
+fixed title and rows without a second selection or write. M252, folder
+identity, protected visits and journal validation are unchanged.
 The platform arrow and 48 dp target adapt the donor's 40 dp header.
 
 [Verified, host] The [focused checks](../../tests/ci/test_notebook_editor_return.py)
@@ -187,6 +200,14 @@ first rejected the predecessor's missing fixed header. They now verify
 donor and candidate layout containment and load the actual dialog callback
 against window/view doubles: a failed visible Back keeps the same editor,
 an accepted Back saves and dismisses once, and a retired toolbar is inert.
+The actual checklist callback probe also verifies empty title-only,
+checkbox-only and whitespace returns, a cleared existing checklist reopening
+its previous saved content, and the live/durable title distinction across
+cover, repeated save, intentional clearing and a duplicate-name resolution.
+The host journal double mirrors admitted synthetic writes into disposable
+SQLite files using the journal schema and checks their exact row state
+(including unchanged versions and no empty insert); this is not Android's
+SQLiteDatabase or production codec execution.
 System Back, OK, Cancel, drawer and paper controls remain tested. Native
 IME/show timing, Android-window measurement, scrolling, TalkBack and
 official 2.7.6 comparison are **NOT_RUN**. Compare opening a saved and

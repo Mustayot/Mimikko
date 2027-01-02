@@ -1,5 +1,7 @@
 """Run the M258 editor callbacks with host controls, not a device or a legacy WebView."""
 import hashlib
+import json
+import sys
 from pathlib import Path
 import re
 import shutil
@@ -56,6 +58,10 @@ class ChecklistEntryTest(unittest.TestCase):
         for name in ("TodoEditor", "TodoDocument", "NotebookEditorDialog", "NotebookLockIndex"):
             source = (PLANNER / (name + ".java")).read_text(encoding="utf-8")
             code = code.replace("$" + name, "static " + source[source.index("final class " + name):])
+        index = (PLANNER / "FolderIndex.java").read_text(encoding="utf-8")
+        unique_start = index.index("    static String unique(")
+        unique_end = index.index("\n    }", unique_start) + 6
+        code = code.replace("$UNIQUE", index[unique_start:unique_end])
         actions = (PLANNER / "NotebookActions.java").read_text(encoding="utf-8")
         owns_start = actions.index("    private boolean ownsConfirmation()")
         owns_end = actions.index("\n    }", owns_start) + 6
@@ -64,4 +70,36 @@ class ChecklistEntryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp) / "ChecklistEntryProbe.java"
             probe.write_text(code, encoding="utf-8")
-            subprocess.run(["java", str(probe)], check=True, timeout=30)
+            # Use the real journal schema; the host double's admitted write callback
+            # mirrors synthetic title/row data into one disposable SQLite file per visit.
+            # This is NOT a device SQLiteDatabase or the production TodoCodec.
+            planner_source = (PLANNER / "Planner.java").read_text(encoding="utf-8")
+            declaration = re.search(r'db.execSQL\(("CREATE TABLE entries .*?)\);',
+                                    planner_source, re.S).group(1)
+            schema = "".join(json.loads(value) for value in re.findall(r'"(?:[^"\\]|\\.)*"', declaration))
+            helper = Path(tmp) / "checklist_sqlite.py"
+            helper.write_text("""
+import sqlite3
+import sys
+from pathlib import Path
+
+name, operation, version, title, document = sys.argv[1:]
+version = int(version)
+with sqlite3.connect(Path(__file__).parent / (name + ".sqlite")) as db:
+    if operation == "init":
+        db.execute(SCHEMA)
+    elif operation == "write":
+        if version == 0:
+            db.execute("INSERT INTO entries (id, version, kind, body, due, state, todo_document, note_parent) "
+                       "VALUES (1, 1, 'TODO', ?, 0, 'LOCAL', ?, 17)", (title, document))
+        else:
+            assert db.execute("UPDATE entries SET version=?, body=?, todo_document=? WHERE id=? AND version=?",
+                              (version + 1, title, document, 1, version)).rowcount == 1
+    elif operation == "check":
+        expected = [] if version == 0 else [(1, version, 'TODO', title, document, 17)]
+        assert db.execute("SELECT id,version,kind,body,todo_document,note_parent FROM entries").fetchall() == expected
+    else:
+        raise AssertionError(operation)
+""".replace("SCHEMA", repr(schema)), encoding="utf-8")
+            subprocess.run(["java", "-Dchecklist.sqlite.python=" + sys.executable,
+                            "-Dchecklist.sqlite.helper=" + str(helper), str(probe)], check=True, timeout=30)

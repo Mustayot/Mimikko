@@ -137,7 +137,7 @@ class FeedbackDraftRoute(unittest.TestCase):
                  "private Uri requirePhotoSource(Uri source)", "boolean ownsReview(FeedbackMediaReview review)",
                  "boolean reviewAlbumGranted(FeedbackMediaReview review)", "boolean attachmentAvailable(Uri item)",
                  "private void preparePhotos()", "private Bitmap readMedia(Uri uri, PhotoRead job) throws IOException",
-                 "private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered,\n            Map<Uri, Long> videos)",
+                 "private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered)",
                  "private Bitmap readPhoto(Uri uri, CancellationSignal signal) throws IOException",
                  "private void acceptPhotos(PhotoRead job)", "private static void discardPhotos(Map<Uri, Bitmap> unowned)",
                  "private static void recycleUnowned(Bitmap bitmap)", "private void stopRead()",

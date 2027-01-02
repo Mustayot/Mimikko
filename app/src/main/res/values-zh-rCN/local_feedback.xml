@@ -56,4 +56,5 @@
     <string name="feedback_capture_video">录视频</string>
     <string name="feedback_album_remove">移除</string>
     <string name="feedback_album_camera">相机</string>
+    <string name="feedback_album_inventory_full">当前相册暂存的预览已达上限。请先移除一项，再添加新的照片或视频。</string>
 </resources>

@@ -60,12 +60,14 @@ final class ManagedNotesEnvelopeProbe {
             ByteBuffer.wrap(body).putInt(0x4d4d4403);
             reject(() -> read(packet(body)));
             for (DesktopSnapshot.Options opts : new DesktopSnapshot.Options[] {DesktopSnapshot.Options.EMPTY,
-                    DesktopSnapshot.Options.EMPTY.with(1, 100), DesktopSnapshot.Options.EMPTY.with(32, 1)}) {
+                    DesktopSnapshot.Options.EMPTY.with(1, 100), DesktopSnapshot.Options.EMPTY.with(32, 1),
+                    DesktopSnapshot.Options.EMPTY.with(128,0).with(256,2).with(512,0),
+                    DesktopSnapshot.Options.EMPTY.with(1,100).with(32,1).with(512,0)}) {
                 DesktopSnapshot desktop = new DesktopSnapshot(5, false, opts);
                 DesktopSnapshot combined = DesktopSnapshot.combine(desktop, picture);
                 ManagedBackupCopy plusNotes = new ManagedBackupCopy(combined, notes);
                 byte[] mixed = combined.encode();
-                check(ByteBuffer.wrap(mixed).getInt() == 0x4d4d440b);
+                check(ByteBuffer.wrap(mixed).getInt() == ((opts.mask&896)!=0 ? 0x4d4d440e : 0x4d4d440b));
                 check(ManagedBackupCopy.declaredSections(new ByteArrayInputStream(mixed), mixed.length) == 7);
                 check(Arrays.equals(plusNotes.encode(), read(plusNotes.encode()).encode()));
                 check(Arrays.equals(pixels, read(mixed).desktop.wallpaperBytes()));
@@ -74,6 +76,18 @@ final class ManagedNotesEnvelopeProbe {
                 int oldSignature = opts.mask == 0 ? 4 : opts.mask == 1 ? 6 : 8;
                 ByteBuffer.wrap(legacy).putInt(0x4d4d4400 + oldSignature);
                 reject(() -> read(packet(legacy)));
+                byte[] wrongWebp=Arrays.copyOf(mixed,mixed.length-32);
+                ByteBuffer.wrap(wrongWebp).putInt((opts.mask&896)!=0?0x4d4d440b:0x4d4d440e);
+                reject(()->read(packet(wrongWebp)));
+                if((opts.mask&896)!=0) {
+                    DesktopSnapshot jpeg=DesktopSnapshot.wallpaper(new byte[]{-1,-40,17,18,-1,-39});
+                    ManagedBackupCopy menuJpeg=new ManagedBackupCopy(DesktopSnapshot.combine(desktop,jpeg),notes);
+                    check(Arrays.equals(menuJpeg.encode(),read(menuJpeg.encode()).encode()));
+                    for(int scope=1;scope<=15;scope++) {
+                        ManagedBackupCopy part=plusNotes.select(scope);
+                        check(Arrays.equals(part.encode(),read(part.encode()).encode()));
+                    }
+                }
             }
             reject(() -> DesktopSnapshot.wallpaper(Arrays.copyOf(pixels, pixels.length - 1)));
             byte[] wrong = pixels.clone(); wrong[0] = 0;

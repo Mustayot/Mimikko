@@ -53,6 +53,7 @@ public class SharedPreferences {
 }"""
         probe = """package com.android.launcher3;
 import android.content.SharedPreferences;
+import android.content.Context;
 import java.util.ArrayList;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -60,10 +61,25 @@ import java.util.function.Supplier;
 enum HomeMenuVersion {
     QUICK, SHORTCUT;
     static HomeMenuVersion current=SHORTCUT;
-    static HomeMenuVersion read(SharedPreferences prefs) { return current; }
-    void save(SharedPreferences prefs) { current=this; }
+    static HomeMenuVersion fromValue(int value) { return current; }
+
 }
 
+class Utilities {
+    static SharedPreferences getPrefs(Context c) { return c.prefs; }
+}
+class DesktopSnapshot {
+    static class Options {
+        static final int MENU_VERSION=128, MENU_SPEED=256, MENU_LABELS=512, MENU=896;
+        int value(int field,int fallback) { return fallback; }
+    }
+}
+class DesktopStore {
+    static DesktopSnapshot.Options visual(Context c,int mask) { return new DesktopSnapshot.Options(); }
+    static boolean changeMenuOption(Context c,int field,int before,int value) {
+        throw new AssertionError("edit tip must not write menu option");
+    }
+}
 class EditTipsProbe {
     static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
     static class View {
@@ -123,7 +139,7 @@ class EditTipsProbe {
     private HomeMenuVersion version=HomeMenuVersion.SHORTCUT;
     private final Object content=new Object(), shortcuts=new Object();
     private boolean closing, showing=true;
-    EditTipsProbe(SharedPreferences store) { prefs=new HomeMenuPreferences(store); }
+    EditTipsProbe(SharedPreferences store) { prefs=new HomeMenuPreferences(new Context(store)); }
     void leaveEditor() { editor.closed=true; editor=null; }
     Object openEditorSettings(Runnable ignored) { return null; }
     boolean isShowing() { return showing; }
@@ -184,7 +200,12 @@ class EditTipsProbe {
             root = Path(tmp)
             (root / "SharedPreferences.java").write_text(store)
             (root / "EditTipsProbe.java").write_text(probe)
+            (root / "Context.java").write_text("""package android.content;
+public class Context {
+    public final SharedPreferences prefs;
+    public Context(SharedPreferences prefs) { this.prefs=prefs; }
+}""")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
-                            SRC / "HomeMenuPreferences.java", root / "SharedPreferences.java",
+                            SRC / "HomeMenuPreferences.java", root / "SharedPreferences.java", root / "Context.java",
                             root / "EditTipsProbe.java"], check=True, timeout=30)
             subprocess.run(["java", "-cp", tmp, "com.android.launcher3.EditTipsProbe"], check=True, timeout=20)

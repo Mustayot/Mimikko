@@ -19,7 +19,7 @@ public interface SharedPreferences {
     boolean getBoolean(String key, boolean fallback);
     int getInt(String key, int fallback);
     Editor edit();
-    interface Editor { Editor remove(String key); void apply(); }
+    interface Editor { Editor remove(String key); Editor putInt(String key,int value); void apply(); }
 }""",
     "android/content/ContentProviderClient.java": """package android.content;
 public final class ContentProviderClient implements AutoCloseable {
@@ -148,6 +148,7 @@ class Utilities implements android.content.SharedPreferences {
     public Editor edit() {
         return new Editor() {
             final java.util.Set<String> keys = new java.util.HashSet<>();
+            public Editor putInt(String key,int value) { legacy.put(key,value); return this; }
             public Editor remove(String k) { keys.add(k); return this; }
             public void apply() { for (String k : keys) legacy.remove(k); }
         };
@@ -208,7 +209,9 @@ def sources():
         'SCREEN = "screen",', 'SCREEN = "screen", CELLX = "cellX", CELLY = "cellY", MODIFIED = "modified",')
     settings = settings.replace("CONTAINER_DESKTOP = -100,", "CONTAINER_DESKTOP=-100, CONTAINER_HOTSEAT=-101, ITEM_TYPE_APPLICATION=0,")
     files[package + "LauncherSettings.java"] = settings
-    for name in ("DesktopStore.java", "DesktopIconSizing.java", "DesktopIconPreferences.java", "WallpaperImageFormat.java", "DesktopSnapshot.java", "DesktopLayout.java", "WorkspaceGrid.java",
+    files[package + "R.java"] = """package com.android.launcher3;
+final class R { static final class string { static final int home_menu_old=1, home_menu_new=2; } }"""
+    for name in ("HomeMenuPreferences.java", "HomeMenuVersion.java", "DesktopStore.java", "DesktopIconSizing.java", "DesktopIconPreferences.java", "WallpaperImageFormat.java", "DesktopSnapshot.java", "DesktopLayout.java", "WorkspaceGrid.java",
                  "CompanionBackupTopology.java", "CompanionTopologyActivation.java",
                  "CompanionPageTopology.java", "CompanionPageTopologyStore.java"):
         files[package + name] = (APP / name).read_text()
@@ -324,6 +327,8 @@ class DesktopBackupTopologyTest(unittest.TestCase):
                     db.execute("CREATE TABLE desktop_grid_v1(id,profile)")
                     db.execute("INSERT INTO desktop_grid_v1 VALUES(1,?)", (profile,))
             case("visual-capture", src)
+            case("menu-absent", opened("menu-absent"))
+            case("menu-malformed", opened("menu-malformed"))
             menu_source = opened("menu-source")
             menu_target = opened("menu-target", "parked")
             menu_failed = opened("menu-failed", "parked")

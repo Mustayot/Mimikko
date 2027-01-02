@@ -132,6 +132,9 @@ public final class DesktopStore {
                             || bit == Options.MENU_LABELS;
                     int value = toggle
                             ? (prefs.getBoolean(key, false) ? 1 : 0) : prefs.getInt(key, -1);
+                    // Historical menu renderer treats a non-one integer as Old.
+                    // Keep that local rendering fallback but refuse to export it.
+                    if (renderOnly && bit == Options.MENU_VERSION && value != 1) value = 0;
                     result = result.with(bit, value);
                 } catch (ClassCastException | IllegalArgumentException invalid) {
                     if (!renderOnly) throw invalid; // Do not export a guessed value.
@@ -239,26 +242,30 @@ public final class DesktopStore {
     static boolean changeMenuOption(Context context, int field, int before, int value) {
         if (field != Options.MENU_VERSION && field != Options.MENU_SPEED
                 && field != Options.MENU_LABELS) return false;
-        DesktopStore store = new DesktopStore(context);
-        int changed = 0;
-        store.db.beginTransaction();
         try {
-            Options now = store.readOptions(Options.MENU, true);
-            int actual = now.value(field, field == Options.MENU_SPEED ? 0 : 1);
-            if (actual != before || actual == value || (field != Options.MENU_VERSION
-                    && now.value(Options.MENU_VERSION, 1) != 1)) return false;
-            changed = store.writeOptions(Options.EMPTY.with(field, value), now);
-            store.db.setTransactionSuccessful();
+            DesktopStore store = new DesktopStore(context);
+            int changed;
+            store.db.beginTransaction();
+            try {
+                Options now = store.readOptions(Options.MENU, true);
+                int actual = now.value(field, field == Options.MENU_SPEED ? 0 : 1);
+                if (actual != before || actual == value || (field != Options.MENU_VERSION
+                        && now.value(Options.MENU_VERSION, 1) != 1)) return false;
+                changed = store.writeOptions(Options.EMPTY.with(field, value), now);
+                store.db.setTransactionSuccessful();
+            } finally {
+                store.db.endTransaction();
+            }
+            if (changed != 0) {
+                invalidateOptions();
+                store.retireLegacy(changed);
+            }
+            return changed != 0;
         } catch (IOException | RuntimeException failure) {
-            return false;
-        } finally {
-            store.db.endTransaction();
-        }
-        if (changed != 0) {
+            // Re-read on failure; do not present a speculative or ambiguous commit.
             invalidateOptions();
-            store.retireLegacy(changed);
+            return false;
         }
-        return changed != 0;
     }
 
     /** Read/write the drawer's single shared width; never read Home grid dimensions here. */

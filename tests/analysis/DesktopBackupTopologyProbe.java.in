@@ -101,11 +101,43 @@ public final class DesktopBackupTopologyProbe {
                     companion = DesktopSnapshot.Options.COMPANION_SCROLL;
             DesktopSnapshot.Options empty = DesktopSnapshot.Options.EMPTY;
             switch (args[0]) {
+                case "menu-absent":
+                    HomeMenuPreferences defaults = new HomeMenuPreferences(context);
+                    check(defaults.version() == HomeMenuVersion.SHORTCUT && defaults.speed() == 0
+                            && defaults.showsLabels() && store.scan(SETTINGS).local.options.mask == 0,
+                            "render defaults must not create stored options");
+                    check(defaults.choose(HomeMenuPreferences.Pick.VERSION,1,0) == HomeMenuPreferences.Result.CHANGED
+                            && defaults.choose(HomeMenuPreferences.Pick.VERSION,0,1) == HomeMenuPreferences.Result.CHANGED
+                            && defaults.choose(HomeMenuPreferences.Pick.SPEED,0,2) == HomeMenuPreferences.Result.CHANGED
+                            && defaults.choose(HomeMenuPreferences.Pick.SPEED,2,0) == HomeMenuPreferences.Result.CHANGED
+                            && defaults.setLabels(false) && defaults.setLabels(true), "explicit menu edits");
+                    DesktopSnapshot explicitMenu = store.scan(SETTINGS).local;
+                    check(explicitMenu.options.mask == 896 && explicitMenu.options.value(128,-1)==1
+                            && explicitMenu.options.value(256,-1)==0 && explicitMenu.options.value(512,-1)==1,
+                            "explicit defaults must be captured, unlike rendered defaults");
+                    break;
+                case "menu-malformed":
+                    Utilities.legacy.put("home.menu.version.v1",7);
+                    Utilities.legacy.put("home.menu.speed.v1","bad");
+                    Utilities.legacy.put("home.menu.labels.v1","bad");
+                    HomeMenuPreferences invalidMenu = new HomeMenuPreferences(context);
+                    check(invalidMenu.version()==HomeMenuVersion.QUICK && invalidMenu.speed()==0
+                            && invalidMenu.showsLabels(),"legacy non-one integer still renders Old");
+                    denied("Invalid local desktop option", () -> store.scan(SETTINGS));
+                    check(Utilities.legacy.size()==3,"invalid backup capture mutated legacy prefs");
+                    check(invalidMenu.choose(HomeMenuPreferences.Pick.VERSION,0,1) == HomeMenuPreferences.Result.CHANGED
+                            && invalidMenu.version()==HomeMenuVersion.SHORTCUT,"explicit valid choice repairs only version");
+                    denied("Invalid local desktop option", () -> store.scan(SETTINGS));
+                    break;
                 case "menu-capture":
                     Utilities.legacy.put("home.menu.version.v1", 0);
                     Utilities.legacy.put("home.menu.speed.v1", 2);
                     Utilities.legacy.put("home.menu.labels.v1", false);
                     Utilities.legacy.put("home.menu.edit-tips.v1", 3);
+                    HomeMenuPreferences fromOld = new HomeMenuPreferences(context);
+                    check(fromOld.version() == HomeMenuVersion.QUICK
+                            && fromOld.speed() == 0 && fromOld.showsLabels(),
+                            "Old menu must hide dormant New options");
                     DesktopSnapshot menuCapture = store.scan(SETTINGS).local;
                     check(menuCapture.options.mask == 896
                             && menuCapture.options.value(128, -1) == 0
@@ -133,12 +165,28 @@ public final class DesktopBackupTopologyProbe {
                             && Utilities.legacy.containsKey("home.menu.edit-tips.v1"), "restore lost menu or unrelated tips");
                     check(store.apply(menu, store.previewRestore(menu)) == DesktopStore.RestoreChange.NO_CHANGE,
                             "identical menu restore should not rewrite");
+                    HomeMenuPreferences restored = new HomeMenuPreferences(context);
+                    check(restored.version() == HomeMenuVersion.QUICK
+                            && restored.speed() == 0 && restored.showsLabels(), "restored Old runtime");
+                    check(restored.choose(HomeMenuPreferences.Pick.VERSION, 0, 1)
+                            == HomeMenuPreferences.Result.CHANGED
+                            && restored.version() == HomeMenuVersion.SHORTCUT
+                            && restored.speed() == 2 && !restored.showsLabels(),
+                            "returning to New must reveal restored animation speed and labels");
+                    check(restored.choose(HomeMenuPreferences.Pick.VERSION, 0, 1)
+                            == HomeMenuPreferences.Result.CLOSE, "stale version row wrote");
+                    check(restored.choose(HomeMenuPreferences.Pick.VERSION, 1, 0)
+                            == HomeMenuPreferences.Result.CHANGED, "switch back to Old");
+                    check(!DesktopStore.changeMenuOption(context, 256, 2, 1)
+                            && !restored.setLabels(false), "hidden controls wrote in Old");
                     break;
                 case "menu-cold":
                     Utilities.legacy.put("home.menu.version.v1", 1);
                     Utilities.legacy.put("home.menu.speed.v1", 0);
                     Utilities.legacy.put("home.menu.labels.v1", true);
-                    check(DesktopStore.option(context, 128, -1) == 0
+                    HomeMenuPreferences coldMenu = new HomeMenuPreferences(context);
+                    check(coldMenu.version() == HomeMenuVersion.QUICK
+                            && coldMenu.speed() == 0 && coldMenu.showsLabels()
                             && DesktopStore.option(context, 256, -1) == 2
                             && DesktopStore.option(context, 512, -1) == 0, "stale prefs replayed after cold reopen");
                     DesktopSnapshot oldMenu = read("visual.mmd");
@@ -165,6 +213,9 @@ public final class DesktopBackupTopologyProbe {
                             && DesktopStore.option(context, 128, -1) == 1
                             && DesktopStore.option(context, 256, -1) == 0
                             && DesktopStore.option(context, 512, -1) == 1, "rollback partially overwrote menu");
+                    HomeMenuPreferences failedEdit = new HomeMenuPreferences(context);
+                    check(!failedEdit.setLabels(false) && failedEdit.showsLabels()
+                            && Utilities.legacy.size() == 3, "failed native menu edit published changed labels");
                     break;
                 case "lab-capture":
                     // Existing M166 stored these booleans independently of the backup owner.

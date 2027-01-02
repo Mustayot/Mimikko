@@ -333,7 +333,10 @@ public final class NotesBackupProbe extends Instrumentation {
         View external=await(this::page,v->v instanceof Button && string("snapshot_new_destination").contentEquals(((Button)v).getText()));
         check(ui(()->!external.isEnabled()));
         stage="cancel-create";reviewCreate();click(this::page,v->v instanceof Button && v.isEnabled() && page.getString(android.R.string.cancel).contentEquals(((Button)v).getText()));
-        await(this::page,button("snapshot_save_device"));check(ui(()->{List<View> found=new ArrayList<>();scan(page(),textAny(string("notes_backup_save_here")),found);return found.isEmpty();}));
+        await(this::page,button("snapshot_save_device"));
+        // Both ordinary and protected review use the same localized caption. After cancellation
+        // there must be exactly one visible Save, the ordinary form, with secure review retired.
+        check(ui(()->{List<View> found=new ArrayList<>();scan(page(),textAny(string("notes_backup_save_here")),found);return found.size()==1&&found.get(0).isEnabled()&&(page.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)==0;}));
         finishPage();page=shelf;see(string("snapshot_device_empty"));
         stage="save-notes";child(button("desktop_save"));write((EditText)await(this::page,idIs("snapshot_new_name")),NAME);
         setBox("snapshot_home",false);setBox("snapshot_settings",false);setBox("snapshot_notes",true);setBox("snapshot_wallpaper",false);

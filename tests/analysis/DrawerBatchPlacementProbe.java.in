@@ -121,7 +121,10 @@ $ITEM
             return new FolderIcon();
         }
     }
-    static final class R { static final class layout { static final int folder_icon = 1; } }
+    static final class R {
+        static final class layout { static final int folder_icon = 1; }
+        static final class string { static final int desktop_folder_default = 1; }
+    }
     static final class CellLayout {
         final View occupied = new View();
         boolean full;
@@ -171,6 +174,7 @@ $OCCUPANCY
         final ModelWriter writer = new ModelWriter(this);
         long eligible = 0;
         Runnable duringInflation;
+        String getString(int id) { return "Default folder"; }
         long drawerBatchScreen() { return eligible; }
         Workspace getWorkspace() { return workspace; }
         ModelWriter getModelWriter() { return writer; }
@@ -194,6 +198,37 @@ $OCCUPANCY
     final Predicate<AppInfo> exactLaunchable = app -> launchable && !unavailableApps.contains(app.key());
     int closed;
     final Runnable closeDrawer = () -> closed++;
+    DrawerBatchSelection selection;
+    CellLayout page;
+    long screen;
+    Object carry;
+    int refusals;
+    final Map<AppInfo, String> entryKeys = new HashMap<>();
+    static final class Header {
+        String title = "Named";
+        int leaves;
+        String folderTitle() { return title; }
+        void leave() { leaves++; }
+    }
+    final Header header = new Header();
+    Runnable duringDismiss;
+    void refreshRows() {
+        if(duringDismiss != null) {
+            Runnable callback = duringDismiss;
+            duringDismiss = null;
+            callback.run();
+        }
+    }
+    void unavailable() { refusals++; }
+
+    void choose(boolean folder) {
+        screen = 0;
+        page = home.workspace.page;
+        selection = folder ? DrawerBatchSelection.folder(3, 2) : new DrawerBatchSelection(3);
+        selection.toggle("a");
+        selection.toggle("a/work");
+    }
+
 
 $DRAWER
 
@@ -270,7 +305,75 @@ $DRAWER
         System.out.println("Explicit selected pinned copies: native Add/Folder, retained original dock and unique IDs PASS");
     }
 
+    static void confirmationReturn() {
+        for (boolean folder : new boolean[]{false, true}) {
+            for (boolean classic : new boolean[]{false, true}) {
+                var full = new DrawerBatchPlacementProbe();
+                full.classicPlacement = classic;
+                full.choose(folder);
+                full.page.full = true;
+                full.confirm();
+                check(full.closed == 1 && !full.active() && full.header.leaves == 1
+                        && full.home.writer.tasks.isEmpty(), "Owned full-page Confirm must return Home with no write");
+                full.confirm();
+                check(full.closed == 1 && full.home.writer.tasks.isEmpty(), "duplicate Confirm cannot return or write again");
+
+                var missing = new DrawerBatchPlacementProbe();
+                missing.classicPlacement = classic;
+                missing.choose(folder);
+                missing.unavailableApps = Set.of("a/work");
+                missing.confirm();
+                check(missing.closed == 1 && !missing.active() && missing.home.writer.tasks.isEmpty(),
+                        "Owned withdrawn-app Confirm returns Home without a partial write");
+
+                var stale = new DrawerBatchPlacementProbe();
+                stale.classicPlacement = classic;
+                stale.choose(folder);
+                stale.home.workspace.page = new CellLayout();
+                stale.confirm();
+                check(stale.closed == 0 && !stale.active() && stale.home.writer.tasks.isEmpty(),
+                        "Rebound page must not receive old Confirm dismissal or placement");
+
+                var good = new DrawerBatchPlacementProbe();
+                good.classicPlacement = classic;
+                good.choose(folder);
+                good.confirm();
+                good.confirm();
+                check(good.closed == 1 && !good.active() && good.home.writer.tasks.size() == 1,
+                        "Successful Confirm still queues precisely one transaction and closes once");
+                good.home.writer.drain();
+                check(good.home.resolver.transactions.getFirst().size() == (folder ? 3 : 2),
+                        "Successful Confirm keeps the complete selected batch");
+            }
+        }
+        var late = new DrawerBatchPlacementProbe();
+        late.choose(false);
+        var current = late.page;
+        late.home.duringInflation = () -> current.full = true;
+        late.confirm();
+        check(late.closed == 1 && late.home.writer.tasks.isEmpty(), "Late inflation occupancy returns without write");
+        var replaced = new DrawerBatchPlacementProbe();
+        replaced.choose(false);
+        replaced.duringDismiss = () -> replaced.home.workspace.page = new CellLayout();
+        replaced.confirm();
+        check(replaced.closed == 0 && replaced.home.writer.tasks.isEmpty(),
+                "Synchronous page replacement during presentation reset must not close replacement");
+        var next = new DrawerBatchPlacementProbe();
+        next.choose(false);
+        next.duringDismiss = () -> next.choose(true);
+        next.confirm();
+        check(next.closed == 0 && next.active() && next.home.writer.tasks.isEmpty(),
+                "A newly owned drawer visit must not be consumed by the old confirmation");
+        var lost = new DrawerBatchPlacementProbe();
+        lost.choose(false);
+        lost.home.duringInflation = () -> lost.home.workspace.page = new CellLayout();
+        lost.confirm();
+        check(lost.closed == 0 && lost.home.writer.tasks.isEmpty(), "Lost inflation ownership must not close replacement");
+        System.out.println("Confirmation return: occupied/withdrawn/success and replacement owner controls PASS");
+    }
+
     public static void main(String[] args) {
+        confirmationReturn();
         explicitPinnedPlacement();
         var f = new DrawerBatchPlacementProbe();
         var page = f.home.workspace.page;

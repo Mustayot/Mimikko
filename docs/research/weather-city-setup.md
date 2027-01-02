@@ -203,25 +203,60 @@ an independent trailing `a37` decoration. The tall
 [m3 layout](../../archived/decoded/res/layout/m3.xml) fits `a46` under
 the text with the original pink tint.
 
-[Provisional, local Classic only] The isolated debug profile registers
-only the two exact archived picker images with both matching providers.
-They are static picker thumbnails, not actual weather or installed widget
-content. The generated metadata adds only `previewImage` to the maintained
-provider file; it takes the current size, resize, binding and initial-layout
-attributes unchanged. Both live layouts remain byte-identical to stock;
-no weather data, location, network, permission or update path is added.
-When either preview is missing, both components stay stock. Corrupt or
-unexpected supplied preview bytes reject the opt-in projection.
+[Provisional, local Classic only] The isolated debug profile registers the two
+exact archived picker images with both matching providers. They are static
+picker thumbnails, not observations. Provider metadata still differs only by
+`previewImage`; sizing, resize, binding and initial-layout attributes stay
+unchanged. Independently pin the retained live artwork `a37` and `a46` together
+before enabling either decoration. Missing live inputs preserve plain widgets;
+invalid supplied bytes fail before publishing projected resources.
 
-**Live decoration deferred.** Do not infer spare space from a phone
-width class or the current new-placement policy: existing saved widgets
-can be narrower. At the maintained 250-dp horizontal metadata width the
-stock 3:2 live columns leave 114 dp for the left column after the 12-dp
-outer and 48-dp panel padding. A third 1.5-weight art slot would leave
-87.7 dp, less than even the measured 89.65-dp default `23:59`.
-The tall stock text column loses 6 dp to horizontal padding, and `a46`
-has opaque marks across the center where live labels can appear.
-Neither proposed live decoration has a verified nonoverlap region.
+The maintained horizontal live layout retains the two original text columns
+in a 3:2 allocation alongside a separate conditional 96 × 84-dp artwork slot
+and 4-dp margin. The donor's `RoundedImageView` has `ro/rq=36dp` for the
+physical top-right and bottom-right corners. In LTR the rounded image reaches
+the panel's trailing edge; the actual fixed slot must fit (at least 98-dp
+reported height including outer padding and rounding slack). Decode the
+unchanged pinned 287 × 250 a37 without density scaling, fit-center it into
+the slot's actual pixel dimensions, and apply the two physical-right arcs
+with fractional edge coverage. Only a successfully masked bitmap is assigned
+to the otherwise source-less ImageView. If the bitmap cannot be produced,
+density exceeds the bounded render range, or direction is RTL, keep the
+plain widget. RTL is deliberately unqualified because a logical trailing
+placement would move the donor's physically right-rounded image to the left;
+do not invent a mirrored asset. Its live day/night palette, current-city selection, date, weekday
+and truthful offline status still use existing paths. The centered tall
+decorated alternative uses the actual pink-tinted `a46`, not its thumbnail.
+At 108 × 328 dp its top and bottom label bands (62–121 and 195–265 dp) fit
+inside the verified wholly transparent alpha rows 144–291 and 463–640 of the
+258 × 785 donor, allowing for scaling and a filtering margin. The tall city
+control keeps a 48-dp target. No original forecast icon or temperature is
+invented to populate the missing weather middle row.
+
+Artwork is eligible only using this installed widget's minimum width and
+height reported by AppWidget options, not the app's display width or grid
+span. Detached native TextViews from the matching layout measure the actual
+configured font and localized time, date and weekday patterns, current city
+(or picker label) and offline status, checking the maximum full time widths
+and native representative glyph heights. Reuse at most two invariant clock
+metric receipts under the exact copied application resource configuration,
+density, default locale and date/weekday patterns. Do not retain Views,
+current city/status dimensions or fit decisions; every size, font, locale
+or selection change requalifies the current widget. The fit checks use the layout's
+padding, allocation and transparent intervals; no labels are hidden,
+abbreviated or shrunk to admit the art. Unknown options, old and narrow
+placements, unsafe fonts or long labels fall back to the plain layout. An
+options change and hosted configuration/locale refresh re-evaluate the
+presentation without writing city/revision or replacing the existing picker
+capability. Ordinary builds remain plain. The old minimum-width hint is not
+a declaration that the decorated variant fits.
+
+Prior rejected model (retained as historical comparison): at the maintained
+250-dp width the old 3:2 columns left 114 dp for the left group after 60 dp
+padding. A naïve third 1.5-weight art slot left 87.7 dp, below the measured
+89.65-dp default `23:59`. The tall 56-dp hint similarly did not guarantee
+legibility. The new fit guard does not claim to fix every plain-layout
+clipping case.
 
 [Host model, not Android measurement] This reproduces the text-only
 minimum widths (dp, rounded up) with local Roboto Regular and Pillow;
@@ -238,19 +273,34 @@ for scale in (1, 1.25):
     print(scale, ceil(60 + w(36) * 5 / 3), ceil(60 + w(36) * 6.5 / 3), ceil(6 + w(24)))
 ```
 
-Results are horizontal stock **210/247 dp**, rejected third-slot
-model **255/303 dp**, and tall stock **66/81 dp**, at default and
-125% font sizes. The tall 56-dp metadata hint is not proof that it
-fits that text. This preview change preserves, rather than purports to
-fix, all existing live text geometry and night colors.
+Results were horizontal stock **210/247 dp**, rejected third-slot model
+**255/303 dp**, and tall stock **66/81 dp**, at default and 125% font sizes.
 
-[Verified, host] `python3 -m unittest discover -s tests/ci -p test_local_weather_clock_art.py`
-executes the production projection on both exact retained resources.
-It verifies no live layout files are generated, exact attribute retention
-(including native cell size and resize settings), partial fallback, and
-invalid-input rejection. Ordinary, Settings preview and fixture builds
-do not project these inputs. Android resource linking, actual picker
-rendering and paired 2.7.6 remain **NOT_RUN**.
+[Verified, host] The same Roboto Regular measurement for the new layout
+(English picker label, all 1440 times, leap-year short dates, seven weekdays,
+offline label) yields horizontal lower bounds of 347.12 dp and 392.65 dp at
+default and 125% scale, respectively. Tall top-line heights sum to 53.93 and
+67.42 dp, so default scale fits the 57-dp effective top budget, but 125% does
+not. These measurements are host approximations, not Android pixels.
+
+[Verified, host] The exact parent projection omitted both live resources.
+The [projection controls](../../tests/ci/test_local_weather_clock_art.py)
+check both archived PNGs byte-for-byte, alias registration, layout region
+relationships, unchanged provider metadata, partial fallback and corrupted
+live inputs. The [actual receiver host probe](../../tests/ci/test_weather_clock.py)
+executes options-change/hosted refresh, roomy versus old/tight/font cases,
+bitmap failure, short slot and RTL refusal, tall and horizontal switches,
+picker/revision continuity and existing day/night/ownership controls with
+synthetic Android options and font dimensions (134 controls, plus 133 pending
+drop controls). The actual [production pixel mask](../../app/src/main/java/org/mimikko/launcher/assistant/WeatherClockCornerMask.java)
+run on the pinned donor using host ImageIO scaling detects 2,349 opaque
+pixels outside each arc at 3× density before clipping, and removes all
+qualified outside pixels while retaining physical-left and interior pixels
+and antialiasing the edge. The five densities 1, 1.5, 2, 3 and 4 all pass.
+Both complete weather test modules pass (13 tests). Scoped Android API
+signature compilation covers the actual native measurement, mask and
+receiver; native measurement execution, resource linking, installed
+bitmap/text layout and paired 2.7.6 are **NOT_RUN**.
 
 ## Browse, search and return
 

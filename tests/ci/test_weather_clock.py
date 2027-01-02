@@ -30,8 +30,14 @@ class WeatherClockTest(unittest.TestCase):
         self.assertIsNone(provider.get(A + "targetCellWidth"))
         self.assertIsNone(provider.get(A + "targetCellHeight"))
         layout = ET.parse(MAIN / "res/layout/weather_clock.xml").getroot()
+        art, = layout.findall(".//ImageView")
+        self.assertEqual({A + "id": "@+id/weather_clock_decoration", A + "layout_width": "96dp",
+                          A + "layout_height": "84dp", A + "layout_marginStart": "4dp",
+                          A + "scaleType": "fitCenter", A + "importantForAccessibility": "no",
+                          A + "visibility": "gone"}, art.attrib)
         for item in layout.iter():
-            self.assertIn(item.tag, ("LinearLayout", "TextClock", "TextView"))
+            if item is not art:
+                self.assertIn(item.tag, ("LinearLayout", "TextClock", "TextView"))
         clocks = layout.findall(".//TextClock")
         self.assertEqual(3, len(clocks))
         for item in clocks:
@@ -155,6 +161,9 @@ class Weekdays {
 
     def test_widget_ownership(self):
         probe = (ROOT / "tests/analysis/WeatherClockProbe.java.in").read_text()
+        fit = (JAVA / "WeatherClockDecoration.java").read_text()
+        start = fit.index("    static boolean fitsMeasured(")
+        probe = probe.replace("$FIT", fit[start:fit.index("\n    }", start) + 6])
         browser = (JAVA / "WeatherCityBrowser.java").read_text()
         start = browser.index("    static String label(")
         probe = probe.replace("$LABEL", browser[start:browser.index("\n    }", start) + 6])

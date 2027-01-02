@@ -7,6 +7,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import com.android.launcher3.R;
@@ -134,6 +136,14 @@ public class WeatherClock extends AppWidgetProvider {
         }
     }
 
+    @Override public void onAppWidgetOptionsChanged(Context context, AppWidgetManager manager,
+            int id, Bundle options) {
+        Form form = receiverForm();
+        if ((form != Form.HORIZONTAL && form != Form.TALL) || installedForm(context, id) != form) return;
+        String revision = form.store(context).getString("revision:" + id, null);
+        if (current(context, id, revision, form)) render(context, id, revision, form, options, true);
+    }
+
     /** Only the foreground picker can supply a current, exact city from its own index. */
     static boolean select(Context context, int id, String revision, WeatherCityIndex.City city) {
         Form form = installedForm(context, id);
@@ -147,19 +157,48 @@ public class WeatherClock extends AppWidgetProvider {
     }
 
     private static void render(Context context, int id, String revision, Form form) {
+        render(context, id, revision, form, AppWidgetManager.getInstance(context).getAppWidgetOptions(id), false);
+    }
+
+    private static void render(Context context, int id, String revision, Form form, Bundle options,
+            boolean preservePicker) {
         boolean chinese = "zh".equals(context.getResources().getConfiguration()
                 .getLocales().get(0).getLanguage());
         String city = form.store(context).getString((chinese ? "city:" : "label:") + id, null);
-        RemoteViews layout = new RemoteViews(context.getPackageName(), form.layout);
+        String label = city == null ? context.getString(R.string.weather_select_city) : city;
+        boolean decorated = (form == Form.HORIZONTAL || form == Form.TALL)
+                && WeatherClockDecoration.fits(context, options, form == Form.TALL, label);
+        RemoteViews layout = new RemoteViews(context.getPackageName(),
+                form == Form.TALL && decorated ? R.layout.weather_clock_tall_art : form.layout);
         if (form == Form.HORIZONTAL) {
             appearance(layout, nightAt(System.currentTimeMillis(), TimeZone.getDefault()));
+            var landscape = decorated ? WeatherClockDecoration.landscape(context) : null;
+            if (landscape != null)
+                layout.setImageViewBitmap(R.id.weather_clock_decoration, landscape);
+            int pad = WeatherClockDecoration.panelPadding(context);
+            layout.setViewPadding(R.id.weather_clock_panel, pad, 0, landscape != null ? 0 : pad, 0);
+            layout.setViewVisibility(R.id.weather_clock_decoration, landscape != null ? View.VISIBLE : View.GONE);
         }
-        layout.setTextViewText(R.id.weather_clock_city,
-                city == null ? context.getString(R.string.weather_select_city) : city);
-        PendingIntent picker = PendingIntent.getActivity(context, id, picker(context, id, revision),
+        layout.setTextViewText(R.id.weather_clock_city, label);
+        Intent route = picker(context, id, revision);
+        PendingIntent picker = preservePicker ? PendingIntent.getActivity(context, id, route,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_NO_CREATE) : null;
+        if (picker == null) picker = PendingIntent.getActivity(context, id, route,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT);
         layout.setOnClickPendingIntent(form.pickerView, picker);
         AppWidgetManager.getInstance(context).updateAppWidget(id, layout);
+    }
+
+    static void refreshHostedDecoration(Context context, int[] hosted) {
+        if (!WeatherClockDecoration.available(context)) return;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        for (int id : hosted) {
+            Form form = installedForm(context, id);
+            if (form != Form.HORIZONTAL && form != Form.TALL) continue;
+            String revision = form.store(context).getString("revision:" + id, null);
+            if (current(context, id, revision, form))
+                render(context, id, revision, form, manager.getAppWidgetOptions(id), true);
+        }
     }
 
     // L3 LauncherWeatherTimePlugin.avF uses the device civil hour, not the selected city.

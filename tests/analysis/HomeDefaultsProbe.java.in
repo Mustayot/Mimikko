@@ -261,12 +261,36 @@ final class HomeDefaultsProbe {
         }
     }
 
+    static void overlappingPresets(boolean tablet) {
+        Context home = new Context();
+        String preset = ClassicPresets.GROUPS[0][0];
+        ComponentName component = ComponentName.unflattenFromString(preset);
+        home.add(component.getPackageName(), component.name(), true);
+        String second = ClassicPresets.GROUPS[0][1];
+        ComponentName other = ComponentName.unflattenFromString(second);
+        home.add(other.getPackageName(), other.name(), false);
+        home.add("example.residual", "Main", true);
+        home.packages.add(tablet ? "email" : "dial", component.getPackageName(), "ActionA", true, true);
+        home.packages.add("messaging", component.getPackageName(), "ActionB", true, true);
+        StarterLayout actual = HomeDefaults.load(home, 1,
+                new InvariantDeviceProfile(tablet ? 7 : 5, tablet ? 3 : 2));
+        check(actual != null, "readable profile");
+        check(actual.dock.size() == 2 && preset.equals(actual.dock.get(0))
+                && preset.equals(actual.dock.get(1)), "independent XML role ranks were collapsed");
+        check(actual.groups.size() == 1 && actual.groups.get(0).position == 0
+                && actual.groups.get(0).members.equals(List.of(preset, second))
+                && actual.groups.get(0).needsFolder(), "explicit XML folder child was lost");
+        check(actual.system.members.equals(List.of("example.residual/Main")),
+                "already placed components were repeated by residual system folder");
+    }
+
     public static void main(String[] args) {
         switch (args[0]) {
             case "phone" -> phoneDock();
             case "dial" -> dialFallback();
             case "browser" -> browserFallback();
             case "controls" -> ambiguousAndUnavailable();
+            case "overlap" -> overlappingPresets("tablet".equals(args[1]));
             case "transition" -> transition(args[1], args[2]);
             default -> throw new IllegalArgumentException(args[0]);
         }

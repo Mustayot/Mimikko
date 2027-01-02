@@ -149,8 +149,8 @@ if (classic) {
     }
 }
 
-// Original Weather & Time picker previews only. The debug copies preserve provider sizing
-// and do not override live layouts, whose text must still fit existing saved widget sizes.
+// Pinned local Classic Weather & Time previews and separately qualified live artwork.
+// Provider sizing stays unchanged, including existing saved widget options.
 if (classic) {
     def clockProjection = rootProject.file('tools/build/PrepareWeatherClockArt.java')
     def windows = System.getProperty('os.name').toLowerCase(Locale.ROOT).startsWith('windows')

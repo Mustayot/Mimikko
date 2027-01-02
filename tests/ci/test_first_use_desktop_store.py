@@ -171,7 +171,7 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
                 cwd=work, capture_output=True, text=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             for scenario in ("recovery", "full", "zero", "rollback", "nonclassic", "partner",
-                             "populated", "explicit", "defer"):
+                             "populated", "explicit", "defer", "overlap"):
                 with self.subTest(scenario=scenario):
                     self.run_scenario(work, java, scenario)
 
@@ -275,7 +275,7 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
             marker = db.execute("SELECT 1 FROM sqlite_master WHERE name='desktop_first_creation_v1'"
                                 " AND type='table'").fetchone()
             self.assertEqual(marker, (1,) if scenario in ("rollback", "defer") else None)
-            if scenario in ("full", "zero"):
+            if scenario in ("full", "zero", "overlap"):
                 self.assertEqual(db.execute("SELECT * FROM desktop_grid_v1").fetchall(), [(1, 2)])
             elif scenario in ("recovery", "partner"):
                 self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='desktop_grid_v1'")
@@ -297,6 +297,19 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
                     for i, name in enumerate(("EMAIL", "MUSIC", "GALLERY"))
                 ])
                 db.execute("UPDATE favorites SET cellY=3 WHERE _id=805")
+            elif scenario == "overlap":
+                self.assertEqual(pages, [(0, 0), (81, 1)])
+                self.assertEqual(len(items), 7)
+                shared = items[0][8]
+                self.assertEqual(items[:2], [
+                    (19, -101, rank, rank, 0, 1, 1, rank, shared, None) for rank in (0, 1)])
+                self.assertEqual(items[2][:8], (19, -100, 81, 0, 0, 1, 1, 0))
+                self.assertEqual(items[3][:9], (19, 803, 0, 0, 0, 1, 1, 0, shared))
+                self.assertEqual(items[4][:8], (19, 803, 0, 1, 0, 1, 1, 1))
+                self.assertNotEqual(items[4][8], shared)
+                self.assertEqual(items[5], (19, -100, 81, 1, 0, 1, 1, 0, None, "System apps"))
+                self.assertEqual(items[6], (19, 806, 0, 0, 0, 1, 1, 0, "fixture/RESIDUAL", None))
+                db.execute("UPDATE favorites SET cellY=3 WHERE _id=803")
             elif scenario == "zero":
                 self.assertEqual(pages, [(0, 0)])
                 self.assertEqual(items, [])
@@ -318,6 +331,11 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM favorites").fetchone(), (16,))
                 self.assertIsNone(db.execute(
                     "SELECT 1 FROM sqlite_master WHERE name='desktop_first_creation_v1'").fetchone())
+        if scenario == "overlap":
+            self.run_probe(args, "stale")
+            with sqlite3.connect(path) as db:
+                self.assertEqual(db.execute("SELECT cellY FROM favorites WHERE _id=803").fetchone(), (3,))
+                self.assertEqual(db.execute("SELECT COUNT(*), COUNT(DISTINCT _id) FROM favorites").fetchone(), (7, 7))
         if scenario == "full":
             # The workspace commit could outlive the preference clear during process death.
             self.run_probe(args, "stale")

@@ -60,6 +60,43 @@ browser fallbacks, and keeps ties, locked profiles and the drawer rank separate.
 Installed PackageManager, cold SQLite binding and paired official 2.7.6 **NOT_RUN**
 for this probe.
 
+### Preserve separate explicit placement of one launchable component
+
+[Verified, L3 static] In n/o, each resolve group has its own dock rank. The
+[meta-favorite parser](../../archived/decoded/smali/com/android/launcher3/j%24a.smali)
+calls the shared [favorite writer](../../archived/decoded/smali/com/android/launcher3/f.smali#L955-L1050)
+after resolving a package launch intent; that writer allocates a new row ID for
+each insertion. An exact F component in the
+[custom folder-app parser](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/a%24a.smali)
+also reaches this writer. The
+[provider](../../archived/decoded/smali/com/android/launcher3/LauncherProvider.smali#L157-L190)
+requires an item ID and inserts the values without a component-wide precheck.
+Only the later [residual system-app pass](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/f.smali#L116-L195)
+collects model component identities to exclude already represented apps.
+
+[Provisional] A multifunction app may match two distinct dock roles, or a dock
+role and an exact F member. The seed now retains each explicit XML placement,
+including the original F folder's children and rank. Only residual system
+selection suppresses a component already selected. This is first-use only;
+manual drawer pin admission and unrelated existing layouts are unchanged.
+All explicit custom profiles select j/k (both n), while the display fallback
+m.xml selects j/k with five ranks or l with seven; the rank count does not
+distinguish those actual layouts. Unknown external/partner layout selection
+and original device observations remain unresolved.
+
+[Verified, host] The [resolver probe](../../tests/ci/test_first_use_dock_resolution.py)
+exercises the actual HomeDefaults and StarterLayout for both phone and tablet,
+with two distinct role intents resolving to one visible launchable component
+that is also a member of a two-entry F folder. Previously one dock rank and
+one folder child disappeared. Both controls now preserve two dock rows, both
+folder children, and exactly the residual component. The
+[file SQLite store probe](../../tests/ci/test_first_use_desktop_store.py)
+reproduced four instead of seven rows; it now persists seven distinct rows
+and preserves an intervening manual folder move after cold reopen and a stale
+first-use flag. These are synthetic catalog controls, not installed product
+or paired L1 runtime evidence. Android launcher binding, actual app launch,
+visual layout and paired 2.7.6 remain **NOT_RUN**.
+
 ## First-use transaction
 
 [verified, L3 static] In `Lcom/mimikko/mimikkoui/launcher3/customization/model/f;`, indexed [Java](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/model/f.java) has a throw stub for `rD()V`. [Smali](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/f.smali) lines 4455–4504 branch around **all three** calls when the empty-DB flag is false. When true:

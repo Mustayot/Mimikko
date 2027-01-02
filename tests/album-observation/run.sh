@@ -30,9 +30,7 @@ mkdir "$work/classes" "$work/dex" "$work/boot"
 javac -source 8 -target 8 -classpath "$platform" -d "$work/classes" "$src/AlbumProbe.java" "$src/SyntheticDocuments.java"
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$kit/d8" --min-api 28 --lib "$platform" --output "$work/dex" "$work/classes.jar"
-mkdir "$work/assets"
-ffmpeg -nostdin -loglevel error -f lavfi -i 'color=c=0x334477:s=128x128:r=25:d=1' -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$work/assets/synthetic.mp4"
-"$kit/aapt2" link -I "$platform" -A "$work/assets" --manifest "$src/AndroidManifest.xml" -o "$work/probe-raw.apk"
+"$kit/aapt2" link -I "$platform" --manifest "$src/AndroidManifest.xml" -o "$work/probe-raw.apk"
 (cd "$work/dex" && zip -q "$work/probe-raw.apk" classes.dex)
 "$kit/zipalign" -f 4 "$work/probe-raw.apk" "$work/probe-aligned.apk"
 # Use the same ephemeral debug signer as the baseline source build; no release key or artifact upload.

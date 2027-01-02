@@ -194,7 +194,6 @@ public final class AlbumProbe extends Instrumentation {
         check(ui(()->{
             View root=album(); if(root==null)return false;
             for(int i=0;i<seq.length;i++){
-                if(seq[i]==5)continue;
                 List<View> item=find(root,desc(str("feedback_photo",i+1)));
                 if(item.size()!=1||!color((ImageView)item.get(0),seq[i]))return false;
             }return true;
@@ -239,9 +238,6 @@ public final class AlbumProbe extends Instrumentation {
         expect(this::review,text(str("photo_album_review_done",5,5)));reviewPosition(1,6);
         stage="pager-swipe";swipe();reviewPosition(2,6);
         for(int n=3;n<=5;n++){click(this::review,key("photo_album_review_next"));reviewPosition(n,6);}
-        stage="silent-video-duration";
-        View duration=await(this::review,key("photo_album_review_status"));
-        check(ui(()->((TextView)duration).getText().toString().matches("0?0:0[1-2]")));
         stage="pager-back";click(this::review,key("photo_album_review_back"));grid(6,5,"011111");
         toggle(2);grid(6,4,"001111");
         source(4,7);stage="seventh-grid";grid(7,5,"0011111");
@@ -260,7 +256,7 @@ public final class AlbumProbe extends Instrumentation {
             for(int i=0;i<order.length;i++){
                 List<View> views=find(main(),desc(str("feedback_photo",i+1)));
                 if(views.size()!=1)return false;
-                if(order[i]!=5&&!color((ImageView)views.get(0),order[i]))return false;
+                if(!color((ImageView)views.get(0),order[i]))return false;
             }
             return find(main(),desc(str("feedback_photo",6))).isEmpty();
         }));

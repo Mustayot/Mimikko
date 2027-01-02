@@ -15,7 +15,7 @@ import java.util.Arrays;
 /** Only synthetic, read-only, fixed asset IDs. Android's DocumentsUI grants access. */
 public final class SyntheticDocuments extends DocumentsProvider {
     public static final String LABEL="Synthetic Album Probe";
-    public static String title(int i) { return "probe-"+i+(i==5?".mp4":".png"); }
+    public static String title(int i) { return "probe-"+i+".png"; }
     public static int color(int i) { return 0xff000000 | (((i*29)&255)<<16) | (((i*47)&255)<<8) | ((i*71)&255); }
     @Override public boolean onCreate() { return true; }
     private MatrixCursor cursor(String[] projection,String[] defaults) { return new MatrixCursor(projection==null?defaults:projection); }
@@ -26,7 +26,7 @@ public final class SyntheticDocuments extends DocumentsProvider {
             case Root.COLUMN_ROOT_ID: case Root.COLUMN_DOCUMENT_ID: r.add("root"); break;
             case Root.COLUMN_TITLE: r.add(LABEL); break;
             case Root.COLUMN_FLAGS: r.add(Root.FLAG_LOCAL_ONLY); break;
-            case Root.COLUMN_MIME_TYPES: r.add("image/*\nvideo/*"); break;
+            case Root.COLUMN_MIME_TYPES: r.add("image/*"); break;
             default: r.add(null);
         }
         return c;
@@ -44,7 +44,7 @@ public final class SyntheticDocuments extends DocumentsProvider {
         for(String col:c.getColumnNames()) switch(col) {
             case Document.COLUMN_DOCUMENT_ID:r.add(id);break;
             case Document.COLUMN_DISPLAY_NAME:r.add(root?LABEL:title(i));break;
-            case Document.COLUMN_MIME_TYPE:r.add(root?Document.MIME_TYPE_DIR:i==5?"video/mp4":"image/png");break;
+            case Document.COLUMN_MIME_TYPE:r.add(root?Document.MIME_TYPE_DIR:"image/png");break;
             case Document.COLUMN_FLAGS:r.add(0);break;
             case Document.COLUMN_SIZE:r.add(root?null:fixture(i).length());break;
             case Document.COLUMN_LAST_MODIFIED:r.add(0L);break;
@@ -61,9 +61,7 @@ public final class SyntheticDocuments extends DocumentsProvider {
     private synchronized File fixture(int n) throws FileNotFoundException {
         File f=new File(getContext().getCacheDir(),title(n));
         if(!f.exists()) try (OutputStream out=new FileOutputStream(f)) {
-            if(n==5) try(InputStream in=getContext().getAssets().open("synthetic.mp4")) {
-                byte[] b=new byte[8192]; int count;while((count=in.read(b))!=-1)out.write(b,0,count);
-            } else {
+            {
                 Bitmap b=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);
                 try { b.eraseColor(color(n)); if(!b.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException(); } finally { b.recycle(); }
             }

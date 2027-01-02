@@ -12,7 +12,8 @@ import java.util.concurrent.*;
 
 public final class SettingsBackupProbe extends Instrumentation {
     static final String PKG="org.mimikko.launcher", CLS="com.android.launcher3.DesktopTools", NAME="Synthetic settings snapshot.mmd";
-    Activity root; Bundle opts; String stage="target", diagnostic="none", snapshotSha="none"; int checks;
+    Activity root; Bundle opts; String stage="target", diagnostic="none", snapshotSha="none", lifecycle="none"; int checks;
+    ShelfLife shelfLife;
     @Override public void onCreate(Bundle args){super.onCreate(args);opts=args;start();}
     @Override public void onStart(){
         Bundle result=new Bundle();
@@ -28,10 +29,10 @@ public final class SettingsBackupProbe extends Instrumentation {
             stage="cleanup";check(ctx.getContentResolver().getPersistedUriPermissions().isEmpty());
             ui(()->{root.finish();return true;});
             result.putString("probe","PASS_"+phase);
-            result.putInt("checks",checks);result.putString("diagnostic",diagnostic);result.putString("snapshot_sha",snapshotSha);finish(Activity.RESULT_OK,result);
+            result.putInt("checks",checks);result.putString("diagnostic",diagnostic);result.putString("snapshot_sha",snapshotSha);result.putString("lifecycle",lifecycle);finish(Activity.RESULT_OK,result);
         }catch(Throwable failure){
             result.putString("probe","FAIL_"+stage);
-            result.putInt("checks",checks);result.putString("diagnostic",diagnostic);result.putString("snapshot_sha",snapshotSha);
+            result.putInt("checks",checks);result.putString("diagnostic",diagnostic);result.putString("snapshot_sha",snapshotSha);result.putString("lifecycle",lifecycle);
             finish(Activity.RESULT_CANCELED,result);
         }
     }
@@ -181,6 +182,7 @@ public final class SettingsBackupProbe extends Instrumentation {
         stage="write-preferences";version(a,"home_menu_new");speed(a,"home_menu_speed_high");setLabels(a,false);
         newState(a,"home_menu_speed_high",false);version(a,"home_menu_old");oldState(a);back(a);
         stage="private-backup";Activity shelf=shelf();
+        shelfLife=new ShelfLife(shelf); shelfLife.bind();
         Activity form=child(shelf,btn(str("desktop_save")),"new_backup");
         EditText name=(EditText)await(in(form),key("snapshot_new_name"));
         ui(()->{name.setText(NAME);return true;});
@@ -211,6 +213,31 @@ public final class SettingsBackupProbe extends Instrumentation {
         stage="restored-dormant";a=menu();oldState(a);version(a,"home_menu_new");
         newState(a,"home_menu_speed_high",false);version(a,"home_menu_old");oldState(a);back(a);
     }
+    final class ShelfLife implements Application.ActivityLifecycleCallbacks {
+        final Activity owner;
+        int generation, starts, resumes, pauses, stops;
+        ShelfLife(Activity owner){this.owner=owner;}
+        private int generation()throws Exception {
+            return (Integer)field(field(owner,"backupShelf"),"generation");
+        }
+        void bind()throws Exception {
+            ui(()->{generation=generation();owner.getApplication().registerActivityLifecycleCallbacks(this);return true;});
+        }
+        String finish()throws Exception {
+            return ui(()->{
+                owner.getApplication().unregisterActivityLifecycleCallbacks(this);
+                return "before-"+generation+"-after-"+generation()+"-starts-"+starts+"-resumes-"+resumes+"-pauses-"+pauses+"-stops-"+stops;
+            });
+        }
+        public void onActivityCreated(Activity a,Bundle b){}
+        public void onActivityStarted(Activity a){if(a==owner)starts++;}
+        public void onActivityResumed(Activity a){if(a==owner)resumes++;}
+        public void onActivityPaused(Activity a){if(a==owner)pauses++;}
+        public void onActivityStopped(Activity a){if(a==owner)stops++;}
+        public void onActivitySaveInstanceState(Activity a,Bundle b){}
+        public void onActivityDestroyed(Activity a){}
+    }
+
     private java.io.File snapshotFile(){
         return new java.io.File(new java.io.File(getTargetContext().getFilesDir(),"local_backups"),NAME);
     }
@@ -278,18 +305,11 @@ public final class SettingsBackupProbe extends Instrumentation {
                     ||seenForm.equals("empty-scope")||seenForm.equals("duplicate")||seenShelf.equals("exact-row"))break;
             SystemClock.sleep(80);
         }
+        lifecycle=shelfLife.finish();
         String file=fileStatus(target);
         diagnostic=(sawWriting?"writing-seen":"writing-not-seen")+"-"+seenForm+"-"+seenShelf+"-file-"+file;
         if(seenShelf.equals("exact-row")&&file.equals("valid-settings")){
             checks++;return shelf;
-        }
-        // Reopen exactly once only if real, correctly scoped and valued file
-        // has already been published and the old shelf belongs to foreground.
-        if(file.equals("valid-settings")&&seenForm.equals("finished")
-                &&!seenShelf.equals("not-focused")){
-            stage="saved-shelf-reopen";
-            back(shelf);Activity fresh=shelf();expect(fresh,savedRow());
-            diagnostic="valid-settings-reopen-exact-row";return fresh;
         }
         stage="save-"+seenForm+"-"+seenShelf+"-"+file;
         throw new AssertionError();

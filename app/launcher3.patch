@@ -1,3 +1,13 @@
+diff --git a/res/layout/add_item_confirmation_activity.xml b/res/layout/add_item_confirmation_activity.xml
+index 6c316e6..b023a41 100644
+--- a/res/layout/add_item_confirmation_activity.xml
++++ b/res/layout/add_item_confirmation_activity.xml
+@@ -34,0 +35 @@
++                android:id="@+id/shortcut_pin_drag_hint"
+@@ -79,0 +81 @@
++            android:id="@+id/shortcut_pin_cancel"
+@@ -85,0 +88 @@
++            android:id="@+id/shortcut_pin_add"
 diff --git a/res/layout/all_apps.xml b/res/layout/all_apps.xml
 index 39df2b193c..0ecd4d7a22 100644
 --- a/res/layout/all_apps.xml
@@ -194,16 +204,6 @@ index 28a35b8..e5a8594 100644
 +            android:targetClass="org.mimikko.launcher.SetupActivity" />
 +    </Preference>
 +
-diff --git a/res/layout/add_item_confirmation_activity.xml b/res/layout/add_item_confirmation_activity.xml
-index 6c316e6..b023a41 100644
---- a/res/layout/add_item_confirmation_activity.xml
-+++ b/res/layout/add_item_confirmation_activity.xml
-@@ -34,0 +35 @@
-+                android:id="@+id/shortcut_pin_drag_hint"
-@@ -79,0 +81 @@
-+            android:id="@+id/shortcut_pin_cancel"
-@@ -85,0 +88 @@
-+            android:id="@+id/shortcut_pin_add"
 diff --git a/src/com/android/launcher3/AppWidgetResizeFrame.java b/src/com/android/launcher3/AppWidgetResizeFrame.java
 index a486a3a..a0101e0 100644
 --- a/src/com/android/launcher3/AppWidgetResizeFrame.java
@@ -533,6 +533,37 @@ index a75c6d1..ba6921d 100644
 +    }
 +
 +    private void saveTempPlacement() {
+diff --git a/src/com/android/launcher3/DeleteDropTarget.java b/src/com/android/launcher3/DeleteDropTarget.java
+index 4dcb64f01d7cb0ff7216ebd9c5575a7aed93a882..674ced5c50cc23463a3151f5a22b215e5aff21e9 100644
+--- a/src/com/android/launcher3/DeleteDropTarget.java
++++ b/src/com/android/launcher3/DeleteDropTarget.java
+@@ -80 +80 @@ public class DeleteDropTarget extends ButtonDropTarget {
+-            removeWorkspaceOrFolderItem(mLauncher, item, null);
++            removeWorkspaceOrFolderItem(mLauncher, item, null, true);
+@@ -87,0 +88,6 @@ public class DeleteDropTarget extends ButtonDropTarget {
++        // Direct Remove retires the item, not the workspace page the user is viewing.
++        removeWorkspaceOrFolderItem(launcher, item, view, false);
++    }
++
++    private static void removeWorkspaceOrFolderItem(Launcher launcher, ItemInfo item, View view,
++            boolean fromDrop) {
+@@ -92 +98 @@ public class DeleteDropTarget extends ButtonDropTarget {
+-        launcher.getWorkspace().stripEmptyScreens();
++        if (fromDrop) launcher.getWorkspace().stripEmptyScreens();
+diff --git a/src/com/android/launcher3/DeviceProfile.java b/src/com/android/launcher3/DeviceProfile.java
+index 69ee03e9e3..0b0f763590 100644
+--- a/src/com/android/launcher3/DeviceProfile.java
++++ b/src/com/android/launcher3/DeviceProfile.java
+@@ -34,0 +35 @@ import com.android.launcher3.CellLayout.ContainerType;
++import com.android.launcher3.allapps.AllAppsRecyclerView;
+@@ -717,2 +718,5 @@ public class DeviceProfile {
+-        view.setPadding(paddingLeftRight, view.getPaddingTop(), paddingLeftRight,
+-                view.getPaddingBottom());
++        if (!(view instanceof AllAppsRecyclerView)
++                || !((AllAppsRecyclerView) view).applyClassicSectionPadding(view.getPaddingBottom())) {
++            view.setPadding(paddingLeftRight, view.getPaddingTop(), paddingLeftRight,
++                    view.getPaddingBottom());
++        }
 diff --git a/src/com/android/launcher3/FocusHelper.java b/src/com/android/launcher3/FocusHelper.java
 index fe7acda1..01be9bef 100644
 --- a/src/com/android/launcher3/FocusHelper.java
@@ -813,37 +844,6 @@ index 573e8a2..e791dfb 100644
 @@ -808 +940 @@ public class IconCache {
 -        values.put(IconDB.COLUMN_SYSTEM_STATE, mIconProvider.getIconSystemState(packageName));
 +        values.put(IconDB.COLUMN_SYSTEM_STATE, iconSystemState(component, user));
-diff --git a/src/com/android/launcher3/DeviceProfile.java b/src/com/android/launcher3/DeviceProfile.java
-index 69ee03e9e3..0b0f763590 100644
---- a/src/com/android/launcher3/DeviceProfile.java
-+++ b/src/com/android/launcher3/DeviceProfile.java
-@@ -34,0 +35 @@ import com.android.launcher3.CellLayout.ContainerType;
-+import com.android.launcher3.allapps.AllAppsRecyclerView;
-@@ -717,2 +718,5 @@ public class DeviceProfile {
--        view.setPadding(paddingLeftRight, view.getPaddingTop(), paddingLeftRight,
--                view.getPaddingBottom());
-+        if (!(view instanceof AllAppsRecyclerView)
-+                || !((AllAppsRecyclerView) view).applyClassicSectionPadding(view.getPaddingBottom())) {
-+            view.setPadding(paddingLeftRight, view.getPaddingTop(), paddingLeftRight,
-+                    view.getPaddingBottom());
-+        }
-diff --git a/src/com/android/launcher3/DeleteDropTarget.java b/src/com/android/launcher3/DeleteDropTarget.java
-index 4dcb64f01d7cb0ff7216ebd9c5575a7aed93a882..674ced5c50cc23463a3151f5a22b215e5aff21e9 100644
---- a/src/com/android/launcher3/DeleteDropTarget.java
-+++ b/src/com/android/launcher3/DeleteDropTarget.java
-@@ -80 +80 @@ public class DeleteDropTarget extends ButtonDropTarget {
--            removeWorkspaceOrFolderItem(mLauncher, item, null);
-+            removeWorkspaceOrFolderItem(mLauncher, item, null, true);
-@@ -87,0 +88,6 @@ public class DeleteDropTarget extends ButtonDropTarget {
-+        // Direct Remove retires the item, not the workspace page the user is viewing.
-+        removeWorkspaceOrFolderItem(launcher, item, view, false);
-+    }
-+
-+    private static void removeWorkspaceOrFolderItem(Launcher launcher, ItemInfo item, View view,
-+            boolean fromDrop) {
-@@ -92 +98 @@ public class DeleteDropTarget extends ButtonDropTarget {
--        launcher.getWorkspace().stripEmptyScreens();
-+        if (fromDrop) launcher.getWorkspace().stripEmptyScreens();
 diff --git a/src/com/android/launcher3/InfoDropTarget.java b/src/com/android/launcher3/InfoDropTarget.java
 index f919dd0..e8bff59 100644
 --- a/src/com/android/launcher3/InfoDropTarget.java
@@ -875,198 +875,82 @@ index f919dd0..e8bff59 100644
 @@ -92,0 +104,2 @@ public class InfoDropTarget extends UninstallDropTarget {
 +        } else if (info instanceof AppInfo || info instanceof ShortcutInfo) {
 +            Toast.makeText(launcher, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
-diff --git a/src/com/android/launcher3/UninstallDropTarget.java b/src/com/android/launcher3/UninstallDropTarget.java
-index 902fd34..3edf20b 100644
---- a/src/com/android/launcher3/UninstallDropTarget.java
-+++ b/src/com/android/launcher3/UninstallDropTarget.java
-@@ -1,11 +1,15 @@
- package com.android.launcher3;
-
-+import android.content.ActivityNotFoundException;
- import android.content.ComponentName;
- import android.content.Context;
- import android.content.Intent;
-+import android.content.pm.ActivityInfo;
- import android.content.pm.ApplicationInfo;
- import android.content.pm.LauncherActivityInfo;
-+import android.content.pm.LauncherApps;
- import android.content.pm.PackageManager;
-+import android.content.pm.ResolveInfo;
- import android.net.Uri;
- import android.os.Bundle;
- import android.os.UserHandle;
-@@ -16,12 +20,9 @@ import android.widget.Toast;
-
- import com.android.launcher3.compat.LauncherAppsCompat;
-
--import java.net.URISyntaxException;
--
- public class UninstallDropTarget extends ButtonDropTarget {
-
-     private static final String TAG = "UninstallDropTarget";
--    private static Boolean sUninstallDisabled;
-
-     public UninstallDropTarget(Context context, AttributeSet attrs) {
-         this(context, attrs, 0);
-@@ -49,50 +50,49 @@ public class UninstallDropTarget extends ButtonDropTarget {
-     }
-
-     public static boolean supportsDrop(Context context, ItemInfo info) {
--        if (sUninstallDisabled == null) {
--            UserManager userManager = (UserManager) context.getSystemService(Context.USER_SERVICE);
--            Bundle restrictions = userManager.getUserRestrictions();
--            sUninstallDisabled = restrictions.getBoolean(UserManager.DISALLOW_APPS_CONTROL, false)
--                    || restrictions.getBoolean(UserManager.DISALLOW_UNINSTALL_APPS, false);
--        }
--        if (sUninstallDisabled) {
--            return false;
--        }
--
--        if (info instanceof AppInfo) {
--            AppInfo appInfo = (AppInfo) info;
--            if (appInfo.isSystemApp != AppInfo.FLAG_SYSTEM_UNKNOWN) {
--                return (appInfo.isSystemApp & AppInfo.FLAG_SYSTEM_NO) != 0;
--            }
--        }
-         return getUninstallTarget(context, info) != null;
-     }
-
--    /**
--     * @return the component name that should be uninstalled or null.
--     */
-+    /** Require the exact currently visible application and profile, not a saved/system flag. */
-     private static ComponentName getUninstallTarget(Context context, ItemInfo item) {
--        Intent intent = null;
--        UserHandle user = null;
--        if (item != null &&
--                item.itemType == LauncherSettings.BaseLauncherColumns.ITEM_TYPE_APPLICATION) {
--            intent = item.getIntent();
--            user = item.user;
--        }
--        if (intent != null) {
--            LauncherActivityInfo info = LauncherAppsCompat.getInstance(context)
--                    .resolveActivity(intent, user);
--            if (info != null
--                    && (info.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
--                return info.getComponentName();
-+        if (item == null || item.itemType != LauncherSettings.BaseLauncherColumns.ITEM_TYPE_APPLICATION
-+                || item.user == null || item.getIntent() == null) return null;
-+        ComponentName target = item.getIntent().getComponent();
-+        if (target == null) return null;
-+        UserHandle user = item.user;
-+        UserManager profiles = context.getSystemService(UserManager.class);
-+        LauncherApps apps = context.getSystemService(LauncherApps.class);
-+        if (profiles == null || apps == null) return null;
-+        try {
-+            if (!profiles.getUserProfiles().contains(user)
-+                    || profiles.isQuietModeEnabled(user) || !profiles.isUserUnlocked(user)) return null;
-+            Bundle launcher = profiles.getUserRestrictions();
-+            Bundle selected = profiles.getUserRestrictions(user);
-+            if (launcher.getBoolean(UserManager.DISALLOW_APPS_CONTROL, false)
-+                    || launcher.getBoolean(UserManager.DISALLOW_UNINSTALL_APPS, false)
-+                    || selected.getBoolean(UserManager.DISALLOW_APPS_CONTROL, false)
-+                    || selected.getBoolean(UserManager.DISALLOW_UNINSTALL_APPS, false)) return null;
-+            for (LauncherActivityInfo entry : apps.getActivityList(target.getPackageName(), user)) {
-+                if (target.equals(entry.getComponentName()) && user.equals(entry.getUser())
-+                        && (entry.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
-+                    return target;
-+                }
-             }
-+        } catch (SecurityException | IllegalArgumentException unavailable) {
-+            // A removed or unavailable profile cannot resolve to the personal copy.
-         }
-         return null;
-     }
-
-+    public static boolean opensPackageConfirmation(DropTarget target) {
-+        return target instanceof UninstallDropTarget && !(target instanceof InfoDropTarget);
+diff --git a/src/com/android/launcher3/InstallShortcutReceiver.java b/src/com/android/launcher3/InstallShortcutReceiver.java
+index 0370777..28e1f58 100644
+--- a/src/com/android/launcher3/InstallShortcutReceiver.java
++++ b/src/com/android/launcher3/InstallShortcutReceiver.java
+@@ -86,0 +87 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++    private static final String CONFIRMED_PIN_KEY = "isConfirmedPin";
+@@ -225 +226,6 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context), context);
++        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context, false), context);
 +    }
 +
-     @Override
-     public void onDrop(DragObject d) {
--        // Differ item deletion
-+        // The package action is handled by DragController after it restores the source.
-+        if (opensPackageConfirmation(this)) return;
-+        // Keep the existing App Info path unchanged.
-         if (d.dragSource instanceof DropTargetSource) {
-             ((DropTargetSource) d.dragSource).deferCompleteDropAfterUninstallActivity();
-         }
-@@ -101,41 +101,48 @@ public class UninstallDropTarget extends ButtonDropTarget {
-
-     @Override
-     public void completeDrop(final DragObject d) {
--        DropTargetResultCallback callback = d.dragSource instanceof DropTargetResultCallback
--                ? (DropTargetResultCallback) d.dragSource : null;
--        startUninstallActivity(mLauncher, d.dragInfo, callback);
-+        // A button animation cannot start a package action or resettle a source.
-     }
-
--    public static boolean startUninstallActivity(Launcher launcher, ItemInfo info) {
--        return startUninstallActivity(launcher, info, null);
--    }
--
--    public static boolean startUninstallActivity(
--            final Launcher launcher, ItemInfo info, DropTargetResultCallback callback) {
--        final ComponentName cn = getUninstallTarget(launcher, info);
--
--        boolean canUninstall;
--        if (cn == null) {
--            // System applications cannot be installed. For now, show a toast explaining that.
--            // We may give them the option of disabling apps this way.
-+    public static boolean startUninstallActivity(final Launcher launcher, ItemInfo info) {
-+        final ComponentName target = getUninstallTarget(launcher, info);
-+        if (target == null) {
-             Toast.makeText(launcher, R.string.uninstall_system_app_text, Toast.LENGTH_SHORT).show();
--            canUninstall = false;
-         } else {
-             try {
--                Intent i = Intent.parseUri(launcher.getString(R.string.delete_package_intent), 0)
--                        .setData(Uri.fromParts("package", cn.getPackageName(), cn.getClassName()))
--                        .putExtra(Intent.EXTRA_USER, info.user);
--                launcher.startActivity(i);
--                canUninstall = true;
--            } catch (URISyntaxException e) {
--                Log.e(TAG, "Failed to parse intent to start uninstall activity for item=" + info);
--                canUninstall = false;
-+                Intent intent = systemUninstallIntent(launcher, target, info.user);
-+                if (intent != null && launcher.requestAppUninstall(intent)) return true;
-+            } catch (ActivityNotFoundException | SecurityException unavailable) {
-+                Log.w(TAG, "Unable to open Android uninstall confirmation");
-             }
-+            Toast.makeText(launcher, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
-         }
--        if (callback != null) {
--            sendUninstallResult(launcher, canUninstall, cn, info.user, callback);
-+        return false;
-+    }
++    /** Record only the private confirmation owner's already accepted, corroborated pin. */
++    public static void queueConfirmedShortcut(ShortcutInfoCompat info, Context context) {
++        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context, true), context);
+@@ -279 +285 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-        if (!items.isEmpty()) {
++        if (!items.isEmpty() || ConfirmedWidgetPin.hasWork(context)) {
+@@ -312,0 +319 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++        final boolean confirmedPin;
+@@ -320,0 +328 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            confirmedPin = false;
+@@ -337,0 +346 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            confirmedPin = false;
+@@ -350 +359,2 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-        public PendingInstallShortcutInfo(ShortcutInfoCompat info, Context context) {
++        public PendingInstallShortcutInfo(
++                ShortcutInfoCompat info, Context context, boolean confirmedPin) {
+@@ -353,0 +364 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            this.confirmedPin = confirmedPin;
+@@ -362,0 +374,14 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++        /** A persisted confirmation carries only its exact key until the model worker runs. */
++        private PendingInstallShortcutInfo(Decoder decoder, Context context) {
++            activityInfo = null;
++            shortcutInfo = null;
++            providerInfo = null;
++            confirmedPin = true;
 +
-+    private static Intent systemUninstallIntent(Context context, ComponentName target, UserHandle user) {
-+        Intent intent = new Intent(Intent.ACTION_DELETE)
-+                .setData(Uri.fromParts("package", target.getPackageName(), target.getClassName()))
-+                .putExtra(Intent.EXTRA_USER, user)
-+                .putExtra(Intent.EXTRA_RETURN_RESULT, true);
-+        PackageManager packages = context.getPackageManager();
-+        int flags = PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY;
-+        ResolveInfo choice = packages.resolveActivity(intent, flags);
-+        if (choice == null || choice.activityInfo == null) return null;
-+        ActivityInfo exact = choice.activityInfo;
-+        // Never trust a third-party ACTION_DELETE handler's RESULT_OK, or a resolver
-+        // placeholder that is not itself an exported system package-delete handler.
-+        for (ResolveInfo candidate : packages.queryIntentActivities(intent, flags)) {
-+            ActivityInfo activity = candidate.activityInfo;
-+            if (activity != null && activity.exported && activity.enabled
-+                    && activity.applicationInfo != null
-+                    && (activity.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
-+                    && activity.packageName.equals(exact.packageName)
-+                    && activity.name.equals(exact.name)) {
-+                return intent.setComponent(new ComponentName(activity.packageName, activity.name));
++            data = null;
++            mContext = context;
++            user = decoder.user;
++            launchIntent = decoder.launcherIntent;
++            label = null;
++        }
++
+@@ -370,0 +396 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            confirmedPin = false;
+@@ -396 +422 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-                    return new JSONStringer()
++                    JSONStringer json = new JSONStringer()
+@@ -401,2 +427,3 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-                                    .getSerialNumberForUser(user))
+-                            .endObject().toString();
++                                    .getSerialNumberForUser(user));
++                    if (confirmedPin) json.key(CONFIRMED_PIN_KEY).value(true);
++                    return json.endObject().toString();
+@@ -509,0 +537,8 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            if (decoder.has(CONFIRMED_PIN_KEY)) {
++                if (!Boolean.TRUE.equals(decoder.opt(CONFIRMED_PIN_KEY))
++                        || !decoder.optBoolean(DEEPSHORTCUT_TYPE_KEY)
++                        || decoder.optBoolean(APP_SHORTCUT_TYPE_KEY)
++                        || decoder.optBoolean(APP_WIDGET_TYPE_KEY)
++                        || !decoder.has(USER_HANDLE_KEY)) return null;
++                return new PendingInstallShortcutInfo(decoder, context);
 +            }
-         }
--        return canUninstall;
-+        return null;
-     }
-
-     /**
+@@ -524 +559 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
+-                    return new PendingInstallShortcutInfo(si.get(0), context);
++                    return new PendingInstallShortcutInfo(si.get(0), context, false);
+@@ -623,0 +659,6 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++                if (pendingInfo.confirmedPin) {
++                    ConfirmedShortcutPin live = ConfirmedShortcutPin.resolve(mContext,
++                            pendingInfo.launchIntent, pendingInfo.user);
++                    if (live != null) installQueue.add(Pair.create((ItemInfo) live, null));
++                    continue;
++                }
+@@ -635,0 +677 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
++            installQueue.addAll(ConfirmedWidgetPin.claimReady(mContext));
 diff --git a/src/com/android/launcher3/InvariantDeviceProfile.java b/src/com/android/launcher3/InvariantDeviceProfile.java
 index 7a43198..eaeed82 100644
 --- a/src/com/android/launcher3/InvariantDeviceProfile.java
@@ -1125,7 +1009,7 @@ index 7a43198..eaeed82 100644
 +
 +        Point realSize = desktopDisplaySize;
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
-index 32af059..cea3844 100644
+index 32af059..7490201 100644
 --- a/src/com/android/launcher3/Launcher.java
 +++ b/src/com/android/launcher3/Launcher.java
 @@ -16,0 +17 @@
@@ -1142,28 +1026,29 @@ index 32af059..cea3844 100644
 -import android.appwidget.AppWidgetManager;
 @@ -50 +56,0 @@ import android.graphics.drawable.Drawable;
 -import android.os.AsyncTask;
-@@ -81,0 +88 @@ import android.view.inputmethod.InputMethodManager;
+@@ -81,0 +88,2 @@ import android.view.inputmethod.InputMethodManager;
 +import android.widget.Button;
-@@ -91 +97,0 @@ import com.android.launcher3.anim.AnimationLayerSet;
++import android.widget.PopupMenu;
+@@ -91 +98,0 @@ import com.android.launcher3.anim.AnimationLayerSet;
 -import com.android.launcher3.compat.AppWidgetManagerCompat;
-@@ -133,0 +140 @@ import com.android.launcher3.util.Thunk;
+@@ -133,0 +141 @@ import com.android.launcher3.util.Thunk;
 +import com.android.launcher3.util.TouchController;
-@@ -137,2 +143,0 @@ import com.android.launcher3.widget.PendingAddWidgetInfo;
+@@ -137,2 +144,0 @@ import com.android.launcher3.widget.PendingAddWidgetInfo;
 -import com.android.launcher3.widget.WidgetAddFlowHandler;
 -import com.android.launcher3.widget.WidgetHostViewLoader;
-@@ -171 +175,0 @@ public class Launcher extends BaseActivity
+@@ -171 +176,0 @@ public class Launcher extends BaseActivity
 -    private static final int REQUEST_CREATE_APPWIDGET = 5;
-@@ -173 +176,0 @@ public class Launcher extends BaseActivity
+@@ -173 +177,0 @@ public class Launcher extends BaseActivity
 -    private static final int REQUEST_PICK_APPWIDGET = 9;
-@@ -176,3 +178,0 @@ public class Launcher extends BaseActivity
+@@ -176,3 +179,0 @@ public class Launcher extends BaseActivity
 -    private static final int REQUEST_BIND_APPWIDGET = 11;
 -    private static final int REQUEST_BIND_PENDING_APPWIDGET = 12;
 -    private static final int REQUEST_RECONFIGURE_APPWIDGET = 13;
-@@ -236 +236,2 @@ public class Launcher extends BaseActivity
+@@ -236 +237,2 @@ public class Launcher extends BaseActivity
 -    private AppWidgetManagerCompat mAppWidgetManager;
 +    private HostedWidgets mHostedWidgets;
 +    private boolean mHostVisible;
-@@ -269,0 +271,27 @@ public class Launcher extends BaseActivity
+@@ -269,0 +272,29 @@ public class Launcher extends BaseActivity
 +    private FirstRun mFirstRun;
 +    private HomeCompanion mHomeCompanion;
 +    private final ClassicReturnInput mClassicHomeReturn = new ClassicReturnInput();
@@ -1175,6 +1060,8 @@ index 32af059..cea3844 100644
 +    private WorkspaceMenu mWorkspaceMenu;
 +    private NotesDrawerTouch mNotesDrawerTouch;
 +    private boolean mHomeResumed;
++    private Runnable mAccessibleDrawerReturn;
++    private KeyboardDrawerAdd mKeyboardDrawerAdd;
 +    // Retains the hidden Home state across another pause while grid migration is pending.
 +    private boolean mDesktopGridResumeDeferred;
 +    private boolean mDesktopGridActivityResumed;
@@ -1191,13 +1078,13 @@ index 32af059..cea3844 100644
 +    private Runnable mPendingOverviewDrop;
 +    private WorkspacePageRemoval mWorkspacePageRemoval;
 +    private static final String HOME_PAGE_ID = "launcher.home_page_id";
-@@ -298,0 +327,2 @@ public class Launcher extends BaseActivity
+@@ -298,0 +330,2 @@ public class Launcher extends BaseActivity
 +    private long mHomeIntentReceipt;
 +    private boolean mWaitingForUnlock;
-@@ -340,0 +371,2 @@ public class Launcher extends BaseActivity
+@@ -340,0 +374,2 @@ public class Launcher extends BaseActivity
 +        // Classic M56 keeps its manifest orientation on entry (Launcher.iR).
 +        if (getResources().getBoolean(R.bool.shell_original_scene)) return;
-@@ -352,0 +385,7 @@ public class Launcher extends BaseActivity
+@@ -352,0 +388,7 @@ public class Launcher extends BaseActivity
 +        if (!getSystemService(android.os.UserManager.class).isUserUnlocked()) {
 +            mWaitingForUnlock = true;
 +            super.onCreate(null);
@@ -1205,20 +1092,20 @@ index 32af059..cea3844 100644
 +            finish();
 +            return;
 +        }
-@@ -383,0 +423 @@ public class Launcher extends BaseActivity
+@@ -383,0 +426 @@ public class Launcher extends BaseActivity
 +        mDesktopIconSizing = DesktopIconPreferences.read(this);
-@@ -404,2 +443,0 @@ public class Launcher extends BaseActivity
+@@ -404,2 +446,0 @@ public class Launcher extends BaseActivity
 -        mAppWidgetManager = AppWidgetManagerCompat.getInstance(this);
 -
-@@ -410 +448 @@ public class Launcher extends BaseActivity
+@@ -410 +451 @@ public class Launcher extends BaseActivity
 -        mAppWidgetHost.startListening();
 +        mHostedWidgets = new HostedWidgets(this, mAppWidgetHost);
-@@ -418,0 +457,2 @@ public class Launcher extends BaseActivity
+@@ -418,0 +460,2 @@ public class Launcher extends BaseActivity
 +        mFirstRun = new FirstRun(this, savedInstanceState);
 +        mWorkspaceMenu = new WorkspaceMenu(this);
-@@ -440,0 +481 @@ public class Launcher extends BaseActivity
+@@ -440,0 +484 @@ public class Launcher extends BaseActivity
 +            mHomePageId = savedInstanceState.getLong(HOME_PAGE_ID, HomePages.COMPANION);
-@@ -442,10 +483 @@ public class Launcher extends BaseActivity
+@@ -442,10 +486 @@ public class Launcher extends BaseActivity
 -        if (!mModel.startLoader(currentScreen)) {
 -            // If we are not binding synchronously, show a fade in animation when
 -            // the first page bind completes.
@@ -1230,11 +1117,11 @@ index 32af059..cea3844 100644
 -            setWorkspaceLoading(true);
 -        }
 +        startHomeWorkspaceLoader(currentScreen);
-@@ -484,2 +516 @@ public class Launcher extends BaseActivity
+@@ -484,2 +519 @@ public class Launcher extends BaseActivity
 -        getSystemUiController().updateUiState(SystemUiController.UI_STATE_BASE_WINDOW,
 -                Themes.getAttrBoolean(this, R.attr.isWorkspaceDarkText));
 +        applyWallpaperContrast();
-@@ -491,0 +523,13 @@ public class Launcher extends BaseActivity
+@@ -491,0 +526,13 @@ public class Launcher extends BaseActivity
 +    private void applyWallpaperContrast() {
 +        // The original changes only the status bar and top menu, not the global theme.
 +        // Use the existing public system color seam, never read wallpaper pixels.
@@ -1248,14 +1135,14 @@ index 32af059..cea3844 100644
 +        if (mOverviewHeader != null) mOverviewHeader.setWallpaperDarkMarks(darkMarks);
 +    }
 +
-@@ -522 +566,2 @@ public class Launcher extends BaseActivity
+@@ -522 +569,2 @@ public class Launcher extends BaseActivity
 -        if (mAppWidgetHost != null) {
 +        if (mHostVisible && mAppWidgetHost != null) {
 +            mAppWidgetHost.stopListening();
-@@ -577 +622 @@ public class Launcher extends BaseActivity
+@@ -577 +625 @@ public class Launcher extends BaseActivity
 -        return false;
 +        return true; // The built-in service page.
-@@ -587,0 +633,91 @@ public class Launcher extends BaseActivity
+@@ -587,0 +636,91 @@ public class Launcher extends BaseActivity
 +            return;
 +        }
 +        if (mHomeServices == null) {
@@ -1347,7 +1234,7 @@ index 32af059..cea3844 100644
 +            mOverviewHeader.setCompanionAction(snapshot.present
 +                    ? R.string.overview_companion_remove : R.string.overview_companion_add,
 +                    () -> changeOptionalCompanion(services, snapshot));
-@@ -590,0 +727,40 @@ public class Launcher extends BaseActivity
+@@ -590,0 +730,40 @@ public class Launcher extends BaseActivity
 +    private void changeSeparateCompanionPage(CompanionTopologyRuntime.Binding owner) {
 +        if (owner != mCompanionBindOwner || !owner.active() || !canActivateOverviewHeader()
 +                || mWorkspace.isPageInTransition() || mWorkspace.isTouchActive()
@@ -1388,7 +1275,7 @@ index 32af059..cea3844 100644
 +        updateOptionalCompanionAction();
 +    }
 +
-@@ -628,37 +804,22 @@ public class Launcher extends BaseActivity
+@@ -628,37 +807,22 @@ public class Launcher extends BaseActivity
 -    /**
 -     * Returns whether we should delay spring loaded mode -- for shortcuts and widgets that have
 -     * a configuration step, this allows the proper animations to run after other transitions.
@@ -1448,11 +1335,11 @@ index 32af059..cea3844 100644
 +                    || mPendingActivityResult.requestCode != requestCode) {
 +                mPendingActivityResult = new ActivityResultInfo(requestCode, resultCode,
 +                        widgetResult ? HostedWidgets.snapshotResult(data) : data);
-@@ -665,0 +827 @@ public class Launcher extends BaseActivity
+@@ -665,0 +830 @@ public class Launcher extends BaseActivity
 +            return;
-@@ -666,0 +829 @@ public class Launcher extends BaseActivity
+@@ -666,0 +832 @@ public class Launcher extends BaseActivity
 +        mPendingActivityResult = null;
-@@ -668,2 +831,18 @@ public class Launcher extends BaseActivity
+@@ -668,2 +834,18 @@ public class Launcher extends BaseActivity
 -        return screenId;
 -    }
 +        if (mPendingRequestArgs != null && requestCode == pendingCode
@@ -1473,7 +1360,7 @@ index 32af059..cea3844 100644
 +            }
 +            return; // In particular, never take the ordinary shortcut fallback.
 +        }
-@@ -671,5 +850,4 @@ public class Launcher extends BaseActivity
+@@ -671,5 +853,4 @@ public class Launcher extends BaseActivity
 -    private void handleActivityResult(
 -            final int requestCode, final int resultCode, final Intent data) {
 -        if (isWorkspaceLoading()) {
@@ -1483,11 +1370,11 @@ index 32af059..cea3844 100644
 +            // Use the same missing/malformed ID rules on warm returns and after recreation.
 +            mHostedWidgets.result(mPendingRequestArgs, requestCode, resultCode,
 +                    HostedWidgets.snapshotResult(data));
-@@ -678 +855,0 @@ public class Launcher extends BaseActivity
+@@ -678 +858,0 @@ public class Launcher extends BaseActivity
 -        mPendingActivityResult = null;
-@@ -687 +863,0 @@ public class Launcher extends BaseActivity
+@@ -687 +866,0 @@ public class Launcher extends BaseActivity
 -        final int pendingAddWidgetId = requestArgs.getWidgetId();
-@@ -697,16 +873 @@ public class Launcher extends BaseActivity
+@@ -697,16 +876 @@ public class Launcher extends BaseActivity
 -        if (requestCode == REQUEST_BIND_APPWIDGET) {
 -            // This is called only if the user did not previously have permissions to bind widgets
 -            final int appWidgetId = data != null ?
@@ -1505,7 +1392,7 @@ index 32af059..cea3844 100644
 -            return;
 -        } else if (requestCode == REQUEST_PICK_WALLPAPER) {
 +        if (requestCode == REQUEST_PICK_WALLPAPER) {
-@@ -722,63 +882,0 @@ public class Launcher extends BaseActivity
+@@ -722,63 +885,0 @@ public class Launcher extends BaseActivity
 -        boolean isWidgetDrop = (requestCode == REQUEST_PICK_APPWIDGET ||
 -                requestCode == REQUEST_CREATE_APPWIDGET);
 -
@@ -1569,7 +1456,7 @@ index 32af059..cea3844 100644
 -            return;
 -        }
 -
-@@ -788 +886,7 @@ public class Launcher extends BaseActivity
+@@ -788 +889,7 @@ public class Launcher extends BaseActivity
 -                completeAdd(requestCode, data, -1, requestArgs);
 +                long screen = requestArgs.screenId;
 +                if (!scopedDestination
@@ -1578,7 +1465,7 @@ index 32af059..cea3844 100644
 +                }
 +                completeAddShortcut(data, requestArgs.container, screen, requestArgs.cellX,
 +                        requestArgs.cellY, requestArgs);
-@@ -799,0 +904,7 @@ public class Launcher extends BaseActivity
+@@ -799,0 +907,7 @@ public class Launcher extends BaseActivity
 +    private final AppUninstallRequest mAppUninstall = new AppUninstallRequest();
 +
 +    boolean requestAppUninstall(Intent intent) {
@@ -1586,17 +1473,17 @@ index 32af059..cea3844 100644
 +        return mAppUninstall.open(requestCode -> startActivityForResult(intent, requestCode));
 +    }
 +
-@@ -802,0 +914,2 @@ public class Launcher extends BaseActivity
+@@ -802,0 +917,2 @@ public class Launcher extends BaseActivity
 +        if (mAppUninstall.accept(requestCode)) return;
 +        if (mFirstRun != null && mFirstRun.onActivityResult(requestCode)) return;
-@@ -838,0 +952,6 @@ public class Launcher extends BaseActivity
+@@ -838,0 +955,6 @@ public class Launcher extends BaseActivity
 +    private boolean hasAttachedPendingDropLayout(long screenId) {
 +        // The UI may strip an empty page before the worker publishes its new topology.
 +        CellLayout layout = mWorkspace.getScreenWithId(screenId);
 +        return layout != null && layout.getParent() == mWorkspace && layout.isAttachedToWindow();
 +    }
 +
-@@ -857,34 +975,0 @@ public class Launcher extends BaseActivity
+@@ -857,34 +978,0 @@ public class Launcher extends BaseActivity
 -    @Thunk void completeTwoStageWidgetDrop(
 -            final int resultCode, final int appWidgetId, final PendingRequestArgs requestArgs) {
 -        CellLayout cellLayout = mWorkspace.getScreenWithId(requestArgs.screenId);
@@ -1631,24 +1518,24 @@ index 32af059..cea3844 100644
 -        }
 -    }
 -
-@@ -893,0 +979 @@ public class Launcher extends BaseActivity
+@@ -893,0 +982 @@ public class Launcher extends BaseActivity
 +        mHostVisible = false;
-@@ -909,0 +996 @@ public class Launcher extends BaseActivity
+@@ -909,0 +999 @@ public class Launcher extends BaseActivity
 +        mHostVisible = true;
-@@ -956,0 +1044,3 @@ public class Launcher extends BaseActivity
+@@ -956,0 +1047,3 @@ public class Launcher extends BaseActivity
 +        mClassicHomeReturn.resume(this);
 +        mDesktopGridActivityResumed = true;
 +        if (waitForDesktopGrid()) return;
-@@ -979 +1069,5 @@ public class Launcher extends BaseActivity
+@@ -979 +1072,5 @@ public class Launcher extends BaseActivity
 -            mModel.startLoader(getCurrentWorkspaceScreen());
 +            // A confirmed resize while Home was away already invalidated the model.
 +            // Let the replacement Activity load it, not this retiring view hierarchy.
 +            if (!recreateForDesktopIconSizing()) {
 +                mModel.startLoader(getCurrentWorkspaceScreen());
 +            }
-@@ -1018,0 +1113 @@ public class Launcher extends BaseActivity
+@@ -1018,0 +1116 @@ public class Launcher extends BaseActivity
 +            mHostedWidgets.checkBindings();
-@@ -1041,0 +1137,9 @@ public class Launcher extends BaseActivity
+@@ -1041,0 +1140,9 @@ public class Launcher extends BaseActivity
 +        applyWallpaperContrast();
 +        mHomeResumed = true;
 +        mFirstRun.resume();
@@ -1658,10 +1545,10 @@ index 32af059..cea3844 100644
 +        if (mHomeServices != null) mHomeServices.refreshWeather();
 +        if (mHomeCompanion != null) mHomeCompanion.setResumed(true);
 +        refreshDesktopIconSizing();
-@@ -1055,0 +1160,78 @@ public class Launcher extends BaseActivity
+@@ -1055,0 +1163,2 @@ public class Launcher extends BaseActivity
 +        maybeOfferHomeRoleReminder();
 +    }
-+
+@@ -1056,0 +1166,92 @@ public class Launcher extends BaseActivity
 +    boolean canChangeDesktopGrid() {
 +        return mPaused && !mHomeResumed && !isWorkspaceLocked() && !mDragController.isDragging();
 +    }
@@ -1737,7 +1624,7 @@ index 32af059..cea3844 100644
 +        }
 +        return recreateForDesktopIconSizing();
 +    }
-@@ -1056,0 +1239,16 @@ public class Launcher extends BaseActivity
++
 +    private boolean recreateForDesktopIconSizing() {
 +        if (mPaused || isFinishing() || isDestroyed() || !mModel.isCurrentCallbacks(this)) return false;
 +        if (mDesktopIconRecreating || mDesktopGridRecreating) return true;
@@ -1754,12 +1641,13 @@ index 32af059..cea3844 100644
 +        mWorkspace.post(() -> {
 +            if (mHomeResumed) recreateForDesktopIconSizing();
 +        });
-@@ -1060,0 +1259,4 @@ public class Launcher extends BaseActivity
+@@ -1060,0 +1262,5 @@ public class Launcher extends BaseActivity
++        retireAccessibleDrawerReturn();
 +        mManualPinLanding = null;
 +        if (mPendingRequestArgs == null || !ManualWidgetPinConsent.handles(mPendingRequestArgs.getRequestCode())) {
 +            ManualPinPageLanding.retire(mWorkspace);
 +        }
-@@ -1063,0 +1266,13 @@ public class Launcher extends BaseActivity
+@@ -1063,0 +1270,13 @@ public class Launcher extends BaseActivity
 +        mClassicHomeReturn.pause();
 +        mHomeResumed = false;
 +        if (mFirstRun != null) mFirstRun.retireHomeRoleReminder();
@@ -1773,8 +1661,11 @@ index 32af059..cea3844 100644
 +        mDesktopGridActivityResumed = false;
 +        closeNotesDrawer();
 +        if (mHomeCompanion != null) mHomeCompanion.setResumed(false);
-@@ -1169,0 +1385,10 @@ public class Launcher extends BaseActivity
+@@ -1169,0 +1389,13 @@ public class Launcher extends BaseActivity
 +        if (!hasFocus) {
++            // A modal keyboard action menu legitimately takes this window's focus.
++            // Direct/native return receipts still retire immediately.
++            mAccessibleDrawerReturn = null;
 +            interruptOverviewPageDrop();
 +            cancelCompanionWorkspaceTouch();
 +            if (mWorkspaceMenu != null) {
@@ -1784,14 +1675,17 @@ index 32af059..cea3844 100644
 +            // A secured drawer or an editor Dialog can take focus without pausing Home.
 +            cancelNotesDrawerTouch();
 +        }
-@@ -1173,0 +1399 @@ public class Launcher extends BaseActivity
+@@ -1173,0 +1406,2 @@ public class Launcher extends BaseActivity
++        keyboardDrawerWindowFocusChanged(hasFocus);
 +        if (hasFocus) maybeOfferHomeRoleReminder();
-@@ -1176,0 +1403,4 @@ public class Launcher extends BaseActivity
+@@ -1176,0 +1411,4 @@ public class Launcher extends BaseActivity
 +        // Unhandled drawer keys must not open global search during inline selection.
 +        // Focused views, including the folder name editor, have already received the event.
 +        DrawerBatchAdd batch = drawerBatchAdd();
 +        if (batch != null && batch.active()) return false;
-@@ -1212,12 +1442,13 @@ public class Launcher extends BaseActivity
+@@ -1183,0 +1422 @@ public class Launcher extends BaseActivity
++        retireKeyboardDrawerAdd();
+@@ -1212,12 +1451,13 @@ public class Launcher extends BaseActivity
 -            // Ignore the menu key if we are currently dragging or are on the custom content screen
 -            if (!isOnCustomContent() && !mDragController.isDragging()) {
 -                // Close any open floating view
@@ -1817,7 +1711,7 @@ index 32af059..cea3844 100644
 +                mOverviewPanel.requestFocus();
 +                if (origin == menuKeyOverviewPage()
 +                        && AbstractFloatingView.getTopOpenView(this) == null) {
-@@ -1231,0 +1463,23 @@ public class Launcher extends BaseActivity
+@@ -1231,0 +1472,23 @@ public class Launcher extends BaseActivity
 +    private boolean canHandleWorkspaceMenuKey() {
 +        return mHomeResumed && mHasFocus && !isFinishing() && !isDestroyed()
 +                && !isWorkspaceLocked() && !isOnCustomContent() && !mDragController.isDragging()
@@ -1841,9 +1735,9 @@ index 32af059..cea3844 100644
 +                && page.getParent() == mWorkspace && page.isAttachedToWindow() ? page : null;
 +    }
 +
-@@ -1283,0 +1538 @@ public class Launcher extends BaseActivity
+@@ -1283,0 +1547 @@ public class Launcher extends BaseActivity
 +        setupNotesDrawer();
-@@ -1322,0 +1578,60 @@ public class Launcher extends BaseActivity
+@@ -1322,0 +1587,60 @@ public class Launcher extends BaseActivity
 +    private void setupNotesDrawer() {
 +        SecureNotesDrawer drawer = new SecureNotesDrawer(this, (owner, window, requestClose) -> {
 +            NotebookPane pane = NotebookPane.open(owner, window, requestClose);
@@ -1904,7 +1798,7 @@ index 32af059..cea3844 100644
 +        }
 +    }
 +
-@@ -1326,10 +1641 @@ public class Launcher extends BaseActivity
+@@ -1326,10 +1650 @@ public class Launcher extends BaseActivity
 -        // Bind wallpaper button actions
 -        View wallpaperButton = findViewById(R.id.wallpaper_button);
 -        new OverviewButtonClickListener(ControlType.WALLPAPER_BUTTON) {
@@ -1916,7 +1810,7 @@ index 32af059..cea3844 100644
 -
 -        // Bind widget button actions
 +        // L3 hs includes k4. The separate BottomPage is not the overview row.
-@@ -1342,0 +1649,11 @@ public class Launcher extends BaseActivity
+@@ -1342,0 +1658,11 @@ public class Launcher extends BaseActivity
 +        findViewById(R.id.settings_button).setOnClickListener(view -> {
 +            if (canUseOverview()) DesktopTools.open(this);
 +        });
@@ -1928,7 +1822,7 @@ index 32af059..cea3844 100644
 +                Toast.makeText(this, R.string.tool_unavailable, Toast.LENGTH_SHORT).show();
 +            }
 +        });
-@@ -1344,14 +1661,23 @@ public class Launcher extends BaseActivity
+@@ -1344,14 +1670,23 @@ public class Launcher extends BaseActivity
 -        // Bind settings actions
 -        View settingsButton = findViewById(R.id.settings_button);
 -        boolean hasSettings = hasSettings();
@@ -1966,7 +1860,7 @@ index 32af059..cea3844 100644
 +        mOverviewRemovePageButton.setOnClickListener(view ->
 +                mWorkspacePageRemoval.request(removableOverviewPage()));
 +        updateOverviewHomePage();
-@@ -1366,0 +1693,212 @@ public class Launcher extends BaseActivity
+@@ -1366,0 +1702,419 @@ public class Launcher extends BaseActivity
 +        allAppsButton.setOnLongClickListener(this::showWorkspaceMenu);
 +    }
 +
@@ -1976,6 +1870,213 @@ index 32af059..cea3844 100644
 +
 +    public boolean ownsExplicitDrawerApp(AppInfo app, long revision) {
 +        return mHomeResumed && mWorkspaceMenu != null && mWorkspaceMenu.ownsExplicitDrawerApp(app, revision);
++    }
++
++    /** Only an exact, settled native Drawer visit may request an accessibility Add. */
++    public boolean returnFromDrawerForAccessibility(View host, AppInfo app, Runnable placement) {
++        long revision = explicitDrawerRevision();
++        if (mAccessibleDrawerReturn != null || !settledAccessibleDrawer(true)
++                || !ownsAccessibleDrawerAnchor(host, app, revision)
++                || !host.hasWindowFocus()) return false;
++        // A genuine direct Add supersedes any still-pending keyboard menu choice.
++        retireKeyboardDrawerAdd();
++        final DeviceProfile profile = getDeviceProfile();
++        Runnable receipt = new Runnable() {
++            private boolean posted;
++
++            @Override
++            public void run() {
++                if (mAccessibleDrawerReturn != this || posted) return;
++                posted = true;
++                final Runnable expected = this;
++                // The native PULLUP completion precedes the controller's finishPullDown
++                // listener. Observe settled Home only after the complete animation dispatch.
++                if (!mHandler.post(() -> {
++                    if (mAccessibleDrawerReturn != expected) return;
++                    retireAccessibleDrawerReturn();
++                    if (settledAccessibleDrawer(false) && getDeviceProfile() == profile
++                            && ownsExplicitDrawerApp(app, revision)) placement.run();
++                })) cancelAccessibleDrawerReturn(expected);
++            }
++        };
++        mAccessibleDrawerReturn = receipt;
++        boolean accepted = false;
++        try {
++            accepted = showWorkspace(true, receipt);
++            return accepted;
++        } finally {
++            if (!accepted) cancelAccessibleDrawerReturn(receipt);
++        }
++    }
++
++    private boolean ownsAccessibleDrawerAnchor(View host, AppInfo app, long revision) {
++        if (host == null || host.getTag() != app || !host.isAttachedToWindow() || !host.isShown()
++                || !ownsExplicitDrawerApp(app, revision)) return false;
++        DrawerBatchAdd batch = drawerBatchAdd();
++        if (batch != null && batch.active()) return false;
++        android.view.ViewParent parent = host.getParent();
++        while (parent != null && parent != mAppsView) parent = parent.getParent();
++        return parent == mAppsView;
++    }
++
++    /** Separate receipt for the actual keyboard PopupMenu; it never admits an unfocused Add. */
++    private final class KeyboardDrawerAdd implements View.OnAttachStateChangeListener {
++        final PopupMenu menu;
++        final View anchor;
++        final AppInfo app;
++        final long revision;
++        final Workspace workspace;
++        final int index;
++        final long screen;
++        final CellLayout page;
++        final DeviceProfile profile;
++        final java.util.Set<Long> pins;
++        Runnable selection;
++        boolean dismissed, lostFocus, regainedFocus, posted;
++
++        KeyboardDrawerAdd(PopupMenu menu, View anchor, AppInfo app, long revision,
++                Workspace workspace, int index, long screen, CellLayout page) {
++            this.menu = menu;
++            this.anchor = anchor;
++            this.app = app;
++            this.revision = revision;
++            this.workspace = workspace;
++            this.index = index;
++            this.screen = screen;
++            this.page = page;
++            profile = getDeviceProfile();
++            pins = workspace.drawerTargetPinIds(app);
++        }
++
++        @Override public void onViewAttachedToWindow(View view) {}
++        @Override public void onViewDetachedFromWindow(View view) {
++            cancelKeyboardDrawerAdd(menu);
++        }
++    }
++
++    public boolean beginKeyboardDrawerAdd(PopupMenu menu, View anchor, AppInfo app) {
++        retireKeyboardDrawerAdd();
++        long revision = explicitDrawerRevision();
++        if (menu == null || mAccessibleDrawerReturn != null || !settledAccessibleDrawer(true)
++                || !ownsAccessibleDrawerAnchor(anchor, app, revision)
++                || !anchor.hasWindowFocus() || getCurrentFocus() != anchor) return false;
++        int index = mWorkspace.getCurrentPage();
++        long screen = mWorkspace.getScreenIdForPageIndex(index);
++        CellLayout page = mWorkspace.getScreenWithId(screen);
++        if (screen < 0 || page == null || page != mWorkspace.getChildAt(index)
++                || page.getParent() != mWorkspace || !page.isAttachedToWindow()) return false;
++        KeyboardDrawerAdd receipt = new KeyboardDrawerAdd(menu, anchor, app, revision,
++                mWorkspace, index, screen, page);
++        mKeyboardDrawerAdd = receipt;
++        anchor.addOnAttachStateChangeListener(receipt);
++        return true;
++    }
++
++    private boolean ownsKeyboardDrawerAdd(KeyboardDrawerAdd receipt) {
++        Workspace workspace = receipt.workspace;
++        return mKeyboardDrawerAdd == receipt && mState == State.APPS
++                && mHomeResumed && !mPaused && !isFinishing() && !isDestroyed()
++                && getDeviceProfile() == receipt.profile && workspace == mWorkspace
++                && workspace.getCurrentPage() == receipt.index && workspace.getNextPage() == receipt.index
++                && workspace.getScreenIdForPageIndex(receipt.index) == receipt.screen
++                && workspace.getChildAt(receipt.index) == receipt.page
++                && workspace.getScreenWithId(receipt.screen) == receipt.page
++                && receipt.page.getParent() == workspace && receipt.page.isAttachedToWindow()
++                && ownsAccessibleDrawerAnchor(receipt.anchor, receipt.app, receipt.revision)
++                && receipt.pins.equals(workspace.drawerTargetPinIds(receipt.app));
++    }
++
++    public boolean selectKeyboardDrawerAdd(PopupMenu menu, View anchor, AppInfo app, Runnable selected) {
++        KeyboardDrawerAdd receipt = mKeyboardDrawerAdd;
++        if (receipt == null || receipt.menu != menu || receipt.anchor != anchor || receipt.app != app
++                || receipt.dismissed || receipt.selection != null || selected == null) return false;
++        if (!ownsKeyboardDrawerAdd(receipt)) {
++            retireKeyboardDrawerAdd();
++            return false;
++        }
++        // The genuine menu click selects once. Do not invoke the unfocused underlying icon.
++        receipt.selection = selected;
++        return true;
++    }
++
++    public void dismissKeyboardDrawerAdd(PopupMenu menu) {
++        KeyboardDrawerAdd receipt = mKeyboardDrawerAdd;
++        if (receipt == null || receipt.menu != menu || receipt.dismissed) return;
++        if (receipt.selection == null || !ownsKeyboardDrawerAdd(receipt)) {
++            retireKeyboardDrawerAdd();
++            return;
++        }
++        receipt.dismissed = true;
++        scheduleKeyboardDrawerAdd();
++    }
++
++    private void keyboardDrawerWindowFocusChanged(boolean focused) {
++        KeyboardDrawerAdd receipt = mKeyboardDrawerAdd;
++        if (receipt == null) return;
++        if (!focused) {
++            if (receipt.lostFocus || receipt.regainedFocus || receipt.dismissed) {
++                retireKeyboardDrawerAdd();
++            } else {
++                receipt.lostFocus = true; // The armed modal popup may take focus once.
++            }
++            return;
++        }
++        if (receipt.lostFocus) receipt.regainedFocus = true;
++        scheduleKeyboardDrawerAdd();
++    }
++
++    private void scheduleKeyboardDrawerAdd() {
++        KeyboardDrawerAdd receipt = mKeyboardDrawerAdd;
++        if (receipt == null || receipt.selection == null || !receipt.dismissed
++                || !mHasFocus || receipt.posted) return;
++        receipt.posted = true;
++        if (!mHandler.post(() -> {
++            if (mKeyboardDrawerAdd != receipt) return;
++            boolean qualified = ownsKeyboardDrawerAdd(receipt) && settledAccessibleDrawer(true)
++                    && receipt.anchor.hasWindowFocus() && getCurrentFocus() == receipt.anchor;
++            // Retire before invoking the ordinary delegate. No keyboard-only focus exception.
++            retireKeyboardDrawerAdd();
++            if (qualified) receipt.selection.run();
++        })) cancelKeyboardDrawerAdd(receipt.menu);
++    }
++
++    public void retireKeyboardDrawerAdd() {
++        KeyboardDrawerAdd receipt = mKeyboardDrawerAdd;
++        mKeyboardDrawerAdd = null;
++        if (receipt != null) receipt.anchor.removeOnAttachStateChangeListener(receipt);
++    }
++
++    public void cancelKeyboardDrawerAdd(PopupMenu exact) {
++        if (mKeyboardDrawerAdd != null && mKeyboardDrawerAdd.menu == exact) retireKeyboardDrawerAdd();
++    }
++
++    public void retireKeyboardDrawerAddForAnchor(View exact) {
++        if (mKeyboardDrawerAdd != null && mKeyboardDrawerAdd.anchor == exact) retireKeyboardDrawerAdd();
++    }
++
++    private boolean settledAccessibleDrawer(boolean drawer) {
++        return mHomeResumed && !mPaused && mHasFocus && !isFinishing() && !isDestroyed()
++                && !isWorkspaceLocked() && !mDragController.isDragging()
++                && !mAccessibilityDelegate.isInAccessibleDrag() && !mWorkspace.isTouchActive()
++                && !mWorkspace.isSwitchingState() && !mWorkspace.isPageInTransition()
++                && mWorkspace.getCurrentPage() == mWorkspace.getNextPage()
++                && mStateTransitionAnimation.mCurrentAnimation == null
++                && !mAllAppsController.isTransitioning()
++                && AbstractFloatingView.getTopOpenView(this) == null
++                && (drawer ? mState == State.APPS && mAllAppsController.getProgress() == 0f
++                        && mAppsView.getVisibility() == View.VISIBLE
++                        : mState == State.WORKSPACE && mWorkspace.getState() == Workspace.State.NORMAL
++                        && mAllAppsController.getProgress() == 1f
++                        && mAppsView.getVisibility() != View.VISIBLE);
++    }
++
++    void retireAccessibleDrawerReturn() {
++        mAccessibleDrawerReturn = null;
++        retireKeyboardDrawerAdd();
++    }
++
++    void cancelAccessibleDrawerReturn(Runnable exact) {
++        if (exact != null && mAccessibleDrawerReturn == exact) mAccessibleDrawerReturn = null;
 +    }
 +
 +    DrawerBatchAdd drawerBatchAdd() {
@@ -2179,7 +2280,7 @@ index 32af059..cea3844 100644
 +
 +    public boolean showWorkspaceMenu(View source) {
 +        return mWorkspaceMenu.show(source);
-@@ -1493,37 +2031 @@ public class Launcher extends BaseActivity
+@@ -1493,37 +2247 @@ public class Launcher extends BaseActivity
 -    /**
 -     * Add a widget to the workspace.
 -     *
@@ -2218,11 +2319,12 @@ index 32af059..cea3844 100644
 -
 -    private void prepareAppWidget(AppWidgetHostView hostView, LauncherAppWidgetInfo item) {
 +    void prepareAppWidget(AppWidgetHostView hostView, LauncherAppWidgetInfo item) {
-@@ -1540,0 +2043 @@ public class Launcher extends BaseActivity
+@@ -1540,0 +2259 @@ public class Launcher extends BaseActivity
 +                closeNotesDrawer();
-@@ -1589,0 +2093 @@ public class Launcher extends BaseActivity
+@@ -1589,0 +2309 @@ public class Launcher extends BaseActivity
 +        closeNotesDrawer();
-@@ -1682,0 +2187,7 @@ public class Launcher extends BaseActivity
+@@ -1682,0 +2403,8 @@ public class Launcher extends BaseActivity
++        retireKeyboardDrawerAdd();
 +        final boolean isActionMain = Intent.ACTION_MAIN.equals(intent.getAction());
 +        // A later Home may dismiss a modal without scheduling a destination of its own.
 +        final long homeIntentReceipt = isActionMain ? ++mHomeIntentReceipt : 0L;
@@ -2230,10 +2332,10 @@ index 32af059..cea3844 100644
 +            mMoveToDefaultScreenFromNewIntent = false;
 +            cancelManualPinLanding();
 +        }
-@@ -1687,0 +2199,2 @@ public class Launcher extends BaseActivity
+@@ -1687,0 +2416,2 @@ public class Launcher extends BaseActivity
 +        // M56: a returning Home intent must not reset the desktop behind its own guide.
 +        if (isActionMain && mFirstRun != null && mFirstRun.ownsHomeReentry()) return;
-@@ -1693,3 +2206,6 @@ public class Launcher extends BaseActivity
+@@ -1693,3 +2423,6 @@ public class Launcher extends BaseActivity
 -        // Check this condition before handling isActionMain, as this will get reset.
 -        boolean shouldMoveToDefaultScreen = alreadyOnHome &&
 -                mState == State.WORKSPACE && AbstractFloatingView.getTopOpenView(this) == null;
@@ -2243,9 +2345,9 @@ index 32af059..cea3844 100644
 +        boolean shouldMoveToDefaultScreen = alreadyOnHome && isActionMain
 +                && homeIntentReceipt == mHomeIntentReceipt
 +                && canRetargetHomeIntent(homeIntentWorkspace);
-@@ -1697 +2212,0 @@ public class Launcher extends BaseActivity
+@@ -1697 +2429,0 @@ public class Launcher extends BaseActivity
 -        boolean isActionMain = Intent.ACTION_MAIN.equals(intent.getAction());
-@@ -1698,0 +2214,8 @@ public class Launcher extends BaseActivity
+@@ -1698,0 +2431,8 @@ public class Launcher extends BaseActivity
 +            interruptOverviewPageDrop();
 +            cancelCompanionWorkspaceTouch();
 +            closeNotesDrawer();
@@ -2254,13 +2356,13 @@ index 32af059..cea3844 100644
 +                mWorkspaceMenu.retireExplicitDrawerVisit();
 +                mWorkspaceMenu.dismiss();
 +            }
-@@ -1769,2 +2292,3 @@ public class Launcher extends BaseActivity
+@@ -1769,2 +2509,3 @@ public class Launcher extends BaseActivity
 -            if (shouldMoveToDefaultScreen && !mWorkspace.isTouchActive()
 -                    && callbackAllowsMoveToDefaultScreen) {
 +            if (shouldMoveToDefaultScreen && callbackAllowsMoveToDefaultScreen
 +                    && homeIntentReceipt == mHomeIntentReceipt
 +                    && canRetargetHomeIntent(homeIntentWorkspace)) {
-@@ -1775,6 +2299,4 @@ public class Launcher extends BaseActivity
+@@ -1775,6 +2516,4 @@ public class Launcher extends BaseActivity
 -                mWorkspace.post(new Runnable() {
 -                    @Override
 -                    public void run() {
@@ -2271,7 +2373,7 @@ index 32af059..cea3844 100644
 +                    if (homeIntentReceipt == mHomeIntentReceipt
 +                            && canRetargetHomeIntent(homeIntentWorkspace)) {
 +                        homeIntentWorkspace.moveToDefaultScreen(true);
-@@ -1790,0 +2313,10 @@ public class Launcher extends BaseActivity
+@@ -1790,0 +2530,10 @@ public class Launcher extends BaseActivity
 +    private boolean canRetargetHomeIntent(Workspace workspace) {
 +        return workspace != null && workspace == mWorkspace && mHasFocus
 +                && (mFirstRun == null || !mFirstRun.ownsHomeReentry())
@@ -2282,17 +2384,18 @@ index 32af059..cea3844 100644
 +                && !workspace.isTouchActive() && AbstractFloatingView.getTopOpenView(this) == null;
 +    }
 +
-@@ -1795 +2327 @@ public class Launcher extends BaseActivity
+@@ -1795 +2544 @@ public class Launcher extends BaseActivity
 -            mWorkspace.restoreInstanceStateForChild(page);
 +            mWorkspace.restoreInstanceStateForChild(page + mWorkspace.numCustomPages());
-@@ -1800,0 +2333 @@ public class Launcher extends BaseActivity
+@@ -1800,0 +2550 @@ public class Launcher extends BaseActivity
 +        if (mFirstRun != null) mFirstRun.saveState(outState);
-@@ -1802,2 +2335,2 @@ public class Launcher extends BaseActivity
+@@ -1802,2 +2552,2 @@ public class Launcher extends BaseActivity
 -            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN,
 -                    mWorkspace.getCurrentPageOffsetFromCustomContent());
 +            outState.putLong(HOME_PAGE_ID, mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage()));
 +            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN, getCurrentWorkspaceScreen());
-@@ -1826,0 +2360,11 @@ public class Launcher extends BaseActivity
+@@ -1826,0 +2577,12 @@ public class Launcher extends BaseActivity
++        retireAccessibleDrawerReturn();
 +        mAppUninstall.dispose();
 +        if (mWaitingForUnlock) {
 +            super.onDestroy();
@@ -2304,24 +2407,24 @@ index 32af059..cea3844 100644
 +        if (mFirstRun != null) mFirstRun.dispose();
 +        retireOptionalCompanion();
 +        if (mHomeServices != null) mHomeServices.dispose();
-@@ -1844,0 +2389,4 @@ public class Launcher extends BaseActivity
+@@ -1844,0 +2607,4 @@ public class Launcher extends BaseActivity
 +        if (isFinishing() && mPendingRequestArgs != null
 +                && HostedWidgets.handles(mPendingRequestArgs.getRequestCode())) {
 +            mHostedWidgets.abandon(mPendingRequestArgs);
 +        }
-@@ -1980 +2528 @@ public class Launcher extends BaseActivity
+@@ -1980 +2746 @@ public class Launcher extends BaseActivity
 -        return mWorkspaceLoading || mPendingRequestArgs != null;
 +        return mWorkspaceLoading || mPendingRequestArgs != null || WorkspacePageRemoval.pending();
-@@ -1996,0 +2545,4 @@ public class Launcher extends BaseActivity
+@@ -1996,0 +2763,4 @@ public class Launcher extends BaseActivity
 +        if (args != null && args.container == LauncherSettings.Favorites.CONTAINER_DESKTOP) {
 +            args.classifyCompanionDestination(
 +                    CompanionPendingDestination.capture(mBoundCompanionTopology, args.screenId));
 +        }
-@@ -2003,0 +2556,3 @@ public class Launcher extends BaseActivity
+@@ -2003,0 +2774,3 @@ public class Launcher extends BaseActivity
 +        if (isWorkspaceLocked()) revokeWeeklyWallpaperVisit();
 +        if (isWorkspaceLocked()) cancelCompanionWorkspaceTouch();
 +        if (mHomeCompanion != null) mHomeCompanion.invalidate();
-@@ -2009,26 +2563,0 @@ public class Launcher extends BaseActivity
+@@ -2009,26 +2781,0 @@ public class Launcher extends BaseActivity
 -    void addAppWidgetFromDropImpl(int appWidgetId, ItemInfo info, AppWidgetHostView boundWidget,
 -            WidgetAddFlowHandler addFlowHandler) {
 -        if (LOGD) {
@@ -2348,10 +2451,10 @@ index 32af059..cea3844 100644
 -        }
 -    }
 -
-@@ -2055 +2584 @@ public class Launcher extends BaseActivity
+@@ -2055 +2802 @@ public class Launcher extends BaseActivity
 -                addAppWidgetFromDrop((PendingAddWidgetInfo) info);
 +                mHostedWidgets.begin((PendingAddWidgetInfo) info);
-@@ -2076,35 +2604,0 @@ public class Launcher extends BaseActivity
+@@ -2076,35 +2822,0 @@ public class Launcher extends BaseActivity
 -    /**
 -     * Process a widget drop.
 -     */
@@ -2387,7 +2490,7 @@ index 32af059..cea3844 100644
 -        }
 -    }
 -
-@@ -2172,11 +2665,0 @@ public class Launcher extends BaseActivity
+@@ -2172,11 +2883,0 @@ public class Launcher extends BaseActivity
 -        final LauncherAppWidgetHost appWidgetHost = getAppWidgetHost();
 -        if (appWidgetHost != null && !widgetInfo.isCustomWidget() && widgetInfo.isWidgetIdAllocated()) {
 -            // Deleting an app widget ID is a void call but writes to disk before returning
@@ -2399,38 +2502,39 @@ index 32af059..cea3844 100644
 -                }
 -            }.executeOnExecutor(Utilities.THREAD_POOL_EXECUTOR);
 -        }
-@@ -2183,0 +2667 @@ public class Launcher extends BaseActivity
+@@ -2183,0 +2885 @@ public class Launcher extends BaseActivity
 +        mHostedWidgets.reconcile();
-@@ -2192,0 +2677,3 @@ public class Launcher extends BaseActivity
+@@ -2192,0 +2895,4 @@ public class Launcher extends BaseActivity
++        retireAccessibleDrawerReturn();
 +        cancelCompanionWorkspaceTouch();
 +        cancelNotesDrawerTouch();
 +        mWorkspaceMenu.touch.cancel();
-@@ -2219,0 +2707,2 @@ public class Launcher extends BaseActivity
+@@ -2219,0 +2926,2 @@ public class Launcher extends BaseActivity
 +            DrawerBatchAdd batch = drawerBatchAdd();
 +            if (batch != null && batch.cancelFromUser()) return;
-@@ -2226,0 +2716,2 @@ public class Launcher extends BaseActivity
+@@ -2226,0 +2935,2 @@ public class Launcher extends BaseActivity
 +            interruptOverviewPageDrop();
 +            mWorkspace.cancelPointerPageReorder();
-@@ -2232,2 +2723 @@ public class Launcher extends BaseActivity
+@@ -2232,2 +2942 @@ public class Launcher extends BaseActivity
 -            // Back button is a no-op here, but give at least some feedback for the button press
 -            mWorkspace.showOutlinesTemporarily();
 +            mWorkspace.snapToClassicBackAnchor();
-@@ -2242,0 +2733,6 @@ public class Launcher extends BaseActivity
+@@ -2242,0 +2952,6 @@ public class Launcher extends BaseActivity
 +        // L3 refuses native launcher clicks while the current left or vertical
 +        // gesture layer is showing, including a posted click before focus loss.
 +        if ((mWorkspaceMenu != null && mWorkspaceMenu.hasShowingQuickMenu())
 +                || (mNotesDrawerTouch != null && mNotesDrawerTouch.hasHomeIntentOverlay())) {
 +            return;
 +        }
-@@ -2254 +2750 @@ public class Launcher extends BaseActivity
+@@ -2254 +2969 @@ public class Launcher extends BaseActivity
 -            if (mWorkspace.isInOverviewMode()) {
 +            if (v == mWorkspace && ownsOverviewInput(v)) {
-@@ -2264,2 +2760,2 @@ public class Launcher extends BaseActivity
+@@ -2264,2 +2979,2 @@ public class Launcher extends BaseActivity
 -            if (mWorkspace.isInOverviewMode()) {
 -                int page = mWorkspace.indexOfChild(v);
 +            if (ownsOverviewInput(v)) {
 +                int page = overviewInputPage(v);
-@@ -2303,28 +2799 @@ public class Launcher extends BaseActivity
+@@ -2303,28 +3018 @@ public class Launcher extends BaseActivity
 -        if (mIsSafeModeEnabled) {
 -            Toast.makeText(this, R.string.safemode_widget_error, Toast.LENGTH_SHORT).show();
 -            return;
@@ -2460,7 +2564,7 @@ index 32af059..cea3844 100644
 -            onClickPendingAppItem(v, packageName, info.installProgress >= 0);
 -        }
 +        mHostedWidgets.configurePending(v, mIsSafeModeEnabled);
-@@ -2345 +2814,7 @@ public class Launcher extends BaseActivity
+@@ -2345 +3033,7 @@ public class Launcher extends BaseActivity
 -            showAppsView(true /* animated */, true /* updatePredictedApps */);
 +            mAllAppsController.requestClassicButton(v == mAllAppsButton && mHomeResumed
 +                    && mState == State.WORKSPACE && mWorkspace.getState() == Workspace.State.NORMAL);
@@ -2469,14 +2573,14 @@ index 32af059..cea3844 100644
 +            } finally {
 +                mAllAppsController.requestClassicButton(false);
 +            }
-@@ -2521 +2996 @@ public class Launcher extends BaseActivity
+@@ -2521 +3215 @@ public class Launcher extends BaseActivity
 -        } catch (ActivityNotFoundException e) {
 +        } catch (ActivityNotFoundException | SecurityException e) {
-@@ -2533,2 +3008 @@ public class Launcher extends BaseActivity
+@@ -2533,2 +3227 @@ public class Launcher extends BaseActivity
 -        Intent intent = new Intent(Intent.ACTION_APPLICATION_PREFERENCES)
 -                .setPackage(getPackageName());
 +        Intent intent = new Intent(this, SettingsActivity.class);
-@@ -2544,0 +3019,13 @@ public class Launcher extends BaseActivity
+@@ -2544,0 +3238,13 @@ public class Launcher extends BaseActivity
 +    WallpaperPageTurn wallpaperPageTurn() {
 +        return mWorkspaceMenu == null ? null : mWorkspaceMenu.wallpaperPageTurn();
 +    }
@@ -2490,9 +2594,10 @@ index 32af059..cea3844 100644
 +        if (mWorkspaceMenu != null) mWorkspaceMenu.revokeWeeklyWallpaperVisit();
 +    }
 +
-@@ -2545,0 +3033 @@ public class Launcher extends BaseActivity
+@@ -2545,0 +3252,2 @@ public class Launcher extends BaseActivity
++        retireAccessibleDrawerReturn();
 +        cancelCompanionWorkspaceTouch();
-@@ -2691,0 +3180,10 @@ public class Launcher extends BaseActivity
+@@ -2691,0 +3400,10 @@ public class Launcher extends BaseActivity
 +            } else if (item != null && item.itemType == Favorites.ITEM_TYPE_APPLICATION) {
 +                if (!org.mimikko.launcher.AppLaunch.start(this, intent.getComponent(), user,
 +                        intent.getSourceBounds(), optsBundle)) {
@@ -2503,10 +2608,10 @@ index 32af059..cea3844 100644
 +                        && intent.getComponent() != null && !getPackageName().equals(intent.getComponent().getPackageName())) {
 +                    mHomeCompanion.onLauncherAppStarted(intent.getComponent().getPackageName());
 +                }
-@@ -2702 +3200 @@ public class Launcher extends BaseActivity
+@@ -2702 +3420 @@ public class Launcher extends BaseActivity
 -            Log.e(TAG, "Unable to launch. tag=" + item + " intent=" + intent, e);
 +            Log.w(TAG, "Activity no longer available");
-@@ -2706,0 +3205,30 @@ public class Launcher extends BaseActivity
+@@ -2706,0 +3425,30 @@ public class Launcher extends BaseActivity
 +    /** Opt in only on the current, mounted original-renderer underlay. */
 +    public boolean setCompanionWorkspaceTouchObserver(HomeCompanion owner,
 +            WorkspaceCompanionTouch.Observer observer) {
@@ -2537,15 +2642,16 @@ index 32af059..cea3844 100644
 +        return mWorkspace.getScreenWithId(companionScreenId());
 +    }
 +
-@@ -2708,0 +3237 @@ public class Launcher extends BaseActivity
+@@ -2708,0 +3457,2 @@ public class Launcher extends BaseActivity
++        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) retireKeyboardDrawerAdd();
 +        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) cancelManualPinLanding();
-@@ -2710 +3239,4 @@ public class Launcher extends BaseActivity
+@@ -2710 +3460,4 @@ public class Launcher extends BaseActivity
 -        return super.dispatchTouchEvent(ev);
 +        mCompanionTouch.beforeDispatch(ev);
 +        boolean handled = super.dispatchTouchEvent(ev);
 +        mCompanionTouch.afterDispatch(ev, handled, companionTouchPage());
 +        return handled;
-@@ -2723,15 +3255 @@ public class Launcher extends BaseActivity
+@@ -2723,15 +3476 @@ public class Launcher extends BaseActivity
 -            if (!mWorkspace.isInOverviewMode()) {
 -                if (!mWorkspace.isTouchActive() && !ignoreLongPressToOverview) {
 -                    getUserEventDispatcher().logActionOnContainer(Action.Touch.LONGPRESS,
@@ -2562,7 +2668,7 @@ index 32af059..cea3844 100644
 -                return false;
 -            }
 +            return openOverviewFromLongPress(v, ignoreLongPressToOverview);
-@@ -2749,2 +3267,15 @@ public class Launcher extends BaseActivity
+@@ -2749,2 +3488,15 @@ public class Launcher extends BaseActivity
 -        // The hotseat touch handling does not go through Workspace, and we always allow long press
 -        // on hotseat items.
 +        if (itemUnderLongClick == null) {
@@ -2580,7 +2686,7 @@ index 32af059..cea3844 100644
 +        }
 +
 +        // Preserve the native item drag and dock rank handling.
-@@ -2752,26 +3283,6 @@ public class Launcher extends BaseActivity
+@@ -2752,26 +3504,6 @@ public class Launcher extends BaseActivity
 -            if (itemUnderLongClick == null) {
 -                // User long pressed on empty space
 -                if (mWorkspace.isInOverviewMode()) {
@@ -2613,7 +2719,7 @@ index 32af059..cea3844 100644
 +                                    longClickCellInfo.cellX, longClickCellInfo.cellY));
 +            if (!(itemUnderLongClick instanceof Folder || isAllAppsButton)) {
 +                mWorkspace.startDrag(longClickCellInfo, new DragOptions());
-@@ -2782,0 +3294,33 @@ public class Launcher extends BaseActivity
+@@ -2782,0 +3515,33 @@ public class Launcher extends BaseActivity
 +    private int overviewInputPage(View source) {
 +        if (!(source instanceof CellLayout) || source.getParent() != mWorkspace
 +                || !source.isAttachedToWindow() || !source.isShown()) return -1;
@@ -2647,7 +2753,9 @@ index 32af059..cea3844 100644
 +        return true;
 +    }
 +
-@@ -2844,2 +3388,7 @@ public class Launcher extends BaseActivity
+@@ -2839,0 +3605 @@ public class Launcher extends BaseActivity
++        if (mAccessibleDrawerReturn != onCompleteRunnable) retireAccessibleDrawerReturn();
+@@ -2844,2 +3610,7 @@ public class Launcher extends BaseActivity
 -            mStateTransitionAnimation.startAnimationToWorkspace(mState, mWorkspace.getState(),
 -                    Workspace.State.NORMAL, animated, onCompleteRunnable);
 +            mAllAppsController.requestClassicReturn(animated && mHomeResumed && mState == State.APPS);
@@ -2657,24 +2765,27 @@ index 32af059..cea3844 100644
 +            } finally {
 +                mAllAppsController.requestClassicReturn(false);
 +            }
-@@ -2875,0 +3425,5 @@ public class Launcher extends BaseActivity
+@@ -2875,0 +3647,6 @@ public class Launcher extends BaseActivity
++        retireAccessibleDrawerReturn();
 +        revokeWeeklyWallpaperVisit();
 +        cancelCompanionWorkspaceTouch();
 +        mWorkspaceMenu.touch.cancel();
 +        cancelNotesDrawerTouch();
 +        updateOverviewHomePage();
-@@ -2898,0 +3453 @@ public class Launcher extends BaseActivity
+@@ -2898,0 +3676,2 @@ public class Launcher extends BaseActivity
++        if (state != State.WORKSPACE) retireAccessibleDrawerReturn();
 +        if (state != State.WORKSPACE) cancelCompanionWorkspaceTouch();
-@@ -2951,0 +3507,2 @@ public class Launcher extends BaseActivity
+@@ -2951,0 +3731,3 @@ public class Launcher extends BaseActivity
++        retireAccessibleDrawerReturn();
 +        mWorkspaceMenu.touch.cancel();
 +        cancelNotesDrawerTouch();
-@@ -2961,0 +3519,2 @@ public class Launcher extends BaseActivity
+@@ -2961,0 +3744,2 @@ public class Launcher extends BaseActivity
 +        revokeWeeklyWallpaperVisit();
 +
-@@ -3151 +3710 @@ public class Launcher extends BaseActivity
+@@ -3151 +3935 @@ public class Launcher extends BaseActivity
 -            return mWorkspace.getCurrentPage();
 +            return Math.max(0, mWorkspace.getCurrentPageOffsetFromCustomContent());
-@@ -3156,0 +3716,62 @@ public class Launcher extends BaseActivity
+@@ -3156,0 +3941,62 @@ public class Launcher extends BaseActivity
 +    @Override
 +    public LauncherModel.WorkspaceBindPage getWorkspaceBindPage(List<Long> orderedScreenIds,
 +            int requestedPage) {
@@ -2737,7 +2848,7 @@ index 32af059..cea3844 100644
 +        }
 +    }
 +
-@@ -3174,0 +3796,28 @@ public class Launcher extends BaseActivity
+@@ -3174,0 +4021,28 @@ public class Launcher extends BaseActivity
 +    private boolean manualPinLandingHomeState() {
 +        return !mPaused && mWorkspace != null && !mWorkspace.isInOverviewMode()
 +                && (mState == State.WORKSPACE || mState == State.WORKSPACE_SPRING_LOADED);
@@ -2766,23 +2877,24 @@ index 32af059..cea3844 100644
 +        ManualPinPageLanding.retire(mWorkspace);
 +    }
 +
-@@ -3176,3 +3825,6 @@ public class Launcher extends BaseActivity
+@@ -3176,3 +4050,7 @@ public class Launcher extends BaseActivity
 -        if (LauncherAppState.PROFILE_STARTUP) {
 -            Trace.beginSection("Starting page bind");
 -        }
++        retireAccessibleDrawerReturn();
 +        captureManualPinLanding();
 +        mManualPinLandingBindingReset = true;
 +        try {
 +            if (LauncherAppState.PROFILE_STARTUP) {
 +                Trace.beginSection("Starting page bind");
 +            }
-@@ -3180 +3832 @@ public class Launcher extends BaseActivity
+@@ -3180 +4058 @@ public class Launcher extends BaseActivity
 -        AbstractFloatingView.closeAllOpenViews(this);
 +            AbstractFloatingView.closeAllOpenViews(this);
-@@ -3182 +3834 @@ public class Launcher extends BaseActivity
+@@ -3182 +4060 @@ public class Launcher extends BaseActivity
 -        setWorkspaceLoading(true);
 +            setWorkspaceLoading(true);
-@@ -3184,3 +3836,21 @@ public class Launcher extends BaseActivity
+@@ -3184,3 +4062,21 @@ public class Launcher extends BaseActivity
 -        // Clear the workspace because it's going to be rebound
 -        mWorkspace.clearDropTargets();
 -        mWorkspace.removeAllWorkspaceScreens();
@@ -2807,7 +2919,7 @@ index 32af059..cea3844 100644
 +            mCompanionMembership = null;
 +            updateOptionalCompanionAction();
 +            mWorkspace.removeAllWorkspaceScreens();
-@@ -3188,5 +3858,8 @@ public class Launcher extends BaseActivity
+@@ -3188,5 +4084,8 @@ public class Launcher extends BaseActivity
 -        if (mHotseat != null) {
 -            mHotseat.resetLayout();
 -        }
@@ -2821,7 +2933,7 @@ index 32af059..cea3844 100644
 +            }
 +        } finally {
 +            mManualPinLandingBindingReset = false;
-@@ -3198,2 +3871,18 @@ public class Launcher extends BaseActivity
+@@ -3198,2 +4097,18 @@ public class Launcher extends BaseActivity
 -        // Make sure the first screen is always at the start.
 -        if (FeatureFlags.QSB_ON_FIRST_SCREEN &&
 +        bindScreens(orderedScreenIds, getWorkspaceBindPage(orderedScreenIds,
@@ -2842,11 +2954,11 @@ index 32af059..cea3844 100644
 +        mBoundCompanionTopology = topology == null ? null : topology.snapshot;
 +        // The structural QSB still exists; only the independent role may precede it.
 +        if (topology == null && FeatureFlags.QSB_ON_FIRST_SCREEN &&
-@@ -3203 +3892,2 @@ public class Launcher extends BaseActivity
+@@ -3203 +4118,2 @@ public class Launcher extends BaseActivity
 -            LauncherModel.updateWorkspaceScreenOrder(this, orderedScreenIds);
 +            LauncherModel.updateWorkspaceScreenOrderWithNewScreens(this, orderedScreenIds,
 +                    java.util.Collections.singleton(Workspace.FIRST_SCREEN_ID));
-@@ -3208 +3898,10 @@ public class Launcher extends BaseActivity
+@@ -3208 +4124,10 @@ public class Launcher extends BaseActivity
 -        bindAddScreens(orderedScreenIds);
 +        if (topology == null) {
 +            bindAddScreens(orderedScreenIds);
@@ -2858,7 +2970,7 @@ index 32af059..cea3844 100644
 +                }
 +            }
 +        }
-@@ -3215,0 +3915,11 @@ public class Launcher extends BaseActivity
+@@ -3215,0 +4141,11 @@ public class Launcher extends BaseActivity
 +        if (mWorkspace.getScreenWithId(Workspace.FIRST_SCREEN_ID) != null) {
 +            HomePageChoice choice = new HomePageChoice(mSharedPrefs);
 +            if (topology == null) choice.forgetMissing(mWorkspace::getPageIndexForScreenId);
@@ -2870,7 +2982,7 @@ index 32af059..cea3844 100644
 +            mWorkspace.setCurrentPage(page);
 +            mHomePageId = mWorkspace.getScreenIdForPageIndex(page);
 +        }
-@@ -3396,141 +4106 @@ public class Launcher extends BaseActivity
+@@ -3396,141 +4332 @@ public class Launcher extends BaseActivity
 -        if (mIsSafeModeEnabled) {
 -            PendingAppWidgetHostView view =
 -                    new PendingAppWidgetHostView(this, item, mIconCache, true);
@@ -3013,39 +3125,41 @@ index 32af059..cea3844 100644
 -        getModelWriter().updateItemInDatabase(info);
 -        return info;
 +        return mHostedWidgets.inflate(item, mIsSafeModeEnabled);
-@@ -3603,0 +4174,4 @@ public class Launcher extends BaseActivity
+@@ -3603,0 +4400,4 @@ public class Launcher extends BaseActivity
 +        // A model rebind invalidates the previous editor view, even in a warm Overview.
 +        mWorkspace.ensureOverviewAddPage();
 +        // Only sweep candidates captured before any newly returned drop is processed.
 +        if (mPendingRequestArgs == null) mHostedWidgets.reconcile();
-@@ -3606,2 +4180 @@ public class Launcher extends BaseActivity
+@@ -3606,2 +4406 @@ public class Launcher extends BaseActivity
 -            handleActivityResult(mPendingActivityResult.requestCode,
 -                    mPendingActivityResult.resultCode, mPendingActivityResult.data);
 +            ActivityResultInfo queued = mPendingActivityResult;
-@@ -3608,0 +4182 @@ public class Launcher extends BaseActivity
+@@ -3608,0 +4408 @@ public class Launcher extends BaseActivity
 +            handleActivityResult(queued.requestCode, queued.resultCode, queued.data);
-@@ -3621,0 +4196 @@ public class Launcher extends BaseActivity
+@@ -3621,0 +4422 @@ public class Launcher extends BaseActivity
 +        maybeOfferHomeRoleReminder();
-@@ -3671 +4246 @@ public class Launcher extends BaseActivity
+@@ -3671 +4472 @@ public class Launcher extends BaseActivity
 -            mAppsView.setApps(apps);
 +            mWorkspaceMenu.update(apps, true, false);
-@@ -3711 +4286 @@ public class Launcher extends BaseActivity
+@@ -3711 +4512 @@ public class Launcher extends BaseActivity
 -            mAppsView.addOrUpdateApps(apps);
 +            mWorkspaceMenu.update(apps, false, false);
-@@ -3803,0 +4379 @@ public class Launcher extends BaseActivity
+@@ -3803,0 +4605 @@ public class Launcher extends BaseActivity
 +        mHostedWidgets.checkBindings();
-@@ -3819 +4395 @@ public class Launcher extends BaseActivity
+@@ -3819 +4621 @@ public class Launcher extends BaseActivity
 -            mAppsView.removeApps(appInfos);
 +            mWorkspaceMenu.update(appInfos, false, true);
-@@ -3856,0 +4433 @@ public class Launcher extends BaseActivity
+@@ -3856,0 +4659 @@ public class Launcher extends BaseActivity
 +        mHostedWidgets.checkBindings();
-@@ -3963,0 +4541,2 @@ public class Launcher extends BaseActivity
+@@ -3963,0 +4767,2 @@ public class Launcher extends BaseActivity
 +            shortcutInfos.add(new KeyboardShortcutInfo(getString(R.string.home_menu_open),
 +                    KeyEvent.KEYCODE_M, KeyEvent.META_CTRL_ON));
-@@ -3970 +4549 @@ public class Launcher extends BaseActivity
+@@ -3970 +4775 @@ public class Launcher extends BaseActivity
 -        if (currentFocus.getTag() instanceof ItemInfo
 +        if (currentFocus != null && currentFocus.getTag() instanceof ItemInfo
-@@ -3985,0 +4565,2 @@ public class Launcher extends BaseActivity
+@@ -3983,0 +4789 @@ public class Launcher extends BaseActivity
++        retireKeyboardDrawerAdd();
+@@ -3985,0 +4792,2 @@ public class Launcher extends BaseActivity
 +                case KeyEvent.KEYCODE_M:
 +                    return event.getRepeatCount() == 0 && openHomeMenu();
 diff --git a/src/com/android/launcher3/LauncherAppState.java b/src/com/android/launcher3/LauncherAppState.java
@@ -3719,6 +3833,12 @@ index 87f62eb..871d33d 100644
 +// Modified for the independent Mimikko Home port.
 @@ -312 +312,0 @@ public class LauncherSettings {
 -        public static final String METHOD_REMOVE_GHOST_WIDGETS = "remove_ghost_widgets";
+diff --git a/src/com/android/launcher3/LauncherStateTransitionAnimation.java b/src/com/android/launcher3/LauncherStateTransitionAnimation.java
+index e247490..614138c 100644
+--- a/src/com/android/launcher3/LauncherStateTransitionAnimation.java
++++ b/src/com/android/launcher3/LauncherStateTransitionAnimation.java
+@@ -653,0 +654 @@ public class LauncherStateTransitionAnimation {
++                    mLauncher.cancelAccessibleDrawerReturn(onCompleteRunnable);
 diff --git a/src/com/android/launcher3/PagedView.java b/src/com/android/launcher3/PagedView.java
 index 87f3dda..c552cbe 100644
 --- a/src/com/android/launcher3/PagedView.java
@@ -3981,6 +4101,198 @@ index d40ac8f..adbc4ba 100644
 +            if (Utilities.ATLEAST_OREO) {
 +                getPreferenceScreen().removePreference(
 +                        findPreference(SessionCommitReceiver.ADD_ICON_PREFERENCE_KEY));
+diff --git a/src/com/android/launcher3/UninstallDropTarget.java b/src/com/android/launcher3/UninstallDropTarget.java
+index 902fd34..3edf20b 100644
+--- a/src/com/android/launcher3/UninstallDropTarget.java
++++ b/src/com/android/launcher3/UninstallDropTarget.java
+@@ -1,11 +1,15 @@
+ package com.android.launcher3;
+
++import android.content.ActivityNotFoundException;
+ import android.content.ComponentName;
+ import android.content.Context;
+ import android.content.Intent;
++import android.content.pm.ActivityInfo;
+ import android.content.pm.ApplicationInfo;
+ import android.content.pm.LauncherActivityInfo;
++import android.content.pm.LauncherApps;
+ import android.content.pm.PackageManager;
++import android.content.pm.ResolveInfo;
+ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.UserHandle;
+@@ -16,12 +20,9 @@ import android.widget.Toast;
+
+ import com.android.launcher3.compat.LauncherAppsCompat;
+
+-import java.net.URISyntaxException;
+-
+ public class UninstallDropTarget extends ButtonDropTarget {
+
+     private static final String TAG = "UninstallDropTarget";
+-    private static Boolean sUninstallDisabled;
+
+     public UninstallDropTarget(Context context, AttributeSet attrs) {
+         this(context, attrs, 0);
+@@ -49,50 +50,49 @@ public class UninstallDropTarget extends ButtonDropTarget {
+     }
+
+     public static boolean supportsDrop(Context context, ItemInfo info) {
+-        if (sUninstallDisabled == null) {
+-            UserManager userManager = (UserManager) context.getSystemService(Context.USER_SERVICE);
+-            Bundle restrictions = userManager.getUserRestrictions();
+-            sUninstallDisabled = restrictions.getBoolean(UserManager.DISALLOW_APPS_CONTROL, false)
+-                    || restrictions.getBoolean(UserManager.DISALLOW_UNINSTALL_APPS, false);
+-        }
+-        if (sUninstallDisabled) {
+-            return false;
+-        }
+-
+-        if (info instanceof AppInfo) {
+-            AppInfo appInfo = (AppInfo) info;
+-            if (appInfo.isSystemApp != AppInfo.FLAG_SYSTEM_UNKNOWN) {
+-                return (appInfo.isSystemApp & AppInfo.FLAG_SYSTEM_NO) != 0;
+-            }
+-        }
+         return getUninstallTarget(context, info) != null;
+     }
+
+-    /**
+-     * @return the component name that should be uninstalled or null.
+-     */
++    /** Require the exact currently visible application and profile, not a saved/system flag. */
+     private static ComponentName getUninstallTarget(Context context, ItemInfo item) {
+-        Intent intent = null;
+-        UserHandle user = null;
+-        if (item != null &&
+-                item.itemType == LauncherSettings.BaseLauncherColumns.ITEM_TYPE_APPLICATION) {
+-            intent = item.getIntent();
+-            user = item.user;
+-        }
+-        if (intent != null) {
+-            LauncherActivityInfo info = LauncherAppsCompat.getInstance(context)
+-                    .resolveActivity(intent, user);
+-            if (info != null
+-                    && (info.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
+-                return info.getComponentName();
++        if (item == null || item.itemType != LauncherSettings.BaseLauncherColumns.ITEM_TYPE_APPLICATION
++                || item.user == null || item.getIntent() == null) return null;
++        ComponentName target = item.getIntent().getComponent();
++        if (target == null) return null;
++        UserHandle user = item.user;
++        UserManager profiles = context.getSystemService(UserManager.class);
++        LauncherApps apps = context.getSystemService(LauncherApps.class);
++        if (profiles == null || apps == null) return null;
++        try {
++            if (!profiles.getUserProfiles().contains(user)
++                    || profiles.isQuietModeEnabled(user) || !profiles.isUserUnlocked(user)) return null;
++            Bundle launcher = profiles.getUserRestrictions();
++            Bundle selected = profiles.getUserRestrictions(user);
++            if (launcher.getBoolean(UserManager.DISALLOW_APPS_CONTROL, false)
++                    || launcher.getBoolean(UserManager.DISALLOW_UNINSTALL_APPS, false)
++                    || selected.getBoolean(UserManager.DISALLOW_APPS_CONTROL, false)
++                    || selected.getBoolean(UserManager.DISALLOW_UNINSTALL_APPS, false)) return null;
++            for (LauncherActivityInfo entry : apps.getActivityList(target.getPackageName(), user)) {
++                if (target.equals(entry.getComponentName()) && user.equals(entry.getUser())
++                        && (entry.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) == 0) {
++                    return target;
++                }
+             }
++        } catch (SecurityException | IllegalArgumentException unavailable) {
++            // A removed or unavailable profile cannot resolve to the personal copy.
+         }
+         return null;
+     }
+
++    public static boolean opensPackageConfirmation(DropTarget target) {
++        return target instanceof UninstallDropTarget && !(target instanceof InfoDropTarget);
++    }
++
+     @Override
+     public void onDrop(DragObject d) {
+-        // Differ item deletion
++        // The package action is handled by DragController after it restores the source.
++        if (opensPackageConfirmation(this)) return;
++        // Keep the existing App Info path unchanged.
+         if (d.dragSource instanceof DropTargetSource) {
+             ((DropTargetSource) d.dragSource).deferCompleteDropAfterUninstallActivity();
+         }
+@@ -101,41 +101,48 @@ public class UninstallDropTarget extends ButtonDropTarget {
+
+     @Override
+     public void completeDrop(final DragObject d) {
+-        DropTargetResultCallback callback = d.dragSource instanceof DropTargetResultCallback
+-                ? (DropTargetResultCallback) d.dragSource : null;
+-        startUninstallActivity(mLauncher, d.dragInfo, callback);
++        // A button animation cannot start a package action or resettle a source.
+     }
+
+-    public static boolean startUninstallActivity(Launcher launcher, ItemInfo info) {
+-        return startUninstallActivity(launcher, info, null);
+-    }
+-
+-    public static boolean startUninstallActivity(
+-            final Launcher launcher, ItemInfo info, DropTargetResultCallback callback) {
+-        final ComponentName cn = getUninstallTarget(launcher, info);
+-
+-        boolean canUninstall;
+-        if (cn == null) {
+-            // System applications cannot be installed. For now, show a toast explaining that.
+-            // We may give them the option of disabling apps this way.
++    public static boolean startUninstallActivity(final Launcher launcher, ItemInfo info) {
++        final ComponentName target = getUninstallTarget(launcher, info);
++        if (target == null) {
+             Toast.makeText(launcher, R.string.uninstall_system_app_text, Toast.LENGTH_SHORT).show();
+-            canUninstall = false;
+         } else {
+             try {
+-                Intent i = Intent.parseUri(launcher.getString(R.string.delete_package_intent), 0)
+-                        .setData(Uri.fromParts("package", cn.getPackageName(), cn.getClassName()))
+-                        .putExtra(Intent.EXTRA_USER, info.user);
+-                launcher.startActivity(i);
+-                canUninstall = true;
+-            } catch (URISyntaxException e) {
+-                Log.e(TAG, "Failed to parse intent to start uninstall activity for item=" + info);
+-                canUninstall = false;
++                Intent intent = systemUninstallIntent(launcher, target, info.user);
++                if (intent != null && launcher.requestAppUninstall(intent)) return true;
++            } catch (ActivityNotFoundException | SecurityException unavailable) {
++                Log.w(TAG, "Unable to open Android uninstall confirmation");
+             }
++            Toast.makeText(launcher, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
+         }
+-        if (callback != null) {
+-            sendUninstallResult(launcher, canUninstall, cn, info.user, callback);
++        return false;
++    }
++
++    private static Intent systemUninstallIntent(Context context, ComponentName target, UserHandle user) {
++        Intent intent = new Intent(Intent.ACTION_DELETE)
++                .setData(Uri.fromParts("package", target.getPackageName(), target.getClassName()))
++                .putExtra(Intent.EXTRA_USER, user)
++                .putExtra(Intent.EXTRA_RETURN_RESULT, true);
++        PackageManager packages = context.getPackageManager();
++        int flags = PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY;
++        ResolveInfo choice = packages.resolveActivity(intent, flags);
++        if (choice == null || choice.activityInfo == null) return null;
++        ActivityInfo exact = choice.activityInfo;
++        // Never trust a third-party ACTION_DELETE handler's RESULT_OK, or a resolver
++        // placeholder that is not itself an exported system package-delete handler.
++        for (ResolveInfo candidate : packages.queryIntentActivities(intent, flags)) {
++            ActivityInfo activity = candidate.activityInfo;
++            if (activity != null && activity.exported && activity.enabled
++                    && activity.applicationInfo != null
++                    && (activity.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
++                    && activity.packageName.equals(exact.packageName)
++                    && activity.name.equals(exact.name)) {
++                return intent.setComponent(new ComponentName(activity.packageName, activity.name));
++            }
+         }
+-        return canUninstall;
++        return null;
+     }
+
+     /**
 diff --git a/src/com/android/launcher3/Utilities.java b/src/com/android/launcher3/Utilities.java
 index b6876f6..7000ddd 100644
 --- a/src/com/android/launcher3/Utilities.java
@@ -4017,7 +4329,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..f47bd11 100644
+index 37ee6d7..4067fe3 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -4689,25 +5001,28 @@ index 37ee6d7..f47bd11 100644
 @@ -1228,0 +1796,2 @@ public class Workspace extends PagedView
 +        if (mLauncher.keepsCompanionPlacement(ev)) return;
 +
-@@ -1280,0 +1850 @@ public class Workspace extends PagedView
+@@ -1280,0 +1850,2 @@ public class Workspace extends PagedView
++        mLauncher.retireAccessibleDrawerReturn();
 +        mLauncher.cancelCompanionWorkspaceTouch();
-@@ -1285,0 +1856 @@ public class Workspace extends PagedView
+@@ -1285,0 +1857 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -1286,0 +1858 @@ public class Workspace extends PagedView
+@@ -1286,0 +1859 @@ public class Workspace extends PagedView
 +        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
-@@ -1309,0 +1882 @@ public class Workspace extends PagedView
+@@ -1309,0 +1883 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -1469,0 +2043,2 @@ public class Workspace extends PagedView
+@@ -1469,0 +2044,2 @@ public class Workspace extends PagedView
 +        // Return the previous page pose before another controller writes its alpha/translation.
 +        mPageEffects.reset();
-@@ -1470,0 +2046 @@ public class Workspace extends PagedView
+@@ -1470,0 +2047 @@ public class Workspace extends PagedView
 +        mPageTranslation[direction.ordinal()] = translation;
-@@ -1543,0 +2120,2 @@ public class Workspace extends PagedView
+@@ -1542,0 +2120 @@ public class Workspace extends PagedView
++        if (prevPage != getCurrentPage()) mLauncher.retireAccessibleDrawerReturn();
+@@ -1543,0 +2122,2 @@ public class Workspace extends PagedView
 +        mLauncher.rememberWorkspacePage();
 +        mLauncher.updateOverviewHomePage();
-@@ -1544,0 +2123 @@ public class Workspace extends PagedView
+@@ -1544,0 +2125 @@ public class Workspace extends PagedView
 +            mLauncher.cancelCompanionWorkspaceTouch();
-@@ -1610,0 +2190,72 @@ public class Workspace extends PagedView
+@@ -1610,0 +2192,72 @@ public class Workspace extends PagedView
 +    private void onManualPinPageNavigation(int whichPage) {
 +        if (!mManualPinRemoving && whichPage != getCurrentPage()) {
 +            ManualPinPageLanding.retire(this);
@@ -4780,7 +5095,7 @@ index 37ee6d7..f47bd11 100644
 +        mClassicDock.update(hotseat.getLayout(), hotseat.getHeight(), held);
 +    }
 +
-@@ -1635,0 +2287,18 @@ public class Workspace extends PagedView
+@@ -1635,0 +2289,18 @@ public class Workspace extends PagedView
 +    /** Unclaimed system Back targets physical page one, not the user's chosen Home. */
 +    void snapToClassicBackAnchor() {
 +        if (!mLauncher.canOpenHomeMenu() || mLauncher.isFinishing() || mLauncher.isDestroyed()
@@ -4799,9 +5114,9 @@ index 37ee6d7..f47bd11 100644
 +                && page.getParent() == this;
 +    }
 +
-@@ -1683,0 +2353 @@ public class Workspace extends PagedView
+@@ -1683,0 +2355 @@ public class Workspace extends PagedView
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
-@@ -1731,0 +2402,10 @@ public class Workspace extends PagedView
+@@ -1731,0 +2404,10 @@ public class Workspace extends PagedView
 +        retireOverviewAddExit();
 +        resetClassicFolderHover(true);
 +        mCommittedRemovalReveal = null;
@@ -4812,9 +5127,9 @@ index 37ee6d7..f47bd11 100644
 +        mOverviewPinch.reset();
 +        mPageEffects.reset();
 +        mClassicDock.reset();
-@@ -1736,0 +2417 @@ public class Workspace extends PagedView
+@@ -1736,0 +2419 @@ public class Workspace extends PagedView
 +        mPageEffects.refresh(this);
-@@ -1737,0 +2419,7 @@ public class Workspace extends PagedView
+@@ -1737,0 +2421,7 @@ public class Workspace extends PagedView
 +        mWallpaperOffset.setScrollEnabled(WallpaperBehaviorSettings.scroll(getContext()));
 +        mWallpaperOffset.syncWithScroll();
 +    }
@@ -4822,11 +5137,11 @@ index 37ee6d7..f47bd11 100644
 +    /** Exact page identity; the wallpaper adapter does not infer edit pages from child count. */
 +    public int getWallpaperOverviewAddPageIndex() {
 +        return getPageIndexForScreenId(OVERVIEW_ADD_SCREEN_ID);
-@@ -1741,0 +2430 @@ public class Workspace extends PagedView
+@@ -1741,0 +2432 @@ public class Workspace extends PagedView
 +        if (changed) mPageEffects.reset();
-@@ -1750,0 +2440 @@ public class Workspace extends PagedView
+@@ -1750,0 +2442 @@ public class Workspace extends PagedView
 +        finishCommittedRemovalLayout(right > left && bottom > top);
-@@ -1888,0 +2579,62 @@ public class Workspace extends PagedView
+@@ -1888,0 +2581,62 @@ public class Workspace extends PagedView
 +    @Override protected void getReorderingPageRange(int[] range, View source) {
 +        super.getReorderingPageRange(range, source);
 +        int origin = source == null ? -1 : indexOfChild(source);
@@ -4889,11 +5204,11 @@ index 37ee6d7..f47bd11 100644
 +        mLauncher.cancelOverviewPageDrop();
 +    }
 +
-@@ -1890,0 +2643 @@ public class Workspace extends PagedView
+@@ -1890,0 +2645 @@ public class Workspace extends PagedView
 +        mLauncher.beginOverviewPageDrop();
-@@ -1899,0 +2653 @@ public class Workspace extends PagedView
+@@ -1899,0 +2655 @@ public class Workspace extends PagedView
 +            mLauncher.cancelOverviewPageDrop();
-@@ -1903 +2657,9 @@ public class Workspace extends PagedView
+@@ -1903 +2659,9 @@ public class Workspace extends PagedView
 -        ArrayList<Long> prevScreenOrder = (ArrayList<Long>) mScreenOrder.clone();
 +        writeOverviewPageOrder();
 +
@@ -4904,46 +5219,46 @@ index 37ee6d7..f47bd11 100644
 +
 +    private void writeOverviewPageOrder() {
 +        ArrayList<Long> prevScreenOrder = new ArrayList<>(mScreenOrder);
-@@ -1918,3 +2679,0 @@ public class Workspace extends PagedView
+@@ -1918,3 +2681,0 @@ public class Workspace extends PagedView
 -
 -        // Re-enable auto layout transitions for page deletion.
 -        enableLayoutTransitions();
-@@ -1977,0 +2737,2 @@ public class Workspace extends PagedView
+@@ -1977,0 +2739,2 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
 +        retireOverviewAddExit();
-@@ -1978,0 +2740,2 @@ public class Workspace extends PagedView
+@@ -1978,0 +2742,2 @@ public class Workspace extends PagedView
 +        boolean leavingSelectedAdd = animated && fromState == State.OVERVIEW
 +                && toState == State.NORMAL && prepareOverviewAddExit();
-@@ -1979,0 +2743,4 @@ public class Workspace extends PagedView
+@@ -1979,0 +2745,4 @@ public class Workspace extends PagedView
 +        // Only the existing spring-loaded return can keep a post-drop resize.
 +        if (toState != State.NORMAL && toState != State.SPRING_LOADED) {
 +            retireWidgetResizeHandoff();
 +        }
-@@ -1981,0 +2749,2 @@ public class Workspace extends PagedView
+@@ -1981,0 +2751,2 @@ public class Workspace extends PagedView
 +        if (toState == State.OVERVIEW) ensureOverviewAddPage();
 +        else if (!leavingSelectedAdd) removeOverviewAddPage();
-@@ -2035 +2804,3 @@ public class Workspace extends PagedView
+@@ -2035 +2806,3 @@ public class Workspace extends PagedView
 -            page.setContentDescription(getPageDescription(pageNo));
 +            boolean add = page == getOverviewAddPage();
 +            page.setContentDescription(add ? getContext().getText(R.string.desktop_overview_add_page)
 +                    : getPageDescription(pageNo));
-@@ -2073,0 +2845 @@ public class Workspace extends PagedView
+@@ -2073,0 +2847 @@ public class Workspace extends PagedView
 +        drainWidgetResizeHandoff();
-@@ -2182,0 +2955,4 @@ public class Workspace extends PagedView
+@@ -2182,0 +2957,4 @@ public class Workspace extends PagedView
 +            PopupContainerWithArrow.DrawerIconOwner drawerOwner =
 +                    source instanceof AllAppsContainerView
 +                        ? ((AllAppsContainerView) source).getDrawerPopupOwner(child, dragOptions)
 +                        : null;
-@@ -2184 +2960 @@ public class Workspace extends PagedView
+@@ -2184 +2962 @@ public class Workspace extends PagedView
 -                    .showForIcon((BubbleTextView) child);
 +                    .showForIcon((BubbleTextView) child, drawerOwner);
-@@ -2194 +2970,4 @@ public class Workspace extends PagedView
+@@ -2194 +2972,4 @@ public class Workspace extends PagedView
 -        dv.setIntrinsicIconScaleFactor(source.getIntrinsicIconScaleFactor());
 +        float intrinsicScale = source == mLauncher.getAppsView() && child instanceof BubbleTextView
 +                ? (float) ((BubbleTextView) child).getIconSize() / grid.iconSizePx
 +                : source.getIntrinsicIconScaleFactor();
 +        dv.setIntrinsicIconScaleFactor(intrinsicScale);
-@@ -2207,0 +2987,7 @@ public class Workspace extends PagedView
+@@ -2207,0 +2989,7 @@ public class Workspace extends PagedView
 +        if (isExplicitDrawerCopy(d)) return explicitDrawerCopyCell(d, mDropToLayout) != null;
 +        if (alreadyPinned(d.dragInfo)) return false;
 +        if (d.dragSource instanceof ClassicShortcutPinDrag) return manualShortcutCell(d) != null
@@ -4951,9 +5266,9 @@ index 37ee6d7..f47bd11 100644
 +        if (d.dragSource instanceof ClassicWidgetPinDrag) {
 +            return manualWidgetDestination(d, mDropToLayout, true) != null;
 +        }
-@@ -2209,0 +2996 @@ public class Workspace extends PagedView
+@@ -2209,0 +2998 @@ public class Workspace extends PagedView
 +        if (dropTargetLayout != null && dropTargetLayout == getOverviewAddPage()) return false;
-@@ -2260,3 +3047,9 @@ public class Workspace extends PagedView
+@@ -2260,3 +3049,9 @@ public class Workspace extends PagedView
 -            mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
 -                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 -                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
@@ -4966,7 +5281,7 @@ index 37ee6d7..f47bd11 100644
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2279,0 +3073,223 @@ public class Workspace extends PagedView
+@@ -2279,0 +3075,223 @@ public class Workspace extends PagedView
 +    private WidgetPinDestination manualWidgetDestination(DragObject drag, CellLayout page,
 +            boolean dropping) {
 +        ClassicWidgetPinDrag transfer = (ClassicWidgetPinDrag) drag.dragSource;
@@ -5190,7 +5505,7 @@ index 37ee6d7..f47bd11 100644
 +        }
 +    }
 +
-@@ -2420,0 +3437,38 @@ public class Workspace extends PagedView
+@@ -2420,0 +3439,52 @@ public class Workspace extends PagedView
 +    /** Snapshot the same copy policy without one toast or grid walk per drawer row. */
 +    Set<com.android.launcher3.util.ComponentKey> pinnedDrawerTargets() {
 +        Set<com.android.launcher3.util.ComponentKey> apps = new HashSet<>();
@@ -5221,6 +5536,20 @@ index 37ee6d7..f47bd11 100644
 +        return found[0];
 +    }
 +
++    /** Distinguish a deliberate new visit from competing pin-set changes during Drawer return. */
++    public java.util.Set<Long> drawerTargetPinIds(AppInfo app) {
++        java.util.Set<Long> ids = new java.util.HashSet<>();
++        if (app.user == null || app.componentName == null) return ids;
++        mapOverItems(MAP_RECURSE, (item, view) -> {
++            if (item instanceof ShortcutInfo && item.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
++                    && app.user.equals(item.user) && app.componentName.equals(item.getTargetComponent())) {
++                ids.add(item.id);
++            }
++            return false;
++        });
++        return ids;
++    }
++
 +    /** Preserve the single-copy warning for non-explicit and newly pinned operations. */
 +    public boolean alreadyPinned(ItemInfo candidate) {
 +        boolean found = hasPinnedDrawerTarget(candidate);
@@ -5229,7 +5558,7 @@ index 37ee6d7..f47bd11 100644
 +        return found;
 +    }
 +
-@@ -2421,0 +3476,12 @@ public class Workspace extends PagedView
+@@ -2421,0 +3492,12 @@ public class Workspace extends PagedView
 +        if (d.dragSource instanceof ClassicWidgetPinDrag) {
 +            dropManualWidget(d);
 +            return;
@@ -5242,10 +5571,10 @@ index 37ee6d7..f47bd11 100644
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -2553 +3619 @@ public class Workspace extends PagedView
+@@ -2553 +3635 @@ public class Workspace extends PagedView
 -                        if (pInfo != null && pInfo.resizeMode != AppWidgetProviderInfo.RESIZE_NONE
 +                        if (LauncherAppWidgetInfo.permitsResize(info, pInfo)
-@@ -2555,8 +3621,2 @@ public class Workspace extends PagedView
+@@ -2555,8 +3637,2 @@ public class Workspace extends PagedView
 -                            mDelayedResizeRunnable = new Runnable() {
 -                                public void run() {
 -                                    if (!isPageInTransition()) {
@@ -5256,7 +5585,7 @@ index 37ee6d7..f47bd11 100644
 -                            };
 +                            mDelayedResizeRunnable = widgetResizeAfterDrop(
 +                                    hostView, cellLayout, screenId, pInfo);
-@@ -2628,0 +3689,55 @@ public class Workspace extends PagedView
+@@ -2628,0 +3705,55 @@ public class Workspace extends PagedView
 +    private void retireWidgetResizeHandoff() {
 +        mWidgetResizeHandoffGeneration++;
 +        mDelayedResizeRunnable = null;
@@ -5312,17 +5641,17 @@ index 37ee6d7..f47bd11 100644
 +        };
 +    }
 +
-@@ -2695 +3810,3 @@ public class Workspace extends PagedView
+@@ -2695 +3826,3 @@ public class Workspace extends PagedView
 -            mCreateUserFolderOnDrop = true;
 +            mCreateUserFolderOnDrop = FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON
 +                    || (d.dragComplete && mClassicFolderHover != null
 +                            && mClassicFolderHover.ownsTarget(d));
-@@ -2759,0 +3877,4 @@ public class Workspace extends PagedView
+@@ -2759,0 +3893,4 @@ public class Workspace extends PagedView
 +            // A queued create alarm has not changed NONE to CREATE yet.
 +            if (mDragMode == DRAG_MODE_NONE && mClassicFolderHover != null) {
 +                cleanupFolderCreation();
 +            }
-@@ -2785,0 +3907,17 @@ public class Workspace extends PagedView
+@@ -2785,0 +3923,17 @@ public class Workspace extends PagedView
 +    private void resetClassicFolderHover(boolean invalidateDrop) {
 +        if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) return;
 +        retireClassicFolderHover();
@@ -5340,9 +5669,9 @@ index 37ee6d7..f47bd11 100644
 +        }
 +    }
 +
-@@ -2786,0 +3925 @@ public class Workspace extends PagedView
+@@ -2786,0 +3941 @@ public class Workspace extends PagedView
 +        mClassicFolderHover = null;
-@@ -2858,2 +3997,9 @@ public class Workspace extends PagedView
+@@ -2858,2 +4013,9 @@ public class Workspace extends PagedView
 -        // Skip drag over events while we are dragging over side pages
 -        if (!transitionStateShouldAllowDrop()) return;
 +        // Skip drag over events while we are dragging over side pages.
@@ -5354,7 +5683,7 @@ index 37ee6d7..f47bd11 100644
 +            }
 +            return;
 +        }
-@@ -2881,0 +4028,60 @@ public class Workspace extends PagedView
+@@ -2881,0 +4044,60 @@ public class Workspace extends PagedView
 +        if (isExplicitDrawerCopy(d)) {
 +            // The duplicate-only route has exact vacancy feedback, not ordinary reorder/folder hints.
 +            if (mDragTargetLayout != null) {
@@ -5415,13 +5744,13 @@ index 37ee6d7..f47bd11 100644
 +            return;
 +        }
 +
-@@ -3009 +4215,4 @@ public class Workspace extends PagedView
+@@ -3009 +4231,4 @@ public class Workspace extends PagedView
 -        if (distance > mMaxDistanceForFolderCreation) return;
 +        if (distance > mMaxDistanceForFolderCreation) {
 +            retireClassicFolderHover();
 +            return;
 +        }
-@@ -3017,2 +4226,5 @@ public class Workspace extends PagedView
+@@ -3017,2 +4242,5 @@ public class Workspace extends PagedView
 -            FolderCreationAlarmListener listener = new
 -                    FolderCreationAlarmListener(targetLayout, targetCell[0], targetCell[1]);
 +            final boolean classic = !FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON;
@@ -5429,26 +5758,26 @@ index 37ee6d7..f47bd11 100644
 +            FolderCreationAlarmListener listener = new FolderCreationAlarmListener(
 +                    targetLayout, targetCell[0], targetCell[1], dragObject);
 +            if (classic) mClassicFolderHover = listener;
-@@ -3061,0 +4274,4 @@ public class Workspace extends PagedView
+@@ -3061,0 +4290,4 @@ public class Workspace extends PagedView
 +        final BubbleTextView target;
 +        final DragObject drag;
 +        final DragSource source;
 +        final ItemInfo item;
-@@ -3065 +4281 @@ public class Workspace extends PagedView
+@@ -3065 +4297 @@ public class Workspace extends PagedView
 -        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY) {
 +        public FolderCreationAlarmListener(CellLayout layout, int cellX, int cellY, DragObject drag) {
-@@ -3068,0 +4285,3 @@ public class Workspace extends PagedView
+@@ -3068,0 +4301,3 @@ public class Workspace extends PagedView
 +            this.drag = drag;
 +            source = drag.dragSource;
 +            item = drag.dragInfo;
-@@ -3070,2 +4289,4 @@ public class Workspace extends PagedView
+@@ -3070,2 +4305,4 @@ public class Workspace extends PagedView
 -            BubbleTextView cell = (BubbleTextView) layout.getChildAt(cellX, cellY);
 -            bg.setup(mLauncher, null, cell.getMeasuredWidth(), cell.getPaddingTop());
 +            target = (BubbleTextView) layout.getChildAt(cellX, cellY);
 +            if (FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                bg.setup(mLauncher, null, target.getMeasuredWidth(), target.getPaddingTop());
 +            }
-@@ -3076,0 +4298,9 @@ public class Workspace extends PagedView
+@@ -3076,0 +4314,9 @@ public class Workspace extends PagedView
 +        boolean ownsTarget(DragObject event) {
 +            return mClassicFolderHover == this && mClassicFolderDrag == drag && event == drag
 +                    && !drag.cancelled && source != null && drag.dragSource == source
@@ -5458,7 +5787,7 @@ index 37ee6d7..f47bd11 100644
 +                    && layout.getChildAt(cellX, cellY) == target;
 +        }
 +
-@@ -3077,0 +4308,9 @@ public class Workspace extends PagedView
+@@ -3077,0 +4324,9 @@ public class Workspace extends PagedView
 +            if (!FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON) {
 +                if (!ownsTarget(drag) || !mDragController.isDragging() || drag.dragComplete
 +                        || mDragMode != DRAG_MODE_NONE) return;
@@ -5468,7 +5797,7 @@ index 37ee6d7..f47bd11 100644
 +                mFolderCreationMeasure.setupCreationPreview(bg, layout, cellX, cellY,
 +                        !mLauncher.isHotseatLayout(layout));
 +            }
-@@ -3141,0 +4381,18 @@ public class Workspace extends PagedView
+@@ -3141,0 +4397,18 @@ public class Workspace extends PagedView
 +        if (d.dragSource instanceof ClassicShortcutPinDrag) {
 +            dropManualShortcut(d);
 +            return;
@@ -5487,7 +5816,7 @@ index 37ee6d7..f47bd11 100644
 +            rejectExplicitDrawerCopy(explicitCopySource, d);
 +            return;
 +        }
-@@ -3202,3 +4459,11 @@ public class Workspace extends PagedView
+@@ -3202,3 +4475,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -5502,7 +5831,7 @@ index 37ee6d7..f47bd11 100644
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3213,14 +4478,9 @@ public class Workspace extends PagedView
+@@ -3213,14 +4494,9 @@ public class Workspace extends PagedView
 -            Runnable onAnimationCompleteRunnable = new Runnable() {
 -                @Override
 -                public void run() {
@@ -5526,18 +5855,18 @@ index 37ee6d7..f47bd11 100644
 +            }
 +            Runnable onAnimationCompleteRunnable = armPendingExternalDrop(pendingInfo,
 +                    container, screenId, cellLayout, mTargetCell, item.spanX, item.spanY);
-@@ -3239,4 +4498,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +4514,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
 -            }
-@@ -3255,0 +4512,5 @@ public class Workspace extends PagedView
+@@ -3255,0 +4528,5 @@ public class Workspace extends PagedView
 +                    if (explicitDrawerCopy
 +                            && !explicitCopySource.rememberExplicitDrawerCopyShortcut(d, (ShortcutInfo) info)) {
 +                        rejectExplicitDrawerCopy(explicitCopySource, d);
 +                        return;
 +                    }
-@@ -3270,0 +4532,13 @@ public class Workspace extends PagedView
+@@ -3270,0 +4548,13 @@ public class Workspace extends PagedView
 +                if (explicitDrawerCopy) {
 +                    int[] current = explicitDrawerCopyCell(d, cellLayout);
 +                    if (current == null || cellLayout != mDropToLayout
@@ -5551,9 +5880,9 @@ index 37ee6d7..f47bd11 100644
 +                    }
 +                    mTargetCell = current;
 +                } else {
-@@ -3290,0 +4565 @@ public class Workspace extends PagedView
+@@ -3290,0 +4581 @@ public class Workspace extends PagedView
 +                }
-@@ -3315,0 +4591,40 @@ public class Workspace extends PagedView
+@@ -3315,0 +4607,40 @@ public class Workspace extends PagedView
 +    private Runnable armPendingExternalDrop(PendingAddItemInfo pending, long container,
 +            long screenId, CellLayout layout, int[] target, int spanX, int spanY) {
 +        final int[] cell = target.clone();
@@ -5594,11 +5923,11 @@ index 37ee6d7..f47bd11 100644
 +                        || layout.isRegionVacant(cell[0], cell[1], spanX, spanY));
 +    }
 +
-@@ -3802,2 +5117 @@ public class Workspace extends PagedView
+@@ -3802,2 +5133 @@ public class Workspace extends PagedView
 -        // Strip all the empty screens
 -        stripEmptyScreens();
 +        // Package reconciliation changes matched items, not the user's desktop pages.
-@@ -4151,0 +5466,6 @@ public class Workspace extends PagedView
+@@ -4151,0 +5482,6 @@ public class Workspace extends PagedView
 +        @Override
 +        public void onAnimationCancel(Animator animation) {
 +            // A canceled return must not mount just before another surface takes over.
@@ -5626,7 +5955,7 @@ index 9c23c19..dc93b82 100644
 -        return mContext.getString(R.string.move_to_position, id + mStartPosition + 1);
 +        return mContext.getString(R.string.move_to_position, String.valueOf(id + mStartPosition + 1));
 diff --git a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
-index a0ad07aeb1..7114989c24 100644
+index a0ad07a..e726e54 100644
 --- a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 +++ b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 @@ -0,0 +1 @@
@@ -5705,7 +6034,7 @@ index a0ad07aeb1..7114989c24 100644
 +            return moveFolderChildToWorkspace(host, item);
 @@ -214,0 +210 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +            if (actions.isEmpty()) return false;
-@@ -237,0 +234,135 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -237,0 +234,127 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +    private boolean addDrawerAppToWorkspace(View host, AppInfo app) {
 +        if (host == null || host.getTag() != app || !host.isAttachedToWindow()
 +                || !mLauncher.isAppsViewVisible()) return false;
@@ -5716,41 +6045,33 @@ index a0ad07aeb1..7114989c24 100644
 +        if (!ownsDrawerPinPage(workspace, index, screen, sourcePage)) return false;
 +        boolean companion = screen == HomePages.COMPANION
 +                && mLauncher.ownsCompanionDesktopCell(sourcePage);
-+        if (workspace.alreadyPinned(app)) return true;
++        final java.util.Set<Long> priorPins = workspace.drawerTargetPinIds(app);
 +
-+        mLauncher.showWorkspace(true, new Runnable() {
-+            private boolean consumed;
++        return mLauncher.returnFromDrawerForAccessibility(host, app, () -> {
++            if (!ownsDrawerPinPage(workspace, index, screen, sourcePage)
++                    || workspace.getState() != Workspace.State.NORMAL
++                    || (screen == HomePages.COMPANION
++                            && companion != mLauncher.ownsCompanionDesktopCell(sourcePage))
++                    || !priorPins.equals(workspace.drawerTargetPinIds(app))) return;
 +
-+            @Override
-+            public void run() {
-+                if (consumed) return;
-+                consumed = true;
-+                if (!ownsDrawerPinPage(workspace, index, screen, sourcePage)
-+                        || workspace.getState() != Workspace.State.NORMAL
-+                        || (screen == HomePages.COMPANION
-+                                && companion != mLauncher.ownsCompanionDesktopCell(sourcePage))
-+                        || workspace.alreadyPinned(app)) return;
++            // The drawer close can outlive cell availability. Retain the original
++            // current-first allocator, but select its real vacancy at placement.
++            int[] cell = new int[2];
++            long target = companion && sourcePage.findCellForSpan(cell, app.spanX, app.spanY)
++                    ? screen : findSpaceOnWorkspace(app, cell);
++            CellLayout page = workspace.getScreenWithId(target);
++            if (target < 0 || page == null || page.getParent() != workspace
++                    || !page.isAttachedToWindow()
++                    || !page.isRegionVacant(cell[0], cell[1], app.spanX, app.spanY)) return;
 +
-+                // The drawer close can outlive cell availability. Retain the original
-+                // current-first allocator, but select its real vacancy at placement.
-+                int[] cell = new int[2];
-+                long target = companion && sourcePage.findCellForSpan(cell, app.spanX, app.spanY)
-+                        ? screen : findSpaceOnWorkspace(app, cell);
-+                CellLayout page = workspace.getScreenWithId(target);
-+                if (target < 0 || page == null || page.getParent() != workspace
-+                        || !page.isAttachedToWindow()
-+                        || !page.isRegionVacant(cell[0], cell[1], app.spanX, app.spanY)) return;
-+
-+                ShortcutInfo shortcut = app.makeShortcut();
-+                mLauncher.getModelWriter().addItemToDatabase(shortcut,
-+                        LauncherSettings.Favorites.CONTAINER_DESKTOP, target, cell[0], cell[1]);
-+                ArrayList<ItemInfo> added = new ArrayList<>(1);
-+                added.add(shortcut);
-+                mLauncher.bindItems(added, true);
-+                announceConfirmation(R.string.item_added_to_workspace);
-+            }
++            ShortcutInfo shortcut = app.makeShortcut();
++            mLauncher.getModelWriter().addItemToDatabase(shortcut,
++                    LauncherSettings.Favorites.CONTAINER_DESKTOP, target, cell[0], cell[1]);
++            ArrayList<ItemInfo> added = new ArrayList<>(1);
++            added.add(shortcut);
++            mLauncher.bindItems(added, true);
++            announceConfirmation(R.string.item_added_to_workspace);
 +        });
-+        return true;
 +    }
 +
 +    private boolean ownsDrawerPinPage(Workspace workspace, int index, long screen, CellLayout page) {
@@ -5841,29 +6162,29 @@ index a0ad07aeb1..7114989c24 100644
 +                && lp.cellHSpan == info.spanX && lp.cellVSpan == info.spanY ? layout : null;
 +    }
 +
-@@ -239,0 +371,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -239,0 +363,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +        CellLayout layout = ownedWidgetResizeLayout(host, info);
 +        if (layout == null) return actions;
-@@ -242 +375 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -242 +367 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        if (providerInfo == null) {
 +        if (!LauncherAppWidgetInfo.permitsResize(info, providerInfo)) {
-@@ -246 +378,0 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -246 +370,0 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        CellLayout layout = (CellLayout) host.getParent().getParent();
-@@ -271,0 +404,4 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -271,0 +396,4 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +        CellLayout layout = ownedWidgetResizeLayout(host, info);
 +        // Modal choices may outlive a neighboring placement or a provider size change.
 +        // Recheck before clearing even the widget's original occupied cells.
 +        if (layout == null || !getSupportedResizeActions(host, info).contains(action)) return;
-@@ -273 +408,0 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -273 +400,0 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        CellLayout layout = (CellLayout) host.getParent().getParent();
-@@ -307 +442,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -307 +434,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
 +        announceConfirmation(mLauncher.getString(R.string.widget_resized,
 +                String.valueOf(info.spanX), String.valueOf(info.spanY)));
-@@ -413 +549 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -413 +541 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        boolean found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +        boolean found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-@@ -418 +554 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -418 +546 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -            found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +            found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 diff --git a/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java
@@ -5877,7 +6198,54 @@ index 29dd95c..7c271ca 100644
 +                context.getText(R.string.home_menu_open)));
 @@ -56,0 +60 @@ public class OverviewAccessibilityDelegate extends AccessibilityDelegate {
 +        if (action == R.string.home_menu_open) return launcher.openHomeMenu();
+diff --git a/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java
+index edb0b168d0..d6ba02494b 100644
+--- a/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java
++++ b/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java
+@@ -30 +29,0 @@ import com.android.launcher3.Workspace;
+-import com.android.launcher3.config.FeatureFlags;
+@@ -56,8 +55,11 @@ public class OverviewScreenAccessibilityDelegate extends AccessibilityDelegate {
+-            if (action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS ) {
+-                int index = mWorkspace.indexOfChild(host);
+-                mWorkspace.setCurrentPage(index);
+-            } else if (action == MOVE_FORWARD) {
+-                movePage(mWorkspace.indexOfChild(host) + 1, host);
+-                return true;
+-            } else if (action == MOVE_BACKWARD) {
+-                movePage(mWorkspace.indexOfChild(host) - 1, host);
++            int index = mWorkspace.indexOfChild(host);
++            if (index >= 0 && action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
++                // Keep platform accessibility focus, but don't abort a pointer's settle scroll.
++                if (!mWorkspace.isOverviewPageReorderInProgress()) mWorkspace.setCurrentPage(index);
++            } else if (action == MOVE_FORWARD || action == MOVE_BACKWARD) {
++                int target = index + (action == MOVE_FORWARD ? 1 : -1);
++                if (!mWorkspace.moveOverviewPageForAccessibility(host, target)) return false;
++                mWorkspace.announceForAccessibility(
++                        mWorkspace.getContext().getText(R.string.screen_moved));
++                mWorkspace.updateAccessibilityFlags();
++                host.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+@@ -71,11 +72,0 @@ public class OverviewScreenAccessibilityDelegate extends AccessibilityDelegate {
+-    private void movePage(int finalIndex, View view) {
+-        mWorkspace.onStartReordering();
+-        mWorkspace.removeView(view);
+-        mWorkspace.addView(view, finalIndex);
+-        mWorkspace.onEndReordering();
+-        mWorkspace.announceForAccessibility(mWorkspace.getContext().getText(R.string.screen_moved));
+-
+-        mWorkspace.updateAccessibilityFlags();
+-        view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
+-    }
+-
+@@ -87 +78 @@ public class OverviewScreenAccessibilityDelegate extends AccessibilityDelegate {
+-        if (index < mWorkspace.getChildCount() - 1) {
++        if (mWorkspace.canMoveOverviewPage(index, index + 1)) {
+@@ -90,3 +81 @@ public class OverviewScreenAccessibilityDelegate extends AccessibilityDelegate {
+-
+-        int startIndex = mWorkspace.numCustomPages() + (FeatureFlags.QSB_ON_FIRST_SCREEN ? 1 : 0);
+-        if (index > startIndex) {
++        if (mWorkspace.canMoveOverviewPage(index, index - 1)) {
 diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/com/android/launcher3/allapps/AllAppsContainerView.java
+index 4eba5c6..b80c830 100644
 --- a/src/com/android/launcher3/allapps/AllAppsContainerView.java
 +++ b/src/com/android/launcher3/allapps/AllAppsContainerView.java
 @@ -15,0 +16 @@
@@ -6061,7 +6429,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +        grid.allAppsNumCols = grid.allAppsNumPredictiveCols = columns;
 +        if (mNumAppsPerRow != columns || mNumPredictedAppsPerRow != columns) {
 +            mNumAppsPerRow = mNumPredictedAppsPerRow = columns;
-@@ -279,6 +427,113 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -279,6 +427,114 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        // Start the drag
 -        final DragController dragController = mLauncher.getDragController();
 -        dragController.addDragListener(new DragController.DragListener() {
@@ -6094,6 +6462,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +    }
 +
 +    void onDrawerIconWillBind(View icon) {
++        mLauncher.retireKeyboardDrawerAddForAnchor(icon);
 +        // RecyclerView can bind a different app to the same attached source view.
 +        if (mDrawerPopupOrigin != null && mDrawerPopupOrigin.icon == icon) {
 +            mDrawerPopupOrigin.invalidateBinding();
@@ -6181,7 +6550,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +                    || drag.dragInfo != item || icon.getTag() != item || !icon.isAttachedToWindow()) {
 +                retire();
 +                return;
-@@ -285,0 +541,9 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -285,0 +542,9 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +            if (explicitCopyRevision >= 0 && mExplicitDrawerCopyDrag.get() == null
 +                    && mLauncher.ownsExplicitDrawerApp((AppInfo) item, explicitCopyRevision)) {
 +                mExplicitDrawerCopyDrag = new java.lang.ref.WeakReference<>(drag);
@@ -6191,7 +6560,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +            }
 +            hideDrawing();
 +        }
-@@ -287,4 +551,12 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -287,4 +552,12 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -            @Override
 -            public void onDragEnd() {
 -                v.setVisibility(VISIBLE);
@@ -6208,7 +6577,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +        @Override public void bindPopup(Runnable close) {
 +            if (mDrawerPopupOrigin != null && mDrawerPopupOrigin != this) {
 +                mDrawerPopupOrigin.invalidateBinding();
-@@ -292,3 +564,62 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -292,3 +565,62 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        });
 -        mLauncher.getWorkspace().beginDragShared(v, this, new DragOptions());
 -        return false;
@@ -6274,7 +6643,7 @@ diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/c
 +                icon.invalidate();
 +            }
 +        }
-@@ -338,3 +669,6 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -338,3 +670,6 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        mAppsRecyclerView.setPadding(
 -                mAppsRecyclerView.getPaddingLeft(), mAppsRecyclerView.getPaddingTop(),
 -                mAppsRecyclerView.getPaddingRight(), insets.bottom);
@@ -6351,121 +6720,6 @@ index 1f60fcc..b275023 100644
 @@ -338,0 +344,2 @@ public class AllAppsGridAdapter extends RecyclerView.Adapter<AllAppsGridAdapter.
 +                AllAppsContainerView drawer = mLauncher.getAppsView();
 +                if (drawer != null) drawer.onDrawerIconWillBind(icon);
-diff --git a/src/com/android/launcher3/allapps/AllAppsTransitionController.java b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
-index 743b16ef19..c79c9ce8ad 100644
---- a/src/com/android/launcher3/allapps/AllAppsTransitionController.java
-+++ b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
-@@ -0,0 +1 @@
-+// Modified for the independent Mimikko Home port.
-@@ -95,0 +97,29 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+    // Only synchronous, ordinary Launcher routes request this presentation.
-+    private boolean mClassicButton, mClassicReturn;
-+    private final DrawerTransitionTrack mClassic = new DrawerTransitionTrack();
-+    private boolean mClassicHidDrawer;
-+
-+    public void requestClassicButton(boolean requested) { mClassicButton = requested; }
-+    public void requestClassicReturn(boolean requested) { mClassicReturn = requested; }
-+
-+    private void restoreClassicDrawer() {
-+        if (mClassicHidDrawer) {
-+            mClassicHidDrawer = false;
-+            if (mAppsView.getVisibility() == View.INVISIBLE) {
-+                mAppsView.setVisibility(View.VISIBLE);
-+            }
-+        }
-+    }
-+
-+    private boolean clearClassicPaint(boolean restoreDrawer) {
-+        if (!mClassic.clear() || mAppsView == null) return false;
-+        if (restoreDrawer) restoreClassicDrawer();
-+        mClassicHidDrawer = false;
-+        mAppsView.getContentView().setTranslationY(0f);
-+        return true;
-+    }
-+
-+    public void retireClassicPaint() {
-+        if (clearClassicPaint(true)) setProgress(mProgress);
-+    }
-+
-@@ -124 +154,3 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
--            if (!mLauncher.isAllAppsVisible() && mLauncher.getWorkspace().workspaceInModalState()) {
-+            if (!mLauncher.isAllAppsVisible() && (mLauncher.getWorkspace().workspaceInModalState()
-+                    || mLauncher.isOnCustomContent())) {
-+                // The service page needs vertical scrolling on small displays.
-@@ -185,0 +218 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        mLauncher.revokeWeeklyWallpaperVisit();
-@@ -335,0 +369,20 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        if (mClassic.owns(mCurrentAnimation)
-+                && (!mAppsView.isAttachedToWindow() || !mAppsView.hasWindowFocus())) {
-+            clearClassicPaint(true);
-+        }
-+        if (mClassic.owns(mCurrentAnimation)) {
-+            View content = mAppsView.getContentView();
-+            mAppsView.setTranslationY(0f);
-+            content.setTranslationY(mClassic.offset(mAppsView.getHeight(), progress));
-+            content.setAlpha(mClassic.opacity(progress));
-+            if (mClassic.dismissed(progress)) {
-+                // Transparent views still receive touch; retire the whole drawer at 125 ms.
-+                if (mAppsView.getVisibility() == View.VISIBLE) {
-+                    mClassicHidDrawer = true;
-+                    mAppsView.setVisibility(View.INVISIBLE);
-+                }
-+                if (FeatureFlags.LAUNCHER3_GRADIENT_ALL_APPS) updateAllAppsBg(0f);
-+            } else {
-+                restoreClassicDrawer();
-+            }
-+        }
-@@ -373,0 +427,4 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        retireClassicPaint();
-+        final boolean classic = mClassicButton && mDetector.isIdleState() && mProgress == 1f
-+                && mAppsView.isAttachedToWindow() && mAppsView.hasWindowFocus()
-+                && mAppsView.getHeight() > 0;
-@@ -377 +434 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
--            mAnimationDuration = duration;
-+            mAnimationDuration = classic ? DrawerTransitionTrack.DURATION_MS : duration;
-@@ -379 +436 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
--            interpolator = mFastOutSlowInInterpolator;
-+            interpolator = classic ? new android.support.v4.view.animation.LinearOutSlowInInterpolator() : mFastOutSlowInInterpolator;
-@@ -401,0 +459 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+                if (mClassic.owns(animation)) retireClassicPaint();
-@@ -406 +464 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
--                if (canceled) {
-+                if (canceled || (classic && mCurrentAnimation != animation)) {
-@@ -415,0 +474,4 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        if (classic) {
-+            mClassic.start(animationOut, true);
-+            setProgress(mProgress);
-+        }
-@@ -456,0 +519,4 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        retireClassicPaint();
-+        final boolean classic = mClassicReturn && mDetector.isIdleState() && mProgress == 0f
-+                && mAppsView.isAttachedToWindow() && mAppsView.hasWindowFocus()
-+                && mAppsView.getHeight() > 0;
-@@ -460 +526 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
--            mAnimationDuration = duration;
-+            mAnimationDuration = classic ? DrawerTransitionTrack.DURATION_MS : duration;
-@@ -462 +528 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
--            interpolator = mFastOutSlowInInterpolator;
-+            interpolator = classic ? new android.view.animation.LinearInterpolator() : mFastOutSlowInInterpolator;
-@@ -484,0 +551 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+                if (mClassic.owns(animation)) retireClassicPaint();
-@@ -489 +556 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
--                if (canceled) {
-+                if (canceled || (classic && mCurrentAnimation != animation)) {
-@@ -498,0 +566,4 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        if (classic) {
-+            mClassic.start(animationOut, false);
-+            setProgress(mProgress);
-+        }
-@@ -502,0 +574 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        retireClassicPaint();
-@@ -511,0 +584,2 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        // Stock completes the same hidden state; do not briefly restore input eligibility.
-+        clearClassicPaint(false);
-@@ -522,0 +597 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        retireClassicPaint();
-@@ -542,0 +618 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
-+        retireClassicPaint();
 diff --git a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java b/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
 index 494cd5a..0750cb3 100644
 --- a/src/com/android/launcher3/allapps/AllAppsRecyclerView.java
@@ -6746,6 +7000,121 @@ index 494cd5a..0750cb3 100644
 -        private float getDampedOverScroll(float y) {
 -            return OverScroll.dampedScroll(y, getHeight());
 -        }
+diff --git a/src/com/android/launcher3/allapps/AllAppsTransitionController.java b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
+index 743b16ef19..c79c9ce8ad 100644
+--- a/src/com/android/launcher3/allapps/AllAppsTransitionController.java
++++ b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
+@@ -0,0 +1 @@
++// Modified for the independent Mimikko Home port.
+@@ -95,0 +97,29 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++    // Only synchronous, ordinary Launcher routes request this presentation.
++    private boolean mClassicButton, mClassicReturn;
++    private final DrawerTransitionTrack mClassic = new DrawerTransitionTrack();
++    private boolean mClassicHidDrawer;
++
++    public void requestClassicButton(boolean requested) { mClassicButton = requested; }
++    public void requestClassicReturn(boolean requested) { mClassicReturn = requested; }
++
++    private void restoreClassicDrawer() {
++        if (mClassicHidDrawer) {
++            mClassicHidDrawer = false;
++            if (mAppsView.getVisibility() == View.INVISIBLE) {
++                mAppsView.setVisibility(View.VISIBLE);
++            }
++        }
++    }
++
++    private boolean clearClassicPaint(boolean restoreDrawer) {
++        if (!mClassic.clear() || mAppsView == null) return false;
++        if (restoreDrawer) restoreClassicDrawer();
++        mClassicHidDrawer = false;
++        mAppsView.getContentView().setTranslationY(0f);
++        return true;
++    }
++
++    public void retireClassicPaint() {
++        if (clearClassicPaint(true)) setProgress(mProgress);
++    }
++
+@@ -124 +154,3 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
+-            if (!mLauncher.isAllAppsVisible() && mLauncher.getWorkspace().workspaceInModalState()) {
++            if (!mLauncher.isAllAppsVisible() && (mLauncher.getWorkspace().workspaceInModalState()
++                    || mLauncher.isOnCustomContent())) {
++                // The service page needs vertical scrolling on small displays.
+@@ -185,0 +218 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        mLauncher.revokeWeeklyWallpaperVisit();
+@@ -335,0 +369,20 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        if (mClassic.owns(mCurrentAnimation)
++                && (!mAppsView.isAttachedToWindow() || !mAppsView.hasWindowFocus())) {
++            clearClassicPaint(true);
++        }
++        if (mClassic.owns(mCurrentAnimation)) {
++            View content = mAppsView.getContentView();
++            mAppsView.setTranslationY(0f);
++            content.setTranslationY(mClassic.offset(mAppsView.getHeight(), progress));
++            content.setAlpha(mClassic.opacity(progress));
++            if (mClassic.dismissed(progress)) {
++                // Transparent views still receive touch; retire the whole drawer at 125 ms.
++                if (mAppsView.getVisibility() == View.VISIBLE) {
++                    mClassicHidDrawer = true;
++                    mAppsView.setVisibility(View.INVISIBLE);
++                }
++                if (FeatureFlags.LAUNCHER3_GRADIENT_ALL_APPS) updateAllAppsBg(0f);
++            } else {
++                restoreClassicDrawer();
++            }
++        }
+@@ -373,0 +427,4 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        retireClassicPaint();
++        final boolean classic = mClassicButton && mDetector.isIdleState() && mProgress == 1f
++                && mAppsView.isAttachedToWindow() && mAppsView.hasWindowFocus()
++                && mAppsView.getHeight() > 0;
+@@ -377 +434 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
+-            mAnimationDuration = duration;
++            mAnimationDuration = classic ? DrawerTransitionTrack.DURATION_MS : duration;
+@@ -379 +436 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
+-            interpolator = mFastOutSlowInInterpolator;
++            interpolator = classic ? new android.support.v4.view.animation.LinearOutSlowInInterpolator() : mFastOutSlowInInterpolator;
+@@ -401,0 +459 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++                if (mClassic.owns(animation)) retireClassicPaint();
+@@ -406 +464 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
+-                if (canceled) {
++                if (canceled || (classic && mCurrentAnimation != animation)) {
+@@ -415,0 +474,4 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        if (classic) {
++            mClassic.start(animationOut, true);
++            setProgress(mProgress);
++        }
+@@ -456,0 +519,4 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        retireClassicPaint();
++        final boolean classic = mClassicReturn && mDetector.isIdleState() && mProgress == 0f
++                && mAppsView.isAttachedToWindow() && mAppsView.hasWindowFocus()
++                && mAppsView.getHeight() > 0;
+@@ -460 +526 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
+-            mAnimationDuration = duration;
++            mAnimationDuration = classic ? DrawerTransitionTrack.DURATION_MS : duration;
+@@ -462 +528 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
+-            interpolator = mFastOutSlowInInterpolator;
++            interpolator = classic ? new android.view.animation.LinearInterpolator() : mFastOutSlowInInterpolator;
+@@ -484,0 +551 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++                if (mClassic.owns(animation)) retireClassicPaint();
+@@ -489 +556 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
+-                if (canceled) {
++                if (canceled || (classic && mCurrentAnimation != animation)) {
+@@ -498,0 +566,4 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        if (classic) {
++            mClassic.start(animationOut, false);
++            setProgress(mProgress);
++        }
+@@ -502,0 +574 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        retireClassicPaint();
+@@ -511,0 +584,2 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        // Stock completes the same hidden state; do not briefly restore input eligibility.
++        clearClassicPaint(false);
+@@ -522,0 +597 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        retireClassicPaint();
+@@ -542,0 +618 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
++        retireClassicPaint();
 diff --git a/src/com/android/launcher3/allapps/AlphabeticalAppsList.java b/src/com/android/launcher3/allapps/AlphabeticalAppsList.java
 index 6bbe3ea559..9eddc1237d 100644
 --- a/src/com/android/launcher3/allapps/AlphabeticalAppsList.java
@@ -6858,6 +7227,50 @@ index 6bbe3ea559..9eddc1237d 100644
 -            sectionName = mIndexer.computeSectionName(title);
 +            sectionName = mDrawerHeadings.heading(Utilities.trim(title), mSectionLocale,
 +                    () -> mIndexer.computeSectionName(title));
+diff --git a/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java b/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
+index ddf6e58..3f85719 100644
+--- a/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
++++ b/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
+@@ -15,0 +16 @@
++// Modified for Classic drawer sizing and isolated inline folder naming.
+@@ -55,0 +57 @@ public class AppsSearchContainerLayout extends FrameLayout
++    private boolean mClassicSearchRow;
+@@ -116,0 +119,18 @@ public class AppsSearchContainerLayout extends FrameLayout
++    /** Local j6 includes j9 with wrap_content, not its standalone fixed height. */
++    public void useClassicSearchRow(int fieldHeight, int inset, int buttonHeight) {
++        MarginLayoutParams bar = (MarginLayoutParams) getLayoutParams();
++        bar.height = MarginLayoutParams.WRAP_CONTENT;
++        bar.bottomMargin = 0;
++        setLayoutParams(bar);
++        mDivider.setVisibility(GONE);
++        setPadding(0, 0, 0, 0);
++        // Keep the full accessible action targets. The invisible input still measures
++        // during Add and Create, so changing modes cannot move the first drawer row.
++        LayoutParams field = (LayoutParams) mSearchInput.getLayoutParams();
++        int extra = Math.max(2 * inset, buttonHeight - fieldHeight);
++        field.topMargin = (extra + 1) / 2;
++        field.bottomMargin = extra / 2;
++        mSearchInput.setLayoutParams(field);
++        mClassicSearchRow = true;
++    }
++
+@@ -119 +139,6 @@ public class AppsSearchContainerLayout extends FrameLayout
+-        if (!mLauncher.getDeviceProfile().isVerticalBarLayout()) {
++        if (mClassicSearchRow) {
++            // In vertical-bar layouts the outer drawer already owns the status inset.
++            int top = mLauncher.getDeviceProfile().isVerticalBarLayout()
++                    ? 0 : mLauncher.getDragLayer().getInsets().top;
++            if (getPaddingTop() != top) setPadding(0, top, 0, 0);
++        } else if (!mLauncher.getDeviceProfile().isVerticalBarLayout()) {
+@@ -154,0 +180 @@ public class AppsSearchContainerLayout extends FrameLayout
++        if (!mSearchInput.isEnabled()) return;
+@@ -217,2 +243,4 @@ public class AppsSearchContainerLayout extends FrameLayout
+-                    int searchTopMargin = insets.top + (mMinHeight - mSearchBoxHeight)
+-                            + ((MarginLayoutParams) getLayoutParams()).bottomMargin;
++                    int searchTopMargin = insets.top + (mClassicSearchRow
++                            ? ((MarginLayoutParams) mSearchInput.getLayoutParams()).topMargin
++                            : mMinHeight - mSearchBoxHeight
++                                    + ((MarginLayoutParams) getLayoutParams()).bottomMargin);
 diff --git a/src/com/android/launcher3/allapps/search/DefaultAppSearchAlgorithm.java b/src/com/android/launcher3/allapps/search/DefaultAppSearchAlgorithm.java
 index 26f6ec3..2fedb17 100644
 --- a/src/com/android/launcher3/allapps/search/DefaultAppSearchAlgorithm.java
@@ -7239,6 +7652,13 @@ index 33d4fa6..58e1ac9 100644
 @@ -444 +445 @@ public class DragView extends View {
 -                final int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +                final int saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/dragndrop/PinItemDragListener.java b/src/com/android/launcher3/dragndrop/PinItemDragListener.java
+index b9d97ac..eac37c1 100644
+--- a/src/com/android/launcher3/dragndrop/PinItemDragListener.java
++++ b/src/com/android/launcher3/dragndrop/PinItemDragListener.java
+@@ -136,0 +137,2 @@ public class PinItemDragListener extends BaseItemDragListener implements Parcela
++        if (ClassicShortcutPinDrag.attach(launcher)) return true;
++        if (ClassicWidgetPinDrag.attach(launcher)) return true;
 diff --git a/src/com/android/launcher3/dynamicui/ExtractedColors.java b/src/com/android/launcher3/dynamicui/ExtractedColors.java
 index 2d8bb86..63f5fc2 100644
 --- a/src/com/android/launcher3/dynamicui/ExtractedColors.java
@@ -8135,6 +8555,60 @@ index 06dc7ac..a3741f5 100644
 @@ -177 +178 @@ public class PreloadIconDrawable extends FastBitmapDrawable {
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/keyboard/CustomActionsPopup.java b/src/com/android/launcher3/keyboard/CustomActionsPopup.java
+index 938955c..4c89d9d 100644
+--- a/src/com/android/launcher3/keyboard/CustomActionsPopup.java
++++ b/src/com/android/launcher3/keyboard/CustomActionsPopup.java
+@@ -26,0 +27 @@ import android.widget.PopupMenu.OnMenuItemClickListener;
++import com.android.launcher3.AppInfo;
+@@ -27,0 +29 @@ import com.android.launcher3.ItemInfo;
++import com.android.launcher3.R;
+@@ -44,0 +47,3 @@ public class CustomActionsPopup implements OnMenuItemClickListener {
++    private PopupMenu mPopup;
++    private MenuItem mDrawerAddItem;
++    private AppInfo mDrawerApp;
+@@ -78,0 +84 @@ public class CustomActionsPopup implements OnMenuItemClickListener {
++        mLauncher.retireKeyboardDrawerAdd();
+@@ -79,0 +86,3 @@ public class CustomActionsPopup implements OnMenuItemClickListener {
++        mPopup = popup;
++        mDrawerAddItem = null;
++        mDrawerApp = null;
+@@ -81,3 +90,20 @@ public class CustomActionsPopup implements OnMenuItemClickListener {
+-        Menu menu = popup.getMenu();
+-        for (AccessibilityAction action : actions) {
+-            menu.add(Menu.NONE, action.getId(), Menu.NONE, action.getLabel());
++        popup.setOnDismissListener(mLauncher::dismissKeyboardDrawerAdd);
++        boolean shown = false;
++        try {
++            Menu menu = popup.getMenu();
++            for (AccessibilityAction action : actions) {
++                MenuItem item = menu.add(Menu.NONE, action.getId(), Menu.NONE, action.getLabel());
++                if (action.getId() == R.id.action_add_to_workspace && mIcon.getTag() instanceof AppInfo) {
++                    AppInfo app = (AppInfo) mIcon.getTag();
++                    // Remember even an unarmed AppInfo item: a recycled anchor
++                    // must not fall through to the unrelated widget Add branch.
++                    mDrawerAddItem = item;
++                    mDrawerApp = app;
++                    mLauncher.beginKeyboardDrawerAdd(popup, mIcon, app);
++                }
++            }
++            popup.show();
++            shown = true;
++            return true;
++        } finally {
++            if (!shown) mLauncher.cancelKeyboardDrawerAdd(popup);
+@@ -85,2 +110,0 @@ public class CustomActionsPopup implements OnMenuItemClickListener {
+-        popup.show();
+-        return true;
+@@ -90,0 +115,8 @@ public class CustomActionsPopup implements OnMenuItemClickListener {
++        if (menuItem.getItemId() == R.id.action_add_to_workspace
++                && (mDrawerApp != null || mIcon.getTag() instanceof AppInfo)) {
++            final AppInfo app = mDrawerApp;
++            if (app == null || mDrawerAddItem != menuItem) return false;
++            return mLauncher.selectKeyboardDrawerAdd(mPopup, mIcon, app,
++                    () -> mDelegate.performAction(mIcon, app, R.id.action_add_to_workspace));
++        }
++        mLauncher.cancelKeyboardDrawerAdd(mPopup);
 diff --git a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 index 42926fa..b91643c 100644
 --- a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
@@ -8404,6 +8878,28 @@ index 42926fa..b91643c 100644
 @@ -274 +489 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                if (findNextAvailableIconSpaceInScreen(
 +                if (screenId > 0 && findNextAvailableIconSpaceInScreen(
+diff --git a/src/com/android/launcher3/model/BgDataModel.java b/src/com/android/launcher3/model/BgDataModel.java
+index 816c1d4..dfbccde 100644
+--- a/src/com/android/launcher3/model/BgDataModel.java
++++ b/src/com/android/launcher3/model/BgDataModel.java
+@@ -23,0 +24,2 @@ import android.util.MutableInt;
++import com.android.launcher3.CompanionTopologyRuntime;
++import com.android.launcher3.ConfirmedShortcutPin;
+@@ -86,0 +89,6 @@ public class BgDataModel {
++    public CompanionTopologyRuntime.Binding companionTopology;
++
++    public synchronized void replaceCompanionTopology(CompanionTopologyRuntime.Binding next) {
++        if (companionTopology != null) companionTopology.retire();
++        companionTopology = next;
++    }
+@@ -111,0 +120 @@ public class BgDataModel {
++        replaceCompanionTopology(null);
+@@ -308,2 +317,3 @@ public class BgDataModel {
+-                // Since this is a new item, pin the shortcut in the system server.
+-                if (newItem && count.value == 1) {
++                // The OS already pinned confirmed requests. Count their rows normally, but
++                // never re-pin them if the OS record disappeared during placement.
++                if (newItem && count.value == 1 && !(item instanceof ConfirmedShortcutPin)) {
 diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java
 index 8de0de0..6d83c14 100644
 --- a/src/com/android/launcher3/model/GridSizeMigrationTask.java
@@ -9608,6 +10104,63 @@ index e9d2b50..6258956 100644
 @@ -72 +73 @@ public class ShortcutDragPreviewProvider extends DragPreviewProvider {
 -        canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        canvas.save();
+diff --git a/src/com/android/launcher3/util/PendingRequestArgs.java b/src/com/android/launcher3/util/PendingRequestArgs.java
+index dabd40d..7deb2a0 100644
+--- a/src/com/android/launcher3/util/PendingRequestArgs.java
++++ b/src/com/android/launcher3/util/PendingRequestArgs.java
+@@ -34,0 +35,2 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
++    private static final String COMPANION_DESTINATION_REVISION = "mimikkoCompanionDestinationRevision";
++    private static final long UNCLASSIFIED_COMPANION_DESTINATION = -2;
+@@ -38,0 +41,26 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
++    private long mCompanionDestinationRevision = UNCLASSIFIED_COMPANION_DESTINATION;
++
++    private static final String DESTINATION_SCREEN = "mimikkoCompanionDestinationScreen";
++    private long mDestinationScreen;
++
++    public boolean keepsCompanionDestinationScreen() {
++        return mCompanionDestinationRevision <= 0 || screenId == mDestinationScreen;
++    }
++
++    public void classifyCompanionDestination(long revision) {
++        if (mCompanionDestinationRevision == UNCLASSIFIED_COMPANION_DESTINATION) {
++            mDestinationScreen = screenId;
++            mCompanionDestinationRevision = revision > 0 ? revision : -1;
++        }
++    }
++
++    public long companionDestinationRevision() {
++        return mCompanionDestinationRevision;
++    }
++
++    private void inheritCompanionDestination(ItemInfo previous) {
++        if (previous instanceof PendingRequestArgs) {
++            mDestinationScreen = ((PendingRequestArgs) previous).mDestinationScreen;
++            mCompanionDestinationRevision = ((PendingRequestArgs) previous).mCompanionDestinationRevision;
++        }
++    }
+@@ -45,0 +74 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
++        inheritCompanionDestination(info);
+@@ -55 +84,10 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
+-        readFromValues(ContentValues.CREATOR.createFromParcel(parcel));
++        ContentValues itemValues = ContentValues.CREATOR.createFromParcel(parcel);
++        readFromValues(itemValues);
++        Long revision = itemValues.getAsLong(COMPANION_DESTINATION_REVISION);
++        // Older saved requests can never acquire a live Companion destination by returning late.
++        classifyCompanionDestination(revision == null ? -1 : revision);
++        if (mCompanionDestinationRevision > 0) {
++            Long destination = itemValues.getAsLong(DESTINATION_SCREEN);
++            // Before ordinary destinations were versioned, every positive receipt meant role 1000.
++            mDestinationScreen = destination == null ? 1000L : destination;
++        }
+@@ -71,0 +110,4 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
++        if (mCompanionDestinationRevision > 0) {
++            itemValues.put(DESTINATION_SCREEN, mDestinationScreen);
++            itemValues.put(COMPANION_DESTINATION_REVISION, mCompanionDestinationRevision);
++        }
+@@ -100,0 +143 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
++        args.inheritCompanionDestination(info);
+@@ -106,0 +150 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
++        args.inheritCompanionDestination(info);
 diff --git a/src/com/android/launcher3/util/SQLiteCacheHelper.java b/src/com/android/launcher3/util/SQLiteCacheHelper.java
 index 9084bfb..db0c374 100644
 --- a/src/com/android/launcher3/util/SQLiteCacheHelper.java
@@ -9624,162 +10177,6 @@ index 9084bfb..db0c374 100644
 +        }
 +    }
 +
-diff --git a/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java b/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java
-index c8203f7..c350efa 100644
---- a/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java
-+++ b/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java
-@@ -16,0 +17 @@
-+// Modified for the independent Mimikko Home port.
-@@ -66 +67 @@ public class DoubleShadowBubbleTextView extends BubbleTextView {
--        canvas.save(Canvas.CLIP_SAVE_FLAG);
-+        canvas.save();
-diff --git a/src/com/android/launcher3/views/RecyclerViewFastScroller.java b/src/com/android/launcher3/views/RecyclerViewFastScroller.java
-index 7b5bcdb..22704b7 100644
---- a/src/com/android/launcher3/views/RecyclerViewFastScroller.java
-+++ b/src/com/android/launcher3/views/RecyclerViewFastScroller.java
-@@ -16,0 +17 @@
-+// Modified for the independent Mimikko Home port.
-@@ -287 +288 @@ public class RecyclerViewFastScroller extends View {
--        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
-+        int saveCount = canvas.save();
-diff --git a/src/com/android/launcher3/widget/PendingAddWidgetInfo.java b/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
-index ad05ce9171526fff19d7d595e1b66b5311c9189e..1cdd93c5e2f5e66a7e76d65238d1c16034cd3217 100644
---- a/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
-+++ b/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
-@@ -23,0 +24 @@ import com.android.launcher3.PendingAddItemInfo;
-+import com.android.launcher3.model.WidgetItem;
-@@ -54,0 +56,11 @@ public class PendingAddWidgetInfo extends PendingAddItemInfo {
-+    public PendingAddWidgetInfo(WidgetItem item) {
-+        this(item.widgetInfo);
-+        spanX = item.spanX;
-+        spanY = item.spanY;
-+        if (item.fullWidthWeather) {
-+            // A new horizontal Weather drop cannot shrink into part of a wider row.
-+            minSpanX = spanX;
-+            minSpanY = spanY;
-+        }
-+    }
-+
-diff --git a/src/com/android/launcher3/widget/PendingItemDragHelper.java b/src/com/android/launcher3/widget/PendingItemDragHelper.java
-index 19be28d..31dcd31 100644
---- a/src/com/android/launcher3/widget/PendingItemDragHelper.java
-+++ b/src/com/android/launcher3/widget/PendingItemDragHelper.java
-@@ -16,0 +17 @@
-+// Modified for the independent Mimikko Home port.
-@@ -112 +113 @@ public class PendingItemDragHelper extends DragPreviewProvider {
--            launcher.getDragController().addDragListener(new WidgetHostViewLoader(launcher, mView));
-+            // Allocate only after the user drops on a vacant desktop rectangle.
-diff --git a/src/com/android/launcher3/widget/WidgetCell.java b/src/com/android/launcher3/widget/WidgetCell.java
-index 40dbd523cabef6d5926186afe339c99c07a27c83..364feadf15b5a7672c5689e71a77b7d8a372e674 100644
---- a/src/com/android/launcher3/widget/WidgetCell.java
-+++ b/src/com/android/launcher3/widget/WidgetCell.java
-@@ -16,0 +17 @@
-+// Modified for the independent Mimikko Home port.
-@@ -145 +146 @@ public class WidgetCell extends LinearLayout implements OnLayoutChangeListener {
--            setTag(new PendingAddWidgetInfo(item.widgetInfo));
-+            setTag(new PendingAddWidgetInfo(item));
-diff --git a/src_flags/com/android/launcher3/config/FeatureFlags.java b/src_flags/com/android/launcher3/config/FeatureFlags.java
-index 3ffb6c9..c11261c 100644
---- a/src_flags/com/android/launcher3/config/FeatureFlags.java
-+++ b/src_flags/com/android/launcher3/config/FeatureFlags.java
-@@ -16,0 +17 @@
-+// Modified for the independent Mimikko Home port.
-@@ -24,0 +26,5 @@ public final class FeatureFlags extends BaseFlags {
-+    public static final boolean QSB_ON_FIRST_SCREEN = false;
-+    public static final boolean QSB_IN_HOTSEAT = false;
-+    public static final boolean NO_ALL_APPS_ICON = false;
-+    // Workspace owns the classic two-finger Overview gesture in this variant.
-+    public static final boolean LAUNCHER3_DISABLE_PINCH_TO_OVERVIEW = true;
-diff --git a/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java b/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
-index ddf6e58..3f85719 100644
---- a/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
-+++ b/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
-@@ -15,0 +16 @@
-+// Modified for Classic drawer sizing and isolated inline folder naming.
-@@ -55,0 +57 @@ public class AppsSearchContainerLayout extends FrameLayout
-+    private boolean mClassicSearchRow;
-@@ -116,0 +119,18 @@ public class AppsSearchContainerLayout extends FrameLayout
-+    /** Local j6 includes j9 with wrap_content, not its standalone fixed height. */
-+    public void useClassicSearchRow(int fieldHeight, int inset, int buttonHeight) {
-+        MarginLayoutParams bar = (MarginLayoutParams) getLayoutParams();
-+        bar.height = MarginLayoutParams.WRAP_CONTENT;
-+        bar.bottomMargin = 0;
-+        setLayoutParams(bar);
-+        mDivider.setVisibility(GONE);
-+        setPadding(0, 0, 0, 0);
-+        // Keep the full accessible action targets. The invisible input still measures
-+        // during Add and Create, so changing modes cannot move the first drawer row.
-+        LayoutParams field = (LayoutParams) mSearchInput.getLayoutParams();
-+        int extra = Math.max(2 * inset, buttonHeight - fieldHeight);
-+        field.topMargin = (extra + 1) / 2;
-+        field.bottomMargin = extra / 2;
-+        mSearchInput.setLayoutParams(field);
-+        mClassicSearchRow = true;
-+    }
-+
-@@ -119 +139,6 @@ public class AppsSearchContainerLayout extends FrameLayout
--        if (!mLauncher.getDeviceProfile().isVerticalBarLayout()) {
-+        if (mClassicSearchRow) {
-+            // In vertical-bar layouts the outer drawer already owns the status inset.
-+            int top = mLauncher.getDeviceProfile().isVerticalBarLayout()
-+                    ? 0 : mLauncher.getDragLayer().getInsets().top;
-+            if (getPaddingTop() != top) setPadding(0, top, 0, 0);
-+        } else if (!mLauncher.getDeviceProfile().isVerticalBarLayout()) {
-@@ -154,0 +180 @@ public class AppsSearchContainerLayout extends FrameLayout
-+        if (!mSearchInput.isEnabled()) return;
-@@ -217,2 +243,4 @@ public class AppsSearchContainerLayout extends FrameLayout
--                    int searchTopMargin = insets.top + (mMinHeight - mSearchBoxHeight)
--                            + ((MarginLayoutParams) getLayoutParams()).bottomMargin;
-+                    int searchTopMargin = insets.top + (mClassicSearchRow
-+                            ? ((MarginLayoutParams) mSearchInput.getLayoutParams()).topMargin
-+                            : mMinHeight - mSearchBoxHeight
-+                                    + ((MarginLayoutParams) getLayoutParams()).bottomMargin);
-diff --git a/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java
-index edb0b168d0..d6ba02494b 100644
---- a/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java
-+++ b/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java
-@@ -30 +29,0 @@ import com.android.launcher3.Workspace;
--import com.android.launcher3.config.FeatureFlags;
-@@ -56,8 +55,11 @@ public class OverviewScreenAccessibilityDelegate extends AccessibilityDelegate {
--            if (action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS ) {
--                int index = mWorkspace.indexOfChild(host);
--                mWorkspace.setCurrentPage(index);
--            } else if (action == MOVE_FORWARD) {
--                movePage(mWorkspace.indexOfChild(host) + 1, host);
--                return true;
--            } else if (action == MOVE_BACKWARD) {
--                movePage(mWorkspace.indexOfChild(host) - 1, host);
-+            int index = mWorkspace.indexOfChild(host);
-+            if (index >= 0 && action == AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
-+                // Keep platform accessibility focus, but don't abort a pointer's settle scroll.
-+                if (!mWorkspace.isOverviewPageReorderInProgress()) mWorkspace.setCurrentPage(index);
-+            } else if (action == MOVE_FORWARD || action == MOVE_BACKWARD) {
-+                int target = index + (action == MOVE_FORWARD ? 1 : -1);
-+                if (!mWorkspace.moveOverviewPageForAccessibility(host, target)) return false;
-+                mWorkspace.announceForAccessibility(
-+                        mWorkspace.getContext().getText(R.string.screen_moved));
-+                mWorkspace.updateAccessibilityFlags();
-+                host.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
-@@ -71,11 +72,0 @@ public class OverviewScreenAccessibilityDelegate extends AccessibilityDelegate {
--    private void movePage(int finalIndex, View view) {
--        mWorkspace.onStartReordering();
--        mWorkspace.removeView(view);
--        mWorkspace.addView(view, finalIndex);
--        mWorkspace.onEndReordering();
--        mWorkspace.announceForAccessibility(mWorkspace.getContext().getText(R.string.screen_moved));
--
--        mWorkspace.updateAccessibilityFlags();
--        view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
--    }
--
-@@ -87 +78 @@ public class OverviewScreenAccessibilityDelegate extends AccessibilityDelegate {
--        if (index < mWorkspace.getChildCount() - 1) {
-+        if (mWorkspace.canMoveOverviewPage(index, index + 1)) {
-@@ -90,3 +81 @@ public class OverviewScreenAccessibilityDelegate extends AccessibilityDelegate {
--
--        int startIndex = mWorkspace.numCustomPages() + (FeatureFlags.QSB_ON_FIRST_SCREEN ? 1 : 0);
--        if (index > startIndex) {
-+        if (mWorkspace.canMoveOverviewPage(index, index - 1)) {
 diff --git a/src/com/android/launcher3/util/WallpaperOffsetInterpolator.java b/src/com/android/launcher3/util/WallpaperOffsetInterpolator.java
 index 3926974..470cf0a 100644
 --- a/src/com/android/launcher3/util/WallpaperOffsetInterpolator.java
@@ -9847,6 +10244,60 @@ index 3926974..470cf0a 100644
 @@ -216 +220 @@ public class WallpaperOffsetInterpolator implements Choreographer.FrameCallback
 -            mNumScreens = getNumScreensExcludingEmptyAndCustom();
 +            mNumScreens = mPageRange.count;
+diff --git a/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java b/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java
+index c8203f7..c350efa 100644
+--- a/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java
++++ b/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -66 +67 @@ public class DoubleShadowBubbleTextView extends BubbleTextView {
+-        canvas.save(Canvas.CLIP_SAVE_FLAG);
++        canvas.save();
+diff --git a/src/com/android/launcher3/views/RecyclerViewFastScroller.java b/src/com/android/launcher3/views/RecyclerViewFastScroller.java
+index 7b5bcdb..22704b7 100644
+--- a/src/com/android/launcher3/views/RecyclerViewFastScroller.java
++++ b/src/com/android/launcher3/views/RecyclerViewFastScroller.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -287 +288 @@ public class RecyclerViewFastScroller extends View {
+-        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
++        int saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/widget/PendingAddWidgetInfo.java b/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
+index ad05ce9171526fff19d7d595e1b66b5311c9189e..1cdd93c5e2f5e66a7e76d65238d1c16034cd3217 100644
+--- a/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
++++ b/src/com/android/launcher3/widget/PendingAddWidgetInfo.java
+@@ -23,0 +24 @@ import com.android.launcher3.PendingAddItemInfo;
++import com.android.launcher3.model.WidgetItem;
+@@ -54,0 +56,11 @@ public class PendingAddWidgetInfo extends PendingAddItemInfo {
++    public PendingAddWidgetInfo(WidgetItem item) {
++        this(item.widgetInfo);
++        spanX = item.spanX;
++        spanY = item.spanY;
++        if (item.fullWidthWeather) {
++            // A new horizontal Weather drop cannot shrink into part of a wider row.
++            minSpanX = spanX;
++            minSpanY = spanY;
++        }
++    }
++
+diff --git a/src/com/android/launcher3/widget/PendingItemDragHelper.java b/src/com/android/launcher3/widget/PendingItemDragHelper.java
+index 19be28d..31dcd31 100644
+--- a/src/com/android/launcher3/widget/PendingItemDragHelper.java
++++ b/src/com/android/launcher3/widget/PendingItemDragHelper.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -112 +113 @@ public class PendingItemDragHelper extends DragPreviewProvider {
+-            launcher.getDragController().addDragListener(new WidgetHostViewLoader(launcher, mView));
++            // Allocate only after the user drops on a vacant desktop rectangle.
+diff --git a/src/com/android/launcher3/widget/WidgetCell.java b/src/com/android/launcher3/widget/WidgetCell.java
+index 40dbd523cabef6d5926186afe339c99c07a27c83..364feadf15b5a7672c5689e71a77b7d8a372e674 100644
+--- a/src/com/android/launcher3/widget/WidgetCell.java
++++ b/src/com/android/launcher3/widget/WidgetCell.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -145 +146 @@ public class WidgetCell extends LinearLayout implements OnLayoutChangeListener {
+-            setTag(new PendingAddWidgetInfo(item.widgetInfo));
++            setTag(new PendingAddWidgetInfo(item));
 diff --git a/src/com/android/launcher3/widget/WidgetsDiffReporter.java b/src/com/android/launcher3/widget/WidgetsDiffReporter.java
 index 52deec32b01246fa121d0432fe92c1061bb9f08a..f966d37a65399852999cdf7fa1b7a817b6bd67df 100644
 --- a/src/com/android/launcher3/widget/WidgetsDiffReporter.java
@@ -10029,165 +10480,15 @@ index 6b1800c67612656715f3b816690d34dfbc00d279..def214e3a6b02f95ac0b1cf98ef2c201
              return mComparator.compare(a.pkgItem.title.toString(), b.pkgItem.title.toString());
          }
      }
-diff --git a/src/com/android/launcher3/util/PendingRequestArgs.java b/src/com/android/launcher3/util/PendingRequestArgs.java
-index dabd40d..7deb2a0 100644
---- a/src/com/android/launcher3/util/PendingRequestArgs.java
-+++ b/src/com/android/launcher3/util/PendingRequestArgs.java
-@@ -34,0 +35,2 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
-+    private static final String COMPANION_DESTINATION_REVISION = "mimikkoCompanionDestinationRevision";
-+    private static final long UNCLASSIFIED_COMPANION_DESTINATION = -2;
-@@ -38,0 +41,26 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
-+    private long mCompanionDestinationRevision = UNCLASSIFIED_COMPANION_DESTINATION;
-+
-+    private static final String DESTINATION_SCREEN = "mimikkoCompanionDestinationScreen";
-+    private long mDestinationScreen;
-+
-+    public boolean keepsCompanionDestinationScreen() {
-+        return mCompanionDestinationRevision <= 0 || screenId == mDestinationScreen;
-+    }
-+
-+    public void classifyCompanionDestination(long revision) {
-+        if (mCompanionDestinationRevision == UNCLASSIFIED_COMPANION_DESTINATION) {
-+            mDestinationScreen = screenId;
-+            mCompanionDestinationRevision = revision > 0 ? revision : -1;
-+        }
-+    }
-+
-+    public long companionDestinationRevision() {
-+        return mCompanionDestinationRevision;
-+    }
-+
-+    private void inheritCompanionDestination(ItemInfo previous) {
-+        if (previous instanceof PendingRequestArgs) {
-+            mDestinationScreen = ((PendingRequestArgs) previous).mDestinationScreen;
-+            mCompanionDestinationRevision = ((PendingRequestArgs) previous).mCompanionDestinationRevision;
-+        }
-+    }
-@@ -45,0 +74 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
-+        inheritCompanionDestination(info);
-@@ -55 +84,10 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
--        readFromValues(ContentValues.CREATOR.createFromParcel(parcel));
-+        ContentValues itemValues = ContentValues.CREATOR.createFromParcel(parcel);
-+        readFromValues(itemValues);
-+        Long revision = itemValues.getAsLong(COMPANION_DESTINATION_REVISION);
-+        // Older saved requests can never acquire a live Companion destination by returning late.
-+        classifyCompanionDestination(revision == null ? -1 : revision);
-+        if (mCompanionDestinationRevision > 0) {
-+            Long destination = itemValues.getAsLong(DESTINATION_SCREEN);
-+            // Before ordinary destinations were versioned, every positive receipt meant role 1000.
-+            mDestinationScreen = destination == null ? 1000L : destination;
-+        }
-@@ -71,0 +110,4 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
-+        if (mCompanionDestinationRevision > 0) {
-+            itemValues.put(DESTINATION_SCREEN, mDestinationScreen);
-+            itemValues.put(COMPANION_DESTINATION_REVISION, mCompanionDestinationRevision);
-+        }
-@@ -100,0 +143 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
-+        args.inheritCompanionDestination(info);
-@@ -106,0 +150 @@ public class PendingRequestArgs extends ItemInfo implements Parcelable {
-+        args.inheritCompanionDestination(info);
-diff --git a/src/com/android/launcher3/model/BgDataModel.java b/src/com/android/launcher3/model/BgDataModel.java
-index 816c1d4..dfbccde 100644
---- a/src/com/android/launcher3/model/BgDataModel.java
-+++ b/src/com/android/launcher3/model/BgDataModel.java
-@@ -23,0 +24,2 @@ import android.util.MutableInt;
-+import com.android.launcher3.CompanionTopologyRuntime;
-+import com.android.launcher3.ConfirmedShortcutPin;
-@@ -86,0 +89,6 @@ public class BgDataModel {
-+    public CompanionTopologyRuntime.Binding companionTopology;
-+
-+    public synchronized void replaceCompanionTopology(CompanionTopologyRuntime.Binding next) {
-+        if (companionTopology != null) companionTopology.retire();
-+        companionTopology = next;
-+    }
-@@ -111,0 +120 @@ public class BgDataModel {
-+        replaceCompanionTopology(null);
-@@ -308,2 +317,3 @@ public class BgDataModel {
--                // Since this is a new item, pin the shortcut in the system server.
--                if (newItem && count.value == 1) {
-+                // The OS already pinned confirmed requests. Count their rows normally, but
-+                // never re-pin them if the OS record disappeared during placement.
-+                if (newItem && count.value == 1 && !(item instanceof ConfirmedShortcutPin)) {
-diff --git a/src/com/android/launcher3/InstallShortcutReceiver.java b/src/com/android/launcher3/InstallShortcutReceiver.java
-index 0370777..28e1f58 100644
---- a/src/com/android/launcher3/InstallShortcutReceiver.java
-+++ b/src/com/android/launcher3/InstallShortcutReceiver.java
-@@ -86,0 +87 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+    private static final String CONFIRMED_PIN_KEY = "isConfirmedPin";
-@@ -225 +226,6 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
--        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context), context);
-+        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context, false), context);
-+    }
-+
-+    /** Record only the private confirmation owner's already accepted, corroborated pin. */
-+    public static void queueConfirmedShortcut(ShortcutInfoCompat info, Context context) {
-+        queuePendingShortcutInfo(new PendingInstallShortcutInfo(info, context, true), context);
-@@ -279 +285 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
--        if (!items.isEmpty()) {
-+        if (!items.isEmpty() || ConfirmedWidgetPin.hasWork(context)) {
-@@ -312,0 +319 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+        final boolean confirmedPin;
-@@ -320,0 +328 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+            confirmedPin = false;
-@@ -337,0 +346 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+            confirmedPin = false;
-@@ -350 +359,2 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
--        public PendingInstallShortcutInfo(ShortcutInfoCompat info, Context context) {
-+        public PendingInstallShortcutInfo(
-+                ShortcutInfoCompat info, Context context, boolean confirmedPin) {
-@@ -353,0 +364 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+            this.confirmedPin = confirmedPin;
-@@ -362,0 +374,14 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+        /** A persisted confirmation carries only its exact key until the model worker runs. */
-+        private PendingInstallShortcutInfo(Decoder decoder, Context context) {
-+            activityInfo = null;
-+            shortcutInfo = null;
-+            providerInfo = null;
-+            confirmedPin = true;
-+
-+            data = null;
-+            mContext = context;
-+            user = decoder.user;
-+            launchIntent = decoder.launcherIntent;
-+            label = null;
-+        }
-+
-@@ -370,0 +396 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+            confirmedPin = false;
-@@ -396 +422 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
--                    return new JSONStringer()
-+                    JSONStringer json = new JSONStringer()
-@@ -401,2 +427,3 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
--                                    .getSerialNumberForUser(user))
--                            .endObject().toString();
-+                                    .getSerialNumberForUser(user));
-+                    if (confirmedPin) json.key(CONFIRMED_PIN_KEY).value(true);
-+                    return json.endObject().toString();
-@@ -509,0 +537,8 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+            if (decoder.has(CONFIRMED_PIN_KEY)) {
-+                if (!Boolean.TRUE.equals(decoder.opt(CONFIRMED_PIN_KEY))
-+                        || !decoder.optBoolean(DEEPSHORTCUT_TYPE_KEY)
-+                        || decoder.optBoolean(APP_SHORTCUT_TYPE_KEY)
-+                        || decoder.optBoolean(APP_WIDGET_TYPE_KEY)
-+                        || !decoder.has(USER_HANDLE_KEY)) return null;
-+                return new PendingInstallShortcutInfo(decoder, context);
-+            }
-@@ -524 +559 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
--                    return new PendingInstallShortcutInfo(si.get(0), context);
-+                    return new PendingInstallShortcutInfo(si.get(0), context, false);
-@@ -623,0 +659,6 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+                if (pendingInfo.confirmedPin) {
-+                    ConfirmedShortcutPin live = ConfirmedShortcutPin.resolve(mContext,
-+                            pendingInfo.launchIntent, pendingInfo.user);
-+                    if (live != null) installQueue.add(Pair.create((ItemInfo) live, null));
-+                    continue;
-+                }
-@@ -635,0 +677 @@ public class InstallShortcutReceiver extends BroadcastReceiver {
-+            installQueue.addAll(ConfirmedWidgetPin.claimReady(mContext));
-diff --git a/src/com/android/launcher3/dragndrop/PinItemDragListener.java b/src/com/android/launcher3/dragndrop/PinItemDragListener.java
-index b9d97ac..eac37c1 100644
---- a/src/com/android/launcher3/dragndrop/PinItemDragListener.java
-+++ b/src/com/android/launcher3/dragndrop/PinItemDragListener.java
-@@ -136,0 +137,2 @@ public class PinItemDragListener extends BaseItemDragListener implements Parcela
-+        if (ClassicShortcutPinDrag.attach(launcher)) return true;
-+        if (ClassicWidgetPinDrag.attach(launcher)) return true;
+diff --git a/src_flags/com/android/launcher3/config/FeatureFlags.java b/src_flags/com/android/launcher3/config/FeatureFlags.java
+index 3ffb6c9..c11261c 100644
+--- a/src_flags/com/android/launcher3/config/FeatureFlags.java
++++ b/src_flags/com/android/launcher3/config/FeatureFlags.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -24,0 +26,5 @@ public final class FeatureFlags extends BaseFlags {
++    public static final boolean QSB_ON_FIRST_SCREEN = false;
++    public static final boolean QSB_IN_HOTSEAT = false;
++    public static final boolean NO_ALL_APPS_ICON = false;
++    // Workspace owns the classic two-finger Overview gesture in this variant.
++    public static final boolean LAUNCHER3_DISABLE_PINCH_TO_OVERVIEW = true;

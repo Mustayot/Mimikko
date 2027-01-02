@@ -28,7 +28,11 @@ def main():
         "private boolean moveFolderChildToWorkspace(",
         "private static boolean ownsFolderChild(", "protected long findSpaceOnWorkspace(",
     ))
-    owner = extract(args.launcher.read_text(), "public boolean ownsCompanionDesktopCell(")
+    launcher = args.launcher.read_text()
+    owner = extract(launcher, "public boolean ownsCompanionDesktopCell(")
+    # Current native ownership resolves the companion ID through the typed marker.
+    # The existing folder-placement fixture is explicitly legacy and has no marker.
+    owner += "\n" + extract(launcher, "public long companionScreenId(", args.baseline)
     template = Path(__file__).with_name("AccessibleFolderMoveProbe.java.in").read_text()
     test = template.replace("$ACTION", move).replace("$METHODS", methods).replace("$OWNER", owner)
     with tempfile.TemporaryDirectory(prefix="mimikko-accessible-folder-") as scratch:

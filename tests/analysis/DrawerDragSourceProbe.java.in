@@ -227,6 +227,8 @@ $WORKSPACE
         boolean drawer = true, allowed = true, exactAvailable = true;
         AppInfo visibleApp;
         long drawerRevision;
+        View retiredKeyboardAnchor;
+        void retireKeyboardDrawerAddForAnchor(View icon){retiredKeyboardAnchor=icon;}
         long explicitDrawerRevision() { return drawerRevision; }
         boolean ownsExplicitDrawerApp(AppInfo app, long revision) {
             return exactAvailable && app != null && app == visibleApp && revision == drawerRevision;
@@ -339,6 +341,7 @@ $OWNER
         home.apps.onLongClick(rebound);
         PopupContainerWithArrow old = home.popup;
         home.adapter.bindIcon(new ViewHolder(rebound), same);
+        expect(home.retiredKeyboardAnchor == rebound, "actual icon rebind failed to retire exact keyboard anchor");
         home.drag.callOnDragStart();
         home.drag.finish();
         expect(rebound.painted() && !old.mIsOpen, "same-item holder rebind kept obsolete popup");

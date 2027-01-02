@@ -85,7 +85,9 @@ final class AccessibleFolderMoveProbe {
         }
     }
     static final class DragController { boolean isDragging() { return false; } }
+    static final class CompanionPageTopology { static final long COMPANION = 1000; }
     static final class Launcher {
+        final Object mBoundCompanionTopology = null; // The existing fixture exercises the legacy page.
         final Workspace mWorkspace = new Workspace();
         final View mHomeCompanion = new View();
         final Writer writer = new Writer();

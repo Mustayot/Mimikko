@@ -486,6 +486,65 @@ ordinary placement and the pending widget handoff. The probe uses Android and mo
 Installed TalkBack, app placement and cold persistence on a device, and paired official
 2.7.6 remain **NOT_RUN**.
 
+### P4 deliberate accessible Add across separate Drawer visits
+
+[Verified, L3 static] The original [native Add (Ni)](../../reference/source/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java#L139-L159)
+creates a new shortcut from each explicitly selected app, writes it on return
+to Home and binds it. It does not reject because a previous copy exists. The
+ordinary single-copy admission guard on other paths remains independent.
+
+[Provisional] On a settled Drawer visit, Add to Home owns one exact visible
+native cell, catalog/profile and current page. A second deliberate Add from a
+later completed visit can create a second independently identified copy. The
+native PULLUP animation suppresses its callback on cancellation; the exact
+completion receipt is posted to the main queue because the animation's
+callback precedes the controller's final progress/visibility cleanup. The
+receipt is consumed only once with settled Home, the same source page and
+profile, a still-eligible catalog entry and unchanged same-target pin IDs.
+A competing return, reopen, overview, focus loss, page transition, drag, rebind
+or cancellation retires it. Placement then selects a fresh real vacancy on
+the original page or the existing native ordinary fallback, without widening
+the external shortcut/widget or selection/pointer scope.
+
+[Provisional, keyboard] The pinned Ctrl+O path opens the native
+CustomActionsPopup; a focusable platform PopupMenu invokes its item
+action before dismissal. The direct/TalkBack focus gate remains unchanged.
+Before that exact menu opens, a distinct keyboard receipt captures the
+ordinary focused cell, exact menu Add item, catalog, page, profile and local
+pin IDs. The actual selected Add only records a one-use selection. The
+matching dismissal and restored Launcher/anchor focus can arrive in either
+order; after both, one main-queue check requalifies the same attached
+visible icon and settled Drawer and consumes that receipt before invoking
+the ordinary delegate. Cancel, a different menu action, competing input or
+navigation, new popup, recycled/detached anchor, catalog or Home binding
+change, and a later focus loss discard it. An unarmed recycled AppInfo menu
+cannot borrow the widget action. No interval-based retry or global focus
+exception is used.
+
+[Verified, host] The
+[applied native probe](../../tests/analysis/run-accessible-drawer-pin-probe.py)
+reproduced a refused second deliberate Add on the parent. It executes the
+actual Launcher admission/showWorkspace/showAppsOrWidgets, native PULLUP
+cancel/complete listener, Workspace pin-ID reader, accessibility allocation
+and ordinary ModelWriter insertion, using host Android/model peers and a
+disposable file-backed SQLite provider. The separate visits survive a fresh
+connection with two distinct IDs and exact positions. Controls cover queued
+repeats, canceled, stale and posted completions, competing Home/overview,
+focus/page retirement, catalog/profile changes, non-owner cells, contested
+vacancy, new page fallback and unchanged pending widget handoff. Android
+SDK scoped compilation and the neighboring native Drawer/drag/keyboard
+probes provide additional compile and behavior checks. The first candidate
+also failed its actual native Ctrl+O menu selection while the modal owned
+focus (admitted=false, no rows). The forward actual creator, click,
+dismiss/focus ordering and native return probe recovers two independently
+persisted keyboard copies, cancellation and stale/competing menu controls,
+plus same-turn focused dismissal and an unarmed recycled-anchor refusal.
+The final host probe passed 230 controls and scoped actual Android API 35
+compilation, including native PopupMenu source. The eight Standalone
+native probes and adjacent key, folder, transition and catalog checks passed.
+This does not execute installed keyboard/TalkBack, Android provider cold process/reopen, or the paired
+official 2.7.6 run; these remain **NOT_RUN**.
+
 ### P4 rail size and press feedback
 
 [verified, L1 static] In the [pinned 2.7.6](classic-reference.md#reference-pins) resource table, layout 0x7f0d016d resolves to `r/s/j6.xml`. The SlideBar uses vertically centered wrap content, 13 sp, an 8 dp letter interval and style 1. Ordinary and visible-section foregrounds resolve to #FFC1C1C1 and #FFFFFFFF. In `classes2.dex`, under `Lcom/mimikko/mimikkoui/launcher3/customization/allapps/SlideBar;`, inspect `onMeasure(II)V` (code item 0x172cdc), `dispatchTouchEvent(Landroid/view/MotionEvent;)Z` (0x172638) and `onDraw(Landroid/graphics/Canvas;)V` (0x172a50). Visible-list membership selects the color. The press flag independently controls fake bold for all letters.

@@ -26,35 +26,26 @@ final class FeedbackMediaReview {
     private final FeedbackDraftActivity owner;
     private final Map<Uri, Bitmap> items;
     private final Map<Uri, Long> videos;
-    private final PhotoAlbumSelection<Uri> selection;
+    private final FeedbackAlbumVisit visit;
     private final List<Uri> order;
     private final FrameLayout viewport;
     private final Button previous, next, done, back;
     private final CheckBox checked;
     private final TextView position, duration;
     private final BiConsumer<FeedbackMediaReview, List<Uri>> commit;
-    private final BiConsumer<FeedbackMediaReview, Uri> toggled;
     private ReviewPager pager;
     private int index, generation;
     private boolean refused, released, finishing;
 
     FeedbackMediaReview(FeedbackDraftActivity owner, Map<Uri, Bitmap> items, Map<Uri, Long> videos,
-            BiConsumer<FeedbackMediaReview, List<Uri>> commit) {
-        this(owner, items, videos, new ArrayList<>(items.keySet()), (sender, item) -> {}, 0, commit);
-    }
-
-    FeedbackMediaReview(FeedbackDraftActivity owner, Map<Uri, Bitmap> items, Map<Uri, Long> videos,
-            List<Uri> selected, BiConsumer<FeedbackMediaReview, Uri> toggled, int start,
-            BiConsumer<FeedbackMediaReview, List<Uri>> commit) {
+            FeedbackAlbumVisit visit, int start, BiConsumer<FeedbackMediaReview, List<Uri>> commit) {
         this.owner = owner;
         this.items = items;
         this.videos = videos;
         this.commit = commit;
-        this.toggled = toggled;
+        this.visit = visit;
         order = new ArrayList<>(items.keySet());
         index = start;
-        selection = new PhotoAlbumSelection<>(order);
-        for (Uri item : selected) if (items.containsKey(item)) selection.toggle(item);
         window = new Dialog(owner, R.style.PhotoAlbumReviewPage);
         window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         View page = View.inflate(window.getContext(), R.layout.photo_album_review, null);
@@ -174,11 +165,11 @@ final class FeedbackMediaReview {
         next.setOnClickListener(v -> turn(expected, token, v, 1));
         checked.setOnClickListener(v -> {
             if (!ownsPage(expected, token, v)) {
-                checked.setChecked(owns() && selection.order(order.get(index)) != 0);
+                checked.setChecked(owns() && visit.checkedOrder(order.get(index)) != 0);
                 return;
             }
             if (!grants()) return;
-            if (selection.toggle(item)) toggled.accept(this, item);
+            visit.toggle(item); // Keep the same parent-owned checked order as the grid, even on refusal.
             renderSelection(); // Never reset the current image's inspection transform.
         });
         back.setOnClickListener(v -> {
@@ -186,8 +177,8 @@ final class FeedbackMediaReview {
         });
         done.setOnClickListener(v -> {
             if (!ownsPage(expected, token, v) || !grants()) return;
-            List<Uri> selected = selection.finish(this::granted);
-            if (!allGranted() || (selected.isEmpty() && selection.count() != 0)) { refuse(false); return; }
+            List<Uri> selected = visit.selected();
+            if (!allGranted()) { refuse(false); return; }
             finishing = true;
             retirePager();
             try {
@@ -205,15 +196,14 @@ final class FeedbackMediaReview {
     }
 
     private void renderSelection() {
-        checked.setChecked(selection.order(order.get(index)) != 0);
-        done.setText(owner.getString(R.string.photo_album_review_done, selection.count(), order.size()));
+        checked.setChecked(visit.checkedOrder(order.get(index)) != 0);
+        done.setText(owner.getString(R.string.photo_album_review_done, visit.count(), visit.capacity()));
     }
 
     void release() {
         if (released) return;
         released = true;
         retirePager();
-        selection.cancel();
         // Some posters may already have been drawn. Dropping references is safe for queued draws.
         items.clear();
     }

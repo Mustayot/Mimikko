@@ -15,6 +15,9 @@ import java.util.function.Predicate;
 final class FeedbackAlbumVisit {
     enum Source { DOCUMENTS, STILL, VIDEO }
 
+    // Five committed + checked is the product limit. Keep at most two additional
+    // bounded poster slots across this draft/visit, never an unbounded gallery.
+    private static final int EXTRA_POSTERS = 2;
     private final int capacity;
     private final Map<Uri, Bitmap> frames = new LinkedHashMap<>();
     private final Map<Uri, Long> videos = new LinkedHashMap<>();
@@ -25,7 +28,10 @@ final class FeedbackAlbumVisit {
     FeedbackAlbumVisit(int capacity) { this.capacity = capacity; }
 
     int capacity() { return capacity; }
-    int remaining() { return retired ? 0 : capacity - frames.size(); }
+    boolean inventoryFull() { return frames.size() >= capacity + EXTRA_POSTERS; }
+    int remaining() {
+        return retired ? 0 : Math.min(capacity - chosen.size(), capacity + EXTRA_POSTERS - frames.size());
+    }
     int count() { return chosen.size(); }
     boolean contains(Uri item) { return !retired && frames.containsKey(item); }
     boolean captured(Uri item) { return contains(item) && captures.contains(item); }
@@ -72,8 +78,8 @@ final class FeedbackAlbumVisit {
 
     boolean toggle(Uri item) {
         if (!contains(item)) return false;
-        if (!chosen.remove(item)) chosen.add(item);
-        return true;
+        if (chosen.remove(item)) return true;
+        return chosen.size() < capacity && chosen.add(item);
     }
 
     void remove(Uri item) {

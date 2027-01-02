@@ -549,10 +549,8 @@ public final class FeedbackDraftActivity extends Activity {
         albumTransition = true;
         retireAlbumDialog();
         try {
-            FeedbackMediaReview review = new FeedbackMediaReview(this, offered, durations, visit.selected(),
-                    (which, item) -> {
-                        if (ownsReview(which) && previewVisit == visit && albumGrants(visit)) visit.toggle(item);
-                    }, start, (which, selected) -> commitReview(which, selected, offered, durations));
+            FeedbackMediaReview review = new FeedbackMediaReview(this, offered, durations, visit, start,
+                    (which, selected) -> commitReview(which, selected, offered));
             mediaReview = review;
             previewVisit = visit;
             dialog = review.window;
@@ -854,8 +852,7 @@ public final class FeedbackDraftActivity extends Activity {
         return ownsReview(review) && albumGrants(previewVisit);
     }
 
-    private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered,
-            Map<Uri, Long> videos) {
+    private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered) {
         if (!ownsReview(sender) || !sender.window.isShowing() || !offered.keySet().containsAll(selected)) return;
         commitAlbum(albumVisit, selected);
     }

@@ -134,24 +134,22 @@ final class FeedbackPhotoOwnerProbe {
         final Dialog window;
         final Map<Uri,Bitmap> items;
         final java.util.function.BiConsumer<FeedbackMediaReview,List<Uri>> commit;
-        final java.util.function.BiConsumer<FeedbackMediaReview,Uri> toggled;
-        final LinkedHashSet<Uri> chosen;
+        final FeedbackAlbumVisit visit;
         final int start;
         int releases;
-        FeedbackMediaReview(Screen screen,Map<Uri,Bitmap> images,Map<Uri,Long> videos,List<Uri> selected,
-                            java.util.function.BiConsumer<FeedbackMediaReview,Uri> toggle,int start,
+        FeedbackMediaReview(Screen screen,Map<Uri,Bitmap> images,Map<Uri,Long> videos,FeedbackAlbumVisit visit,int start,
                             java.util.function.BiConsumer<FeedbackMediaReview,List<Uri>> callback) {
-            owner=screen; window=new Dialog(this);items=images; commit=callback; toggled=toggle;chosen=new LinkedHashSet<>(selected);
-            chosen.retainAll(images.keySet());this.start=start;
+            owner=screen; window=new Dialog(this);items=images; commit=callback;this.visit=visit;
+            this.start=start;
             screen.offered=images; screen.offeredVideos=videos;
             screen.lastReview=this;
         }
         void toggle(Uri item){if(owner.ownsReview(this)&&owner.reviewAlbumGranted(this)&&items.containsKey(item)){
-            if(!chosen.remove(item))chosen.add(item);toggled.accept(this,item);}}
+            visit.toggle(item);}}
         void finish(List<Uri> selected) {
             if (!owner.ownsReview(this) || !window.isShowing()) return;
-            for(Uri item:new ArrayList<>(chosen))if(!selected.contains(item))toggle(item);
-            for(Uri item:selected)if(!chosen.contains(item))toggle(item);
+            for(Uri item:visit.selected())if(!selected.contains(item))toggle(item);
+            for(Uri item:selected)if(visit.checkedOrder(item)==0)toggle(item);
             commit.accept(this,selected); window.dismiss();
         }
         void release() { if(releases==0){releases++;items.clear();} }
@@ -433,10 +431,10 @@ final class FeedbackPhotoOwnerProbe {
         check(owner.albumVisit==visit&&!visit.selected().contains(v)&&owner.photos.size()==1&&owner.albumDialog!=null,
                 "preview Back did not synchronize visit-only check edit");
         visit.remove(localStill); // explicit staged removal
-        check(!owner.attachmentAvailable(localStill)&&visit.remaining()==1&&!visit.contains(localStill),"staged delete did not free one slot");
+        check(!owner.attachmentAvailable(localStill)&&visit.remaining()==2&&!visit.contains(localStill),"staged delete did not free one slot");
         owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
         int retry=owner.pickRequest;
-        check(owner.pickCapacity==1,"remaining stage capacity did not include prior committed items");
+        check(owner.pickCapacity==2,"remaining stage capacity did not include prior committed items");
         owner.onActivityResult(retry,-1,new Intent(a,null));owner.drain(); // duplicate staged URI
         check(owner.albumVisit==visit&&owner.lastFailure==R.string.feedback_pick_failed
                 &&owner.resolver.calls.equals(Arrays.asList(a,v)),"staged duplicate reopened data");
@@ -510,7 +508,7 @@ final class FeedbackPhotoOwnerProbe {
             old.window.dismiss();
             owner.albumPreview(owner.albumDialog,null);FeedbackMediaReview current=owner.mediaReview;
             old.finish(Arrays.asList(a,v));check(owner.photos.isEmpty(),"stale review published");
-            owner.revoked=v;owner.commitReview(current,Arrays.asList(a,v),current.items,owner.offeredVideos);
+            owner.revoked=v;owner.commitReview(current,Arrays.asList(a,v),current.items);
             check(owner.photos.isEmpty(),"revoked item partially committed");
             owner.revoked=null;
             current.finish(Collections.emptyList());

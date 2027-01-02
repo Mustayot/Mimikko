@@ -386,6 +386,27 @@ installation with two synthetic copies, cancel deletion, remove only one copy,
 and verify the other still opens the restore confirmation. Repeat on a corrupt
 managed copy and after stale/changed storage. Never use real backups as test data.
 
+#### Reconcile the same-started shelf after returning from the save form
+
+[Verified, installed candidate observation] A private Settings-only save on the
+isolated API 28 emulator published and decoded its exact selected fields, but
+the underlying M159 Activity received one pause/resume and **no** stop/start.
+The first listing generation remained unchanged; the empty shelf did not show
+the confirmed copy until an ordinary shelf reopen. The [bounded native diagnostic
+run](https://github.com/Mustayot/Mimikko/actions/runs/53287626981) reproduced this
+without a second save or any other document access. This is candidate-only
+evidence, not paired official parity.
+
+[Provisional repair] Reconcile the list once on actual Activity resume, rather
+than only on start. The same generation fence disables obsolete rows and
+discards older listing callbacks; confirmed deletion invalidation coalesces
+with the resumed listing. In-Activity restore return retains its existing
+separate lifecycle. No save retry, fabricated row, extra grant, or change of
+private scope is introduced. The [host case](../../tests/ci/test_backup_shelf_actions.py)
+runs the exact Activity-resume route with real private snapshot storage,
+out-of-order listing callbacks, duplicate refusal, covered restore, and
+recreated owner. Installed forward verification is tracked separately.
+
 #### Keep the shelf mounted after deleting a copy
 
 [Verified, L3 static] [BackupListActivity.removeItem](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L397-L403)

@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -338,6 +339,18 @@ class BackupShelfActions(unittest.TestCase):
                                   "ManagedBackupShelf.java", "ManagedBackupCopy.java")},
                   "BackupShelfActionsProbe.java": (ROOT / "tests/analysis/BackupShelfActionsProbe.java.in"
                                                    ).read_text(encoding="utf-8")}
+        # Exercise the real Activity-resume routing statement on the actual shelf.
+        # Keep parent-compatible extraction so the same probe fails behaviorally
+        # before the fix, rather than merely compiling a new method call.
+        owner = (APP / "DesktopTools.java").read_text(encoding="utf-8")
+        resumed = owner.split("@Override protected void onResume()", 1)[1].split(
+            "@Override protected void onPause()", 1)[0]
+        route = re.findall(r"if \(backupShelf != null && restorePanel == null\) backupShelf\.[a-zA-Z]+\(\);", resumed)
+        self.assertEqual(len(route), 1)
+        inputs["ShelfResumeOwner.java"] = (
+            "package com.android.launcher3; final class ShelfResumeOwner {"
+            "static void resume(BackupShelfView backupShelf, Object restorePanel) {"
+            + route[0] + "} }")
         planner = ROOT / "app/src/main/java/org/mimikko/launcher/planner"
         for name in ("ManagedNotesArchive", "NotebookArchive", "Notebook", "FolderIndex",
                      "NoteDocument", "TodoDocument", "Reminder", "Roster", "Recurrence"):
@@ -367,7 +380,7 @@ class BackupShelfActions(unittest.TestCase):
             compiled = recovery.compile_probe(java, directory, inputs)
             self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
             for case in ("covered-results", "covered-action", "covered-confirmation",
-                         "queued-cancel", "queued-share-cancel", "late-dismiss", "delete-continuity", "private-notes", "full"):
+                         "queued-cancel", "queued-share-cancel", "late-dismiss", "delete-continuity", "same-shelf-resume", "private-notes", "full"):
                 with self.subTest(case=case):
                     result = subprocess.run(
                         [java, "-cp", ".", "com.android.launcher3.BackupShelfActionsProbe", case],

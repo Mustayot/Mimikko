@@ -65,6 +65,15 @@ final class BackupShelfView {
         parent.addView(rows);
     }
 
+    /** Returning from a translucent/short-lived child may only resume this Activity. */
+    void resumeFromActivity() {
+        resumed = true;
+        // One fresh generation reconciles committed disk changes and any deferred
+        // deletion together. Old queued records remain disabled until the new bind.
+        refresh();
+    }
+
+    // Returning from an in-Activity review is not another Activity resume.
     void resume() {
         resumed = true;
         if (refreshOnResume) refresh();

@@ -54,4 +54,6 @@
         <item>任务奖励</item>
     </string-array>
     <string name="feedback_capture_video">录视频</string>
+    <string name="feedback_album_remove">移除</string>
+    <string name="feedback_album_camera">相机</string>
 </resources>

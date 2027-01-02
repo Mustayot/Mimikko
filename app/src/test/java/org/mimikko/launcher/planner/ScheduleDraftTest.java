@@ -36,7 +36,7 @@ public final class ScheduleDraftTest {
         form.setTime(LocalTime.of(14, 10, 21));
         form.repeat(false);
         ScheduleDraft.Submit one = form.submit(" custom ", Recurrence.WORK_DAYS, START);
-        assertEquals("custom", one.label);
+        assertEquals(" custom ", one.label);
         assertEquals(0, one.weekdays);
         assertEquals(ZonedDateTime.of(2026, 4, 3, 14, 10, 0, 0, PARIS).toInstant().toEpochMilli(),
                 one.time);
@@ -44,6 +44,30 @@ public final class ScheduleDraftTest {
         assertEquals(Recurrence.WORK_DAYS, form.submit("custom", Recurrence.WORK_DAYS, START).weekdays);
         form.repeat(false);
         assertEquals(one.time, form.submit("custom", 0, START).time);
+    }
+
+    @Test public void onlyTypedCustomAcceptsAndPreservesAnAuthoredEmptyOrPaddedDocument() {
+        ZonedDateTime due = START.plusDays(2);
+        ScheduleDraft custom = new ScheduleDraft(Roster.Template.CUSTOM, "Preset", due,
+                Recurrence.EVERY_DAY);
+        ScheduleDraft generic = new ScheduleDraft(null, "", due, 0);
+        for (String document : new String[]{"", "  ", "  hi  ", "Preset"}) {
+            custom.repeat(true);
+            assertEquals(document, custom.submit(document, Recurrence.EVERY_DAY, START).label);
+            custom.repeat(false);
+            assertEquals(document, custom.submit(document, 0, START).label);
+            ScheduleDraft reopened = new ScheduleDraft(Roster.Template.CUSTOM, document, due, 0);
+            assertEquals(document, reopened.initialLabel);
+            assertEquals(document, reopened.submit(document, 0, START).label);
+            if (document.trim().isEmpty()) {
+                assertEquals(ScheduleDraft.Problem.TITLE, assertThrows(ScheduleDraft.Invalid.class,
+                        () -> generic.submit(document, 0, START)).problem);
+            } else {
+                assertEquals(document.trim(), generic.submit(document, 0, START).label);
+            }
+        }
+        assertEquals(ScheduleDraft.Problem.TITLE, assertThrows(ScheduleDraft.Invalid.class,
+                () -> custom.submit(null, 0, START)).problem);
     }
 
     @Test public void customTitleUsesOriginalLimitWithoutDroppingLongerStoredTitle() {

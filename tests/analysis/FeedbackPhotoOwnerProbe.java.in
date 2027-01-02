@@ -1,6 +1,8 @@
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 
 final class FeedbackPhotoOwnerProbe {
     static class Uri {
@@ -11,8 +13,14 @@ final class FeedbackPhotoOwnerProbe {
         String getAuthority() { return authority; }
     }
     static class Intent {
+        static final String ACTION_OPEN_DOCUMENT="document", CATEGORY_OPENABLE="openable", EXTRA_MIME_TYPES="mimes", EXTRA_LOCAL_ONLY="local", EXTRA_ALLOW_MULTIPLE="multiple";
         final Uri data;
         final ClipData clip;
+        Intent(String action){this(null,null);}
+        Intent setType(String type){return this;}
+        Intent putExtra(String key,String[] values){return this;}
+        Intent putExtra(String key,boolean value){return this;}
+        Intent addCategory(String category){return this;}
         Intent(Uri data, ClipData clip) { this.data = data; this.clip = clip; }
         Uri getData() { return data; }
         ClipData getClipData() { return clip; }
@@ -85,18 +93,26 @@ final class FeedbackPhotoOwnerProbe {
             try(AssetFileDescriptor fd=resolver.openAssetFileDescriptor(uri,"r",signal)) { return new FeedbackVideoPoster(); }
         }
     }
+    $VISIT
+    static class ActivityNotFoundException extends RuntimeException {}
     static class Dialog {
+        final Screen owner;
         final FeedbackMediaReview review;
+        final FeedbackAlbumDialog album;
         boolean showing, retired;
         java.util.function.Consumer<Dialog> onDismiss;
-        Dialog(FeedbackMediaReview owner) { review=owner; }
+        Dialog(FeedbackMediaReview review) { this.owner=review.owner;this.review=review;album=null; }
+        Dialog(FeedbackAlbumDialog album) { this.owner=album.owner;this.album=album;review=null; }
         boolean isShowing() { return showing; }
+        Dialog getWindow(){return this;}
+        Dialog getDecorView(){return this;}
+        boolean hasWindowFocus(){return showing;}
         void setOnDismissListener(java.util.function.Consumer<Dialog> fn) { onDismiss=fn; }
         void show() {
             check(!retired && !showing,"retired dialog cannot reopen");
-            if (review.owner.failShow) throw new IllegalStateException("window unavailable");
+            if (owner.failShow) throw new IllegalStateException("window unavailable");
             showing=true;
-            if (review.owner.autoFinish) review.finish(new ArrayList<>(review.items.keySet()));
+            if (album!=null && owner.autoFinish && album.visit.count()>0) owner.albumFinish(album);
         }
         void dismiss() {
             if (!showing) return;
@@ -104,23 +120,41 @@ final class FeedbackPhotoOwnerProbe {
             if (onDismiss!=null) onDismiss.accept(this);
         }
     }
+    static class FeedbackAlbumDialog {
+        final Screen owner;
+        final FeedbackAlbumVisit visit;
+        final Dialog window;
+        int releases;
+        FeedbackAlbumDialog(Screen owner,FeedbackAlbumVisit visit){this.owner=owner;this.visit=visit;window=new Dialog(this);owner.lastAlbum=this;}
+        void show(){window.show();}
+        void release(){if(releases==0)releases++;}
+    }
     static class FeedbackMediaReview {
         final Screen owner;
-        final Dialog window=new Dialog(this);
+        final Dialog window;
         final Map<Uri,Bitmap> items;
         final java.util.function.BiConsumer<FeedbackMediaReview,List<Uri>> commit;
+        final java.util.function.BiConsumer<FeedbackMediaReview,Uri> toggled;
+        final LinkedHashSet<Uri> chosen;
+        final int start;
         int releases;
-        FeedbackMediaReview(Screen screen,Map<Uri,Bitmap> images,Map<Uri,Long> videos,
+        FeedbackMediaReview(Screen screen,Map<Uri,Bitmap> images,Map<Uri,Long> videos,List<Uri> selected,
+                            java.util.function.BiConsumer<FeedbackMediaReview,Uri> toggle,int start,
                             java.util.function.BiConsumer<FeedbackMediaReview,List<Uri>> callback) {
-            owner=screen; items=images; commit=callback;
+            owner=screen; window=new Dialog(this);items=images; commit=callback; toggled=toggle;chosen=new LinkedHashSet<>(selected);
+            chosen.retainAll(images.keySet());this.start=start;
             screen.offered=images; screen.offeredVideos=videos;
             screen.lastReview=this;
         }
+        void toggle(Uri item){if(owner.ownsReview(this)&&owner.reviewAlbumGranted(this)&&items.containsKey(item)){
+            if(!chosen.remove(item))chosen.add(item);toggled.accept(this,item);}}
         void finish(List<Uri> selected) {
             if (!owner.ownsReview(this) || !window.isShowing()) return;
+            for(Uri item:new ArrayList<>(chosen))if(!selected.contains(item))toggle(item);
+            for(Uri item:selected)if(!chosen.contains(item))toggle(item);
             commit.accept(this,selected); window.dismiss();
         }
-        void release() { releases++; items.clear(); }
+        void release() { if(releases==0){releases++;items.clear();} }
     }
     static class R {
         static class string { static int feedback_pick_failed = 1, feedback_pick_limit = 2, feedback_pick_unavailable = 3; }
@@ -130,17 +164,29 @@ final class FeedbackPhotoOwnerProbe {
     }
     static final class TooManyPhotos extends IllegalArgumentException { }
     static class Screen extends Parent {
-        static final int PHOTO_LIMIT=5, PREVIEW_EDGE=768, RESULT_OK=-1;
+        static final int PHOTO_LIMIT=5, PREVIEW_EDGE=768, RESULT_OK=-1,FIRST_PICK=0x6200,LAST_PICK=0x7fff;
+        static final AtomicInteger NEXT_PICK=new AtomicInteger(FIRST_PICK);
         boolean resumed=true, destroyed, finishing;
         final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
         final Map<Uri,Long> videoDurations=new LinkedHashMap<>();
-        Uri revoked, offeredCapture;
+        Uri revoked;
+        FeedbackAlbumVisit albumVisit,pickVisit,pendingVisit,previewVisit;
+        FeedbackAlbumDialog albumDialog,lastAlbum;
+        FeedbackAlbumVisit.Source queuedSource;
+        boolean albumTransition;
+        Object attachments=new Object();
         final Set<Uri> capturedMedia = new HashSet<>();
         final CaptureStub capture = new CaptureStub();
         static final class CaptureStub {
             boolean starts, refused;
             java.util.function.Consumer<Bitmap> completion;
             boolean pending(){return completion!=null;}
+            boolean begin(java.util.function.Consumer<Bitmap> callback) {
+                if(refused)return false;
+                starts=true; completion=b->{completion=null;callback.accept(b);}; return true;
+            }
+            void deliver(){}
+            void close(){completion=null;}
             boolean beginVideo(java.util.function.Function<Object,Bitmap> decoder, java.util.function.Consumer<Bitmap> callback) {
                 if(refused)return false;
                 starts=true;
@@ -149,7 +195,7 @@ final class FeedbackPhotoOwnerProbe {
             }
             boolean receive(int code,int result) { return false; }
         }
-        boolean captureForeground() { return canShow() && focused; }
+        boolean hasWindowFocus() { return focused; }
         boolean captureUnlocked() { return !locked; }
         boolean focused=true, locked, failShow;
         FeedbackMediaReview mediaReview, lastReview;
@@ -170,12 +216,24 @@ final class FeedbackPhotoOwnerProbe {
         void message(int t) { lastFailure=t; }
         Resolver getContentResolver() { return resolver; }
         void runOnUiThread(Runnable callback) { ui.add(callback); }
-        void begin(int request,int capacity) { pickRequest=request; pickCapacity=capacity; }
+        void startActivityForResult(Intent intent,int request) {}
+        void begin(int request,int capacity) {
+            if(albumVisit==null) albumVisit=new FeedbackAlbumVisit(PHOTO_LIMIT-photos.size());
+            retireAlbumDialog();
+            pickRequest=request;pickCapacity=capacity;pickVisit=albumVisit;
+        }
+        void stageCapture(Bitmap bitmap) {
+            if(albumVisit==null)albumVisit=new FeedbackAlbumVisit(PHOTO_LIMIT-photos.size());
+            retireAlbumDialog();
+            offerCapture(albumVisit,bitmap,-1L);
+        }
+        Map<Uri,Bitmap> stageFrames(){return albumVisit.snapshot(albumVisit.order());}
+
         void drain() {
             while (!workers.isEmpty()) workers.remove().run();
             while (!ui.isEmpty()) ui.remove().run();
         }
-        void pause() { resumed=false; stopRead(); }
+        void pause() { resumed=false; stopRead(); if(pickRequest==0&&!capture.pending())cancelAlbum(); }
         $ROUTES
     }
     static void check(boolean good,String detail) { if (!good) throw new AssertionError(detail); }
@@ -275,98 +333,193 @@ final class FeedbackPhotoOwnerProbe {
                 "source aliased as a preview was recycled while adopted");
     }
     static void capturedOffer() {
-        Screen owner=new Screen();
-        owner.autoFinish=false;
-        Uri prior=still();
-        owner.photos.put(prior,new Bitmap());
-        owner.offerCapture(new Bitmap());
-        check(owner.offeredCapture!=null && owner.photos.size()==1 && owner.offered.size()==1,
-                "capture remains staged before Finish");
-        Uri key=owner.offeredCapture;
-        check(!PhotoAlbumInfo.granted(owner,key) && owner.attachmentAvailable(key)
-                && !owner.attachmentAvailable(Uri.parse("urn:unowned")),
-                "only exact local decoded identity admitted without external grant");
-        FeedbackMediaReview canceled=owner.mediaReview;
+        Screen owner=new Screen();owner.autoFinish=false;
+        Uri prior=still(); owner.photos.put(prior,new Bitmap());
+        owner.stageCapture(new Bitmap());
+        FeedbackAlbumVisit visit=owner.albumVisit;
+        Uri key=visit.order().get(0);
+        check(visit.captured(key)&&owner.photos.size()==1 && visit.count()==1,"capture remains staged before Finish");
+        check(!PhotoAlbumInfo.granted(owner,key)&&owner.attachmentAvailable(key)
+                &&!owner.attachmentAvailable(Uri.parse("urn:unowned")),"only exact staged local identity admitted");
+        FeedbackAlbumDialog canceled=owner.albumDialog;
         canceled.window.dismiss();
-        check(owner.photos.size()==1 && owner.dialog==null && owner.offeredCapture==null
-                && canceled.releases==1 && !owner.attachmentAvailable(key),
-                "cancel retires exact local identity and leaves prior draft");
-        owner.offerCapture(new Bitmap());
-        key=owner.offeredCapture;
-        FeedbackMediaReview visit=owner.mediaReview;
-        canceled.finish(List.of(key));
+        check(owner.photos.size()==1&&owner.albumVisit==null&&owner.dialog==null
+                &&canceled.releases==1&&!owner.attachmentAvailable(key),"cancel retires exact local identity and leaves prior draft");
+        owner.stageCapture(new Bitmap());
+        key=owner.albumVisit.order().get(0);
+        FeedbackAlbumDialog grid=owner.albumDialog;
+        owner.albumPreview(grid,key);
+        FeedbackMediaReview preview=owner.mediaReview;
         owner.locked=true;
-        visit.finish(List.of(key));
-        check(owner.photos.size()==1,"retired or locked review committed");
+        preview.finish(List.of(key));
+        check(owner.photos.size()==1,"locked review committed");
         owner.locked=false;
-        Dialog exact=owner.dialog;
-        owner.dialog=new Dialog(visit);
-        visit.finish(List.of(key));
-        check(owner.photos.size()==1,"foreign dialog committed");
+        Dialog exact=owner.dialog;owner.dialog=new Dialog(preview);
+        preview.finish(List.of(key));
+        check(owner.photos.size()==1,"foreign review committed");
         owner.dialog=exact;
-        visit.finish(List.of(key));
-        visit.finish(List.of(key));
-        check(owner.photos.size()==2 && owner.capturedMedia.contains(key) && visit.releases==1
-                && owner.dialog==null && owner.offeredCapture==null,
-                "explicit Finish appends at most once and retires review");
-        check(owner.attachmentAvailable(key),"captured still survives ordinary grid redraw");
-        owner.failShow=true;
-        owner.offerCapture(new Bitmap());
-        check(owner.photos.size()==2 && owner.mediaReview==null && owner.dialog==null
-                && owner.offeredCapture==null && owner.lastReview.releases==1,
-                "failed show releases unpublished offer and exact owner");
-        owner.failShow=false;
-        owner.capture.refused=true;
-        owner.takeVideo();
-        check(!owner.capture.pending() && owner.lastFailure==R.string.feedback_pick_unavailable
-                && owner.photos.size()==2,"refused video launch lost prior draft");
+        preview.finish(List.of(key));preview.finish(List.of(key));
+        check(owner.photos.size()==2&&owner.capturedMedia.contains(key)&&owner.albumVisit==null&&owner.dialog==null,
+                "explicit Finish appends at most once and retires exact visit");
+        check(owner.attachmentAvailable(key),"committed capture survives ordinary grid redraw");
+        owner.failShow=true;owner.stageCapture(new Bitmap());
+        check(owner.photos.size()==2&&owner.albumVisit==null&&owner.dialog==null&&owner.lastAlbum.releases==1,
+                "failed stage show releases unpublished visit");
+        owner.failShow=false;owner.openAlbum();owner.capture.refused=true;
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.VIDEO);
+        check(!owner.capture.pending()&&owner.lastFailure==R.string.feedback_pick_unavailable
+                &&owner.photos.size()==2&&owner.albumDialog!=null,"refused video launch lost stage or prior draft");
         owner.capture.refused=false;
-        owner.takeVideo();
-        check(owner.capture.starts && owner.capture.pending() && owner.photos.size()==2,"video capture started without appending");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.VIDEO);
+        check(owner.capture.starts&&owner.capture.pending()&&owner.photos.size()==2,"video capture started without appending");
         owner.capture.completion.accept(new Bitmap());
-        Uri video=owner.offeredCapture;
-        check(owner.offeredVideos.containsKey(video) && owner.photos.size()==2 && owner.attachmentAvailable(video),
-                "video presenter did not stage a poster with duration");
-        owner.mediaReview.finish(List.of(video));
-        check(owner.photos.size()==3 && owner.capturedMedia.contains(video) && owner.videoDurations.containsKey(video),
+        Uri video=owner.albumVisit.order().get(0);
+        check(owner.albumVisit.duration(video)==1200L&&owner.photos.size()==2&&owner.attachmentAvailable(video),
+                "video poster/duration not staged");
+        owner.albumFinish(owner.albumDialog);
+        check(owner.photos.size()==3&&owner.capturedMedia.contains(video)&&owner.videoDurations.containsKey(video),
                 "explicit video Finish did not append exact local identity and duration");
-        owner.takeVideo();owner.capture.completion.accept(null);
-        check(owner.photos.size()==3 && owner.mediaReview==null,"canceled video changed prior attachments");
-        owner.photos.remove(video);owner.videoDurations.remove(video);owner.capturedMedia.remove(video);
-        owner.photos.put(still(),new Bitmap());
-        owner.photos.put(still(),new Bitmap());
-        owner.photos.put(still(),new Bitmap());
-        Bitmap excess=new Bitmap();
-        owner.offerCapture(excess);
-        check(excess.isRecycled() && owner.photos.size()==5,"capture cap");
-        owner.takeVideo();
-        check(!owner.capture.pending(),"full attachment grid admitted recording");
+        owner.openAlbum();owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.VIDEO);
+        owner.capture.completion.accept(null);
+        check(owner.photos.size()==3&&owner.albumVisit.count()==0&&owner.albumDialog!=null,"canceled video changed prior attachments");
+        owner.albumCancel(owner.albumDialog);
+        owner.photos.put(still(),new Bitmap());owner.photos.put(still(),new Bitmap());
+        owner.openAlbum();
+        Bitmap excess=new Bitmap();owner.offerCapture(null,excess,-1L);
+        check(excess.isRecycled()&&owner.photos.size()==5&&owner.albumVisit==null,"full grid admitted capture or leaked preview");
     }
+
+    static void sameVisitMarker() {
+        Screen owner=new Screen(); owner.autoFinish=false;
+        Uri prior=still(), a=still(), v=new Uri("content","test.video"), extra=still();
+        Bitmap kept=new Bitmap();
+        owner.photos.put(prior,kept);
+        owner.resolver.types.put(v,"video/mp4");
+        owner.openAlbum();
+        FeedbackAlbumVisit visit=owner.albumVisit;
+        FeedbackAlbumDialog initial=owner.albumDialog;
+        owner.albumSource(initial,FeedbackAlbumVisit.Source.DOCUMENTS);
+        int firstRequest=owner.pickRequest;
+        check(firstRequest!=0 && owner.pickCapacity==4 && owner.albumDialog==null,"one prior item did not reduce exact document capacity");
+        owner.onActivityResult(firstRequest,-1,new Intent(null,new ClipData(a,v)));
+        owner.drain();
+        check(owner.albumVisit==visit && visit.order().equals(Arrays.asList(a,v))
+                && visit.selected().equals(Arrays.asList(a,v)) && owner.photos.size()==1,
+                "two granted documents did not stage before Finish");
+        owner.onActivityResult(firstRequest,-1,new Intent(extra,null)); // duplicate receipt
+        check(owner.resolver.calls.equals(Arrays.asList(a,v)) && !visit.contains(extra),"duplicate document callback crossed stage");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.STILL);
+        check(owner.capture.pending() && owner.photos.size()==1,"same visit could not launch photo before first Finish");
+        owner.capture.completion.accept(new Bitmap());
+        Uri localStill=visit.order().get(0);
+        check(visit.captured(localStill)&&visit.order().equals(Arrays.asList(localStill,a,v))
+                &&visit.selected().equals(Arrays.asList(a,v,localStill))&&owner.photos.size()==1,
+                "newest capture grid insertion or checked append differed");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.VIDEO);
+        check(owner.capture.pending(),"same visit could not launch video before first Finish");
+        owner.capture.completion.accept(new Bitmap());
+        Uri localVideo=visit.order().get(0);
+        check(visit.order().equals(Arrays.asList(localVideo,localStill,a,v))
+                &&visit.selected().equals(Arrays.asList(a,v,localStill,localVideo))
+                &&visit.duration(localVideo)==1200L&&visit.remaining()==0&&owner.photos.size()==1,
+                "four admitted entries did not share one bounded staging visit");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        check(owner.pickRequest==0 && owner.albumDialog!=null,"full staged visit opened another picker");
+        owner.albumPreview(owner.albumDialog,null);
+        FeedbackMediaReview preview=owner.mediaReview;
+        check(preview.items.keySet().equals(new LinkedHashSet<>(visit.selected()))&&preview.start==0,"selected Preview changed chosen pages");
+        preview.toggle(v);
+        preview.window.dismiss(); // changes return to album, not the committed draft
+        check(owner.albumVisit==visit&&!visit.selected().contains(v)&&owner.photos.size()==1&&owner.albumDialog!=null,
+                "preview Back did not synchronize visit-only check edit");
+        visit.remove(localStill); // explicit staged removal
+        check(!owner.attachmentAvailable(localStill)&&visit.remaining()==1&&!visit.contains(localStill),"staged delete did not free one slot");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        int retry=owner.pickRequest;
+        check(owner.pickCapacity==1,"remaining stage capacity did not include prior committed items");
+        owner.onActivityResult(retry,-1,new Intent(a,null));owner.drain(); // duplicate staged URI
+        check(owner.albumVisit==visit&&owner.lastFailure==R.string.feedback_pick_failed
+                &&owner.resolver.calls.equals(Arrays.asList(a,v)),"staged duplicate reopened data");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        owner.onActivityResult(owner.pickRequest,0,null);
+        check(owner.albumVisit==visit&&visit.selected().equals(Arrays.asList(a,localVideo)),"canceled source changed pending set");
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        owner.resolver.unreadable=extra;
+        owner.onActivityResult(owner.pickRequest,-1,new Intent(extra,null));owner.drain();
+        check(owner.albumVisit==visit&&visit.selected().equals(Arrays.asList(a,localVideo))&&owner.photos.size()==1,
+                "failed source changed pending set or prior draft");
+        owner.resolver.unreadable=null;
+        // A stale Album callback cannot finish a replacement presentation.
+        owner.albumFinish(initial);check(owner.photos.size()==1,"stale Album Finish committed");
+        owner.albumFinish(owner.albumDialog);
+        check(new ArrayList<>(owner.photos.keySet()).equals(Arrays.asList(prior,a,localVideo))
+                &&owner.capturedMedia.contains(localVideo)&&owner.videoDurations.get(localVideo)==1200L
+                &&owner.photos.get(prior)==kept&&owner.albumVisit==null,"one explicit Finish did not append exact checked subset");
+        preview.finish(List.of(a));check(owner.photos.size()==3,"retired preview committed again");
+
+        owner.openAlbum();FeedbackAlbumVisit discarded=owner.albumVisit;
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        owner.onActivityResult(owner.pickRequest,-1,new Intent(extra,null));owner.drain();
+        owner.albumCancel(owner.albumDialog);
+        check(owner.albumVisit==null&&discarded.order().isEmpty()&&owner.photos.size()==3&&!owner.photos.containsKey(extra),
+                "Back leaked staged bitmap into committed draft");
+        // A grant lost before Finish refuses the whole pending batch.
+        owner.openAlbum();owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        owner.onActivityResult(owner.pickRequest,-1,new Intent(extra,null));owner.drain();
+        owner.revoked=extra;owner.albumFinish(owner.albumDialog);
+        check(owner.albumVisit==null&&owner.photos.size()==3&&!owner.photos.containsKey(extra),"revoked stage partially committed");
+        owner.revoked=null;
+        // Pause/rotation retires an unowned late job, while an exact external receipt can resume.
+        owner.openAlbum();owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.DOCUMENTS);
+        int exact=owner.pickRequest;
+        owner.pause();owner.onActivityResult(exact,-1,new Intent(extra,null));
+        check(owner.pendingPhotos!=null&&owner.workers.isEmpty(),"pre-resume external result decoded");
+        owner.resumed=true;owner.advanceAlbum();
+        owner.workers.remove().run();Runnable late=owner.ui.remove();
+        owner.pause();
+        check(owner.albumVisit==null&&owner.photos.size()==3,"unrelated pause retained staged visit");
+        owner.resumed=true;owner.openAlbum();FeedbackAlbumVisit replacement=owner.albumVisit;
+        late.run();check(owner.albumVisit==replacement&&replacement.count()==0&&owner.photos.size()==3,
+                "late document job crossed visit replacement");
+        owner.albumCancel(owner.albumDialog);
+        owner.openAlbum();
+        owner.albumSource(owner.albumDialog,FeedbackAlbumVisit.Source.STILL);
+        java.util.function.Consumer<Bitmap> retiredCamera=owner.capture.completion;
+        owner.cancelAlbum(); // rotation/destroy retires expected camera ownership
+        owner.openAlbum();FeedbackAlbumVisit fresh=owner.albumVisit;
+        Bitmap lateCapture=new Bitmap();
+        retiredCamera.accept(lateCapture);
+        check(lateCapture.isRecycled()&&owner.albumVisit==fresh&&fresh.count()==0&&owner.photos.size()==3,
+                "late private camera callback crossed visit replacement");
+        owner.albumCancel(owner.albumDialog);
+        Screen recreated=new Screen();recreated.onActivityResult(exact,-1,new Intent(extra,null));
+        check(recreated.albumVisit==null&&recreated.workers.isEmpty()&&recreated.photos.isEmpty(),"process end restored staged media");
+        System.out.println("M207 same-visit documents, photo, video and one explicit Finish passed");
+    }
+
     public static void main(String[] args) {
+        if(args.length>0 && args[0].equals("same-visit")){sameVisitMarker();return;}
         if(args.length>0 && args[0].equals("capture")){ capturedOffer(); return; }
         if(args.length>0 && "mixed".equals(args[0])) {
             Screen owner=new Screen(); owner.autoFinish=false;
-            Uri a=new Uri("content","test.photo"), v=new Uri("content","test.video"), other=new Uri("content","test.other");
-            owner.resolver.types.put(v,"video/mp4"); owner.resolver.types.put(other,"audio/ogg");
-            owner.begin(71,5); owner.onActivityResult(71,-1,new Intent(null,new ClipData(a,v))); owner.drain();
-            check(owner.photos.isEmpty() && owner.offered.size()==2 && owner.offeredVideos.get(v)==84000L,"mixed staged before Finish");
-            FeedbackMediaReview old=owner.mediaReview;
-            Map<Uri,Bitmap> retained=new LinkedHashMap<>(owner.offered);
-            Screen.PhotoRead replacement=new Screen.PhotoRead();
-            replacement.videos.putAll(owner.offeredVideos);
+            Uri a=new Uri("content","test.photo"),v=new Uri("content","test.video"),other=new Uri("content","test.other");
+            owner.resolver.types.put(v,"video/mp4");owner.resolver.types.put(other,"audio/ogg");
+            owner.begin(71,5); owner.onActivityResult(71,-1,new Intent(null,new ClipData(a,v)));owner.drain();
+            check(owner.photos.isEmpty()&&owner.albumVisit.count()==2&&owner.albumVisit.duration(v)==84000L,"mixed staged before Finish");
+            owner.albumPreview(owner.albumDialog,null);FeedbackMediaReview old=owner.mediaReview;
             old.window.dismiss();
-            owner.offerReview(replacement,retained);
-            List<Uri> all=Arrays.asList(a,v);
-            owner.commitReview(old,all,owner.offered,owner.offeredVideos);
-            check(owner.photos.isEmpty(),"stale review published");
-            owner.revoked=v; owner.commitReview(owner.mediaReview,all,owner.offered,owner.offeredVideos);
+            owner.albumPreview(owner.albumDialog,null);FeedbackMediaReview current=owner.mediaReview;
+            old.finish(Arrays.asList(a,v));check(owner.photos.isEmpty(),"stale review published");
+            owner.revoked=v;owner.commitReview(current,Arrays.asList(a,v),current.items,owner.offeredVideos);
             check(owner.photos.isEmpty(),"revoked item partially committed");
-            owner.revoked=null; owner.commitReview(owner.mediaReview,Collections.emptyList(),owner.offered,owner.offeredVideos);
-            check(owner.photos.isEmpty(),"unchecked batch changed draft");
-            owner.mediaReview.finish(Collections.singletonList(v));
-            check(owner.photos.size()==1 && !owner.photos.containsKey(a) && owner.videoDurations.get(v)==84000L,"explicit selection lost");
-            owner.begin(72,4); owner.onActivityResult(72,-1,new Intent(other,null)); owner.drain();
-            check(owner.photos.size()==1 && owner.lastFailure==R.string.feedback_pick_failed,"unexpected MIME accepted");
+            owner.revoked=null;
+            current.finish(Collections.emptyList());
+            check(owner.photos.isEmpty()&&owner.albumVisit.count()==0,"unchecked batch changed draft");
+            owner.albumVisit.toggle(v);
+            owner.albumFinish(owner.albumDialog);
+            check(owner.photos.size()==1&&!owner.photos.containsKey(a)&&owner.videoDurations.get(v)==84000L,"explicit selection lost");
+            owner.begin(72,4);owner.onActivityResult(72,-1,new Intent(other,null));owner.drain();
+            check(owner.photos.size()==1&&owner.lastFailure==R.string.feedback_pick_failed,"unexpected MIME accepted");
             return;
         }
 

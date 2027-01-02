@@ -29,6 +29,8 @@ class FeedbackMultiphotoEntryProbe {
     static final int PHOTO_LIMIT=5, FIRST_PICK=0x6200, LAST_PICK=0x7fff;
     static final AtomicInteger NEXT_PICK=new AtomicInteger(FIRST_PICK);
     final Map<Uri,Object> photos=new LinkedHashMap<>();
+    static class FeedbackAlbumVisit {int capacity;FeedbackAlbumVisit(int n){capacity=n;}int remaining(){return capacity;}}
+    FeedbackAlbumVisit albumVisit=new FeedbackAlbumVisit(5), pickVisit;
     Intent started;
     int requests, lastCode;
     boolean visible=true;
@@ -54,18 +56,20 @@ class FeedbackMultiphotoEntryProbe {
         check(Boolean.TRUE.equals(first.started.flags.get("multiple")),
                 "M207 Add still opens a one-image picker when five slots are free");
         first.pick();
-        check(first.requests==1 && first.pickCapacity==5, "open request or its budget changed");
+        check(first.requests==1 && first.pickCapacity==5 && first.pickVisit==first.albumVisit, "open request or its budget changed");
         FeedbackMultiphotoEntryProbe blocked=new FeedbackMultiphotoEntryProbe();
         blocked.capture.active=true;
         blocked.pick();
         check(blocked.requests==0,"capturing visit allowed concurrent document picker");
         FeedbackMultiphotoEntryProbe last=new FeedbackMultiphotoEntryProbe();
         for(int i=0;i<4;i++) last.photos.put(new Uri(),new Object());
+        last.albumVisit=new FeedbackAlbumVisit(1);
         last.pick();
         check(last.requests==1 && last.pickCapacity == 1 && last.lastCode != first.lastCode
                 && !Boolean.TRUE.equals(last.started.flags.get("multiple")), "last slot not owned single");
         FeedbackMultiphotoEntryProbe full=new FeedbackMultiphotoEntryProbe();
         for(int i=0;i<5;i++) full.photos.put(new Uri(),new Object());
+        full.albumVisit=new FeedbackAlbumVisit(0);
         full.pick();
         check(full.requests==0,"opened picker with no slots");
     }

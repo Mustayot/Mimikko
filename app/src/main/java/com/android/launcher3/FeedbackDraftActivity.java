@@ -68,9 +68,14 @@ public final class FeedbackDraftActivity extends Activity {
     private final Map<Uri, Long> videoDurations = new LinkedHashMap<>();
     // Non-content identities only, for already decoded private stills. Never resolved as URIs.
     private final Set<Uri> capturedMedia = new HashSet<>();
-    private Uri offeredCapture;
+    private FeedbackAlbumVisit albumVisit;
+    private FeedbackAlbumDialog albumDialog;
+    private FeedbackAlbumVisit pickVisit;
+    private FeedbackAlbumVisit pendingVisit;
+    private FeedbackAlbumVisit previewVisit;
+    private FeedbackAlbumVisit.Source queuedSource;
+    private boolean albumTransition;
     private final OwnedStillCapture capture = new OwnedStillCapture(this, this::captureForeground);
-    private Button takePhoto, takeVideo;
     private FeedbackMediaReview mediaReview;
     private Dialog inspection;
     private SharedPreferences prefs;
@@ -92,8 +97,11 @@ public final class FeedbackDraftActivity extends Activity {
 
     /** Moves an unpublished batch exactly once between decoder, cancel and UI. */
     private static final class PhotoRead {
+        final FeedbackAlbumVisit visit;
         final Map<Uri, Long> videos = new LinkedHashMap<>();
         final CancellationSignal signal = new CancellationSignal();
+
+        PhotoRead(FeedbackAlbumVisit visit) { this.visit = visit; }
         private Map<Uri, Bitmap> offered;
 
         synchronized boolean stage(Map<Uri, Bitmap> decoded) {
@@ -205,8 +213,6 @@ public final class FeedbackDraftActivity extends Activity {
         label(body, R.string.feedback_temporary, 13);
         attachments = column();
         body.addView(attachments);
-        takePhoto = button(body, R.string.photo_capture, this::takePhoto);
-        takeVideo = button(body, R.string.feedback_capture_video, this::takeVideo);
         manage = button(body, R.string.feedback_manage, this::toggleManagement);
         displayPhotos();
         moduleChoice = button(body, R.string.feedback_module, this::chooseModule);
@@ -293,18 +299,18 @@ public final class FeedbackDraftActivity extends Activity {
         super.onWindowFocusChanged(focused);
         if (!focused) releaseEditorGesture();
         else if (attachments != null && alive()) {
-            capture.deliver();
+            advanceAlbum();
             displayPhotos();
         }
         if (!focused && capture.cancelDecode() && attachments != null && alive()) displayPhotos();
+        if (!focused && read != null) stopRead();
     }
 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
         pageSkin.resume();
-        preparePhotos();
-        capture.deliver();
+        advanceAlbum();
         displayPhotos();
         if (checkpointResult != null) {
             reportDraftError(checkpointResult);
@@ -317,7 +323,8 @@ public final class FeedbackDraftActivity extends Activity {
         pageSkin.pause();
         releaseEditorGesture();
         stopRead();
-        capture.cancelDecode();
+        boolean interruptedCapture = capture.cancelDecode();
+        if (pickRequest == 0 && (!capture.pending() || interruptedCapture)) cancelAlbum();
         if (mediaReview != null) mediaReview.window.dismiss();
         if (inspection != null && inspection.isShowing()) inspection.dismiss();
         super.onPause();
@@ -339,8 +346,7 @@ public final class FeedbackDraftActivity extends Activity {
     @Override protected void onDestroy() {
         if (pageSkin != null) pageSkin.close();
         releaseEditorGesture();
-        pickRequest = pickCapacity = 0;
-        pendingPhotos = null;
+        cancelAlbum();
         capture.close();
         stopRead();
         if (dialog != null) dialog.dismiss();
@@ -348,7 +354,6 @@ public final class FeedbackDraftActivity extends Activity {
         photos.clear();
         videoDurations.clear();
         capturedMedia.clear();
-        offeredCapture = null;
         super.onDestroy();
     }
 
@@ -365,7 +370,8 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     private void backFromDraft() {
-        if (managing) toggleManagement();
+        if (albumVisit != null) cancelAlbum();
+        else if (managing) toggleManagement();
         else finishDraft(false);
     }
 
@@ -397,6 +403,7 @@ public final class FeedbackDraftActivity extends Activity {
 
     private void returnToMine() {
         if (!alive()) return;
+        cancelAlbum();
         stopRead();
         capture.close();
         finish();
@@ -429,8 +436,175 @@ public final class FeedbackDraftActivity extends Activity {
                 .create());
     }
 
+    private void openAlbum() {
+        if (!canShow() || albumVisit != null || !hasWindowFocus() || !captureUnlocked()
+                || photos.size() >= PHOTO_LIMIT) return;
+        albumVisit = new FeedbackAlbumVisit(PHOTO_LIMIT - photos.size());
+        advanceAlbum();
+    }
+
+    boolean albumGrants(FeedbackAlbumVisit visit) {
+        return visit != null && albumVisit == visit && captureUnlocked() && visit.allGranted(this::attachmentAvailable);
+    }
+
+    boolean ownsAlbum(FeedbackAlbumDialog sender) {
+        return sender != null && alive() && albumDialog == sender && albumVisit == sender.visit
+                && dialog == sender.window && sender.window.isShowing() && captureUnlocked();
+    }
+
+    void albumDenied(FeedbackAlbumDialog sender) {
+        if (albumDialog == sender && albumVisit == sender.visit) {
+            message(R.string.feedback_pick_failed);
+            cancelAlbum();
+        }
+    }
+
+    void albumCancel(FeedbackAlbumDialog sender) {
+        if (ownsAlbum(sender)) cancelAlbum();
+    }
+
+    private void retireAlbumDialog() {
+        FeedbackAlbumDialog old = albumDialog;
+        albumDialog = null;
+        if (old != null) {
+            if (dialog == old.window) dialog = null;
+            old.release();
+            old.window.dismiss();
+        }
+    }
+
+    private void cancelAlbum() {
+        FeedbackAlbumVisit expired = albumVisit;
+        albumVisit = pickVisit = pendingVisit = previewVisit = null;
+        queuedSource = null;
+        pickRequest = pickCapacity = 0;
+        pendingPhotos = null;
+        stopRead();
+        capture.close();
+        retireAlbumDialog();
+        FeedbackMediaReview old = mediaReview;
+        mediaReview = null;
+        if (old != null) {
+            if (dialog == old.window) dialog = null;
+            old.release();
+            old.window.dismiss();
+        }
+        if (expired != null) expired.retire();
+        if (attachments != null && alive()) displayPhotos();
+    }
+
+    private void advanceAlbum() {
+        if (albumTransition || albumVisit == null || !alive() || !hasWindowFocus() || !canShow()) return;
+        if (!albumGrants(albumVisit)) {
+            message(R.string.feedback_pick_failed);
+            cancelAlbum();
+            return;
+        }
+        if (pendingPhotos != null) preparePhotos();
+        if (capture.pending()) capture.deliver();
+        if (pickRequest != 0 || pendingPhotos != null || read != null || capture.pending()) return;
+        FeedbackAlbumVisit.Source source = queuedSource;
+        queuedSource = null;
+        if (source != null) {
+            if (source == FeedbackAlbumVisit.Source.DOCUMENTS) pick();
+            else if (source == FeedbackAlbumVisit.Source.STILL) takePhoto();
+            else takeVideo();
+            if (pickRequest != 0 || capture.pending()) return;
+        }
+        if (albumVisit == null || albumDialog != null || mediaReview != null || !canShow()) return;
+        try {
+            FeedbackAlbumDialog next = new FeedbackAlbumDialog(this, albumVisit);
+            albumDialog = next;
+            dialog = next.window;
+            next.window.setOnDismissListener(ignored -> {
+                next.release();
+                if (albumDialog == next) cancelAlbum();
+            });
+            next.show();
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            cancelAlbum();
+            message(R.string.feedback_pick_unavailable);
+        }
+    }
+
+    void albumSource(FeedbackAlbumDialog sender, FeedbackAlbumVisit.Source source) {
+        if (!ownsAlbum(sender) || queuedSource != null || albumVisit.remaining() <= 0) return;
+        if (!albumGrants(albumVisit)) { albumDenied(sender); return; }
+        queuedSource = source;
+        // The explicit source click retires this presentation, not the Album visit.
+        // Launch only after the underlying Activity owns the foreground again.
+        retireAlbumDialog();
+        advanceAlbum();
+    }
+
+    void albumPreview(FeedbackAlbumDialog sender, Uri target) {
+        if (!ownsAlbum(sender) || !sender.window.getWindow().getDecorView().hasWindowFocus()) return;
+        FeedbackAlbumVisit visit = albumVisit;
+        if (!albumGrants(visit)) { albumDenied(sender); return; }
+        List<Uri> pages = target == null ? visit.selected() : visit.order();
+        int start = target == null ? 0 : pages.indexOf(target);
+        if (pages.isEmpty() || start < 0) return;
+        Map<Uri, Bitmap> offered = visit.snapshot(pages);
+        Map<Uri, Long> durations = visit.durations(pages);
+        albumTransition = true;
+        retireAlbumDialog();
+        try {
+            FeedbackMediaReview review = new FeedbackMediaReview(this, offered, durations, visit.selected(),
+                    (which, item) -> {
+                        if (ownsReview(which) && previewVisit == visit && albumGrants(visit)) visit.toggle(item);
+                    }, start, (which, selected) -> commitReview(which, selected, offered, durations));
+            mediaReview = review;
+            previewVisit = visit;
+            dialog = review.window;
+            review.window.setOnDismissListener(ignored -> {
+                review.release();
+                if (mediaReview != review) return;
+                mediaReview = null;
+                previewVisit = null;
+                if (dialog == review.window) dialog = null;
+                if (albumVisit == visit) {
+                    if (!albumGrants(visit)) cancelAlbum();
+                    else advanceAlbum();
+                }
+                if (alive()) displayPhotos();
+            });
+            review.window.show();
+        } catch (RuntimeException unavailable) {
+            FeedbackMediaReview failed = mediaReview;
+            mediaReview = null;
+            previewVisit = null;
+            if (failed != null) {
+                if (dialog == failed.window) dialog = null;
+                failed.release();
+                if (failed.window.isShowing()) failed.window.dismiss();
+            }
+            message(R.string.feedback_pick_unavailable);
+        } finally {
+            albumTransition = false;
+            if (mediaReview == null) advanceAlbum();
+        }
+    }
+
+    void albumFinish(FeedbackAlbumDialog sender) {
+        if (!ownsAlbum(sender) || !sender.window.getWindow().getDecorView().hasWindowFocus()) return;
+        if (!albumGrants(albumVisit)) { albumDenied(sender); return; }
+        commitAlbum(albumVisit, albumVisit.selected());
+    }
+
+    private void commitAlbum(FeedbackAlbumVisit visit, List<Uri> selected) {
+        if (!albumGrants(visit) || !alive() || !selected.equals(visit.selected())
+                || selected.isEmpty() || selected.size() > PHOTO_LIMIT - photos.size()) return;
+        for (Uri item : selected) if (!visit.contains(item) || photos.containsKey(item)) return;
+        for (Uri item : selected) {
+            photos.put(item, visit.frame(item));
+            if (visit.captured(item)) capturedMedia.add(item);
+            if (visit.duration(item) != null) videoDurations.put(item, visit.duration(item));
+        }
+        cancelAlbum();
+    }
+
     private void pick() {
-        int remaining = PHOTO_LIMIT - photos.size();
+        int remaining = albumVisit == null ? 0 : albumVisit.remaining();
         if (!canShow() || capture.pending() || pickRequest != 0 || read != null || pendingPhotos != null || remaining <= 0) return;
         int request = NEXT_PICK.getAndIncrement();
         if (request < FIRST_PICK || request > LAST_PICK) {
@@ -443,17 +617,19 @@ public final class FeedbackDraftActivity extends Activity {
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, remaining > 1);
         pickRequest = request;
         pickCapacity = remaining;
+        pickVisit = albumVisit;
         try {
             startActivityForResult(intent, request);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             pickRequest = pickCapacity = 0;
+            pickVisit = null;
             message(R.string.feedback_pick_unavailable);
         }
         displayPhotos();
     }
 
     private boolean captureForeground() {
-        return canShow() && hasWindowFocus();
+        return albumVisit != null && canShow() && hasWindowFocus();
     }
 
     private boolean captureUnlocked() {
@@ -462,37 +638,36 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     private void takePhoto() {
+        FeedbackAlbumVisit expected = albumVisit;
         if (!captureForeground() || pickRequest != 0 || read != null || pendingPhotos != null
-                || capture.pending() || photos.size() >= PHOTO_LIMIT) return;
-        if (!capture.begin(this::offerCapture)) message(R.string.feedback_pick_unavailable);
+                || capture.pending() || expected.remaining() == 0) return;
+        if (!capture.begin(bitmap -> offerCapture(expected, bitmap, -1L))) message(R.string.feedback_pick_unavailable);
         displayPhotos();
     }
 
     private void takeVideo() {
+        FeedbackAlbumVisit expected = albumVisit;
         if (!captureForeground() || pickRequest != 0 || read != null || pendingPhotos != null
-                || capture.pending() || photos.size() >= PHOTO_LIMIT) return;
-        // The shared camera owner returns only a bounded poster; video bytes are never a draft.
+                || capture.pending() || expected.remaining() == 0) return;
         final long[] duration = {-1L};
         if (!capture.beginVideo(input -> {
             FeedbackVideoPoster poster = FeedbackVideoPoster.capture(input, PREVIEW_EDGE);
             duration[0] = poster.durationMs;
             return poster.bitmap;
-        }, bitmap -> offerCapture(bitmap, duration[0]))) message(R.string.feedback_pick_unavailable);
+        }, bitmap -> offerCapture(expected, bitmap, duration[0]))) message(R.string.feedback_pick_unavailable);
         displayPhotos();
     }
 
-    private void offerCapture(Bitmap bitmap) {
-        offerCapture(bitmap, -1L);
-    }
-
-    private void offerCapture(Bitmap bitmap, long duration) {
-        if (bitmap == null) {
-            message(R.string.feedback_pick_failed);
-            displayPhotos();
+    private void offerCapture(FeedbackAlbumVisit expected, Bitmap bitmap, long duration) {
+        if (albumVisit != expected || !captureForeground() || !albumGrants(expected)
+                || expected.remaining() <= 0) {
+            recycleUnowned(bitmap);
+            if (albumVisit == expected) advanceAlbum();
             return;
         }
-        if (!captureForeground() || !captureUnlocked() || photos.size() >= PHOTO_LIMIT) {
-            recycleUnowned(bitmap);
+        if (bitmap == null) {
+            message(R.string.feedback_pick_failed);
+            advanceAlbum();
             return;
         }
         Bitmap preview;
@@ -501,58 +676,46 @@ public final class FeedbackDraftActivity extends Activity {
         } catch (RuntimeException | OutOfMemoryError unavailable) {
             recycleUnowned(bitmap);
             message(R.string.feedback_pick_failed);
-            displayPhotos();
+            advanceAlbum();
             return;
         }
         if (preview != bitmap) recycleUnowned(bitmap);
         Uri item = Uri.parse("urn:mimikko-capture:" + UUID.randomUUID());
-        offeredCapture = item;
         Map<Uri, Bitmap> offered = new LinkedHashMap<>();
         offered.put(item, preview);
-        try {
-            PhotoRead job = new PhotoRead();
-            if (duration >= 0L) job.videos.put(item, duration);
-            offerReview(job, offered);
-        } catch (RuntimeException unavailable) {
-            FeedbackMediaReview failed = mediaReview;
-            if (failed != null) {
-                mediaReview = null;
-                if (dialog == failed.window) dialog = null;
-                if (failed.window.isShowing()) failed.window.dismiss();
-                else failed.release();
-            } else discardPhotos(offered);
-        } finally {
-            if (mediaReview == null) offeredCapture = null;
-        }
-        displayPhotos();
+        Map<Uri, Long> durations = new LinkedHashMap<>();
+        if (duration >= 0L) durations.put(item, duration);
+        if (!expected.append(offered, durations, true)) discardPhotos(offered);
+        advanceAlbum();
     }
 
-    // Only identities minted by this visit after a private capture are allowed. General URI
-    // validation and all external grant checks remain unchanged.
+    // Only identities minted by the exact open or committed visit are admitted.
     boolean attachmentAvailable(Uri item) {
         if (item == null) return false;
-        return capturedMedia.contains(item) || item.equals(offeredCapture)
+        return capturedMedia.contains(item) || (albumVisit != null && albumVisit.captured(item))
                 || ("content".equals(item.getScheme()) && PhotoAlbumInfo.granted(this, item));
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (capture.receive(request, result)) { displayPhotos(); return; }
-        if (pickRequest == 0 || request != pickRequest || isFinishing() || isDestroyed()) return;
+        if (capture.receive(request, result)) { advanceAlbum(); displayPhotos(); return; }
+        if (pickRequest == 0 || request != pickRequest || pickVisit != albumVisit
+                || albumVisit == null || isFinishing() || isDestroyed()) return;
         int limit = pickCapacity;
         // Consume this exact chooser once. It never crosses Activity recreation.
         pickRequest = pickCapacity = 0;
+        pickVisit = null;
         if (result == RESULT_OK) {
             try {
                 List<Uri> selected = selectedPhotos(data, limit);
-                if (!selected.isEmpty()) pendingPhotos = selected;
+                if (!selected.isEmpty()) { pendingPhotos = selected; pendingVisit = albumVisit; }
             } catch (TooManyPhotos invalid) {
                 message(R.string.feedback_pick_limit);
             } catch (RuntimeException invalid) {
                 message(R.string.feedback_pick_failed);
             }
         }
-        preparePhotos(); // Android can deliver the receipt before this owner resumes.
+        advanceAlbum(); // Android can deliver the receipt before this owner resumes.
         displayPhotos();
     }
 
@@ -580,7 +743,7 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     private void addPhotoSource(LinkedHashSet<Uri> batch, Uri source) {
-        if (photos.containsKey(source) || !batch.add(source)) throw new IllegalArgumentException();
+        if (photos.containsKey(source) || (albumVisit != null && albumVisit.contains(source)) || !batch.add(source)) throw new IllegalArgumentException();
     }
 
     private Uri requirePhotoSource(Uri source) {
@@ -593,11 +756,14 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     private void preparePhotos() {
-        if (!alive() || pendingPhotos == null || read != null) return;
+        if (!alive() || !hasWindowFocus() || pendingPhotos == null || read != null
+                || pendingVisit != albumVisit || albumVisit == null) return;
         List<Uri> sources = pendingPhotos;
+        FeedbackAlbumVisit expected = pendingVisit;
         pendingPhotos = null;
-        if (sources.size() > PHOTO_LIMIT - photos.size()) return;
-        PhotoRead job = new PhotoRead();
+        pendingVisit = null;
+        if (sources.size() > expected.remaining()) return;
+        PhotoRead job = new PhotoRead(expected);
         read = job;
         READS.execute(() -> {
             Map<Uri, Bitmap> decoded = new LinkedHashMap<>();
@@ -664,58 +830,34 @@ public final class FeedbackDraftActivity extends Activity {
     private void acceptPhotos(PhotoRead job) {
         Map<Uri, Bitmap> decoded = job.take();
         if (decoded == null) return;
-        if (read != job || !alive() || job.signal.isCanceled()) {
+        if (read != job || job.visit != albumVisit || !alive() || job.signal.isCanceled()) {
             discardPhotos(decoded);
             return;
         }
         read = null;
-        if (decoded.isEmpty()) {
-            message(R.string.feedback_pick_failed);
-        } else if (decoded.size() <= PHOTO_LIMIT - photos.size()) {
-            offerReview(job, decoded);
-        } else {
+        if (decoded.isEmpty() || !albumGrants(job.visit)
+                || !decoded.keySet().stream().allMatch(this::attachmentAvailable)
+                || !job.visit.append(decoded, job.videos, false)) {
             discardPhotos(decoded);
+            message(R.string.feedback_pick_failed);
         }
+        advanceAlbum();
         displayPhotos();
     }
 
-    private void offerReview(PhotoRead job, Map<Uri, Bitmap> decoded) {
-        if (!canShow() || mediaReview != null
-                || !decoded.keySet().stream().allMatch(this::attachmentAvailable)) {
-            discardPhotos(decoded);
-            return;
-        }
-        FeedbackMediaReview review = new FeedbackMediaReview(this, decoded, job.videos,
-                (sender, selected) -> commitReview(sender, selected, decoded, job.videos));
-        mediaReview = review;
-        dialog = review.window;
-        review.window.setOnDismissListener(ignored -> {
-            if (mediaReview == review) {
-                mediaReview = null;
-                offeredCapture = null;
-            }
-            if (dialog == review.window) dialog = null;
-            review.release();
-            if (alive()) displayPhotos();
-        });
-        review.window.show();
-    }
-
     boolean ownsReview(FeedbackMediaReview review) {
-        return alive() && mediaReview == review && dialog == review.window
-                && (offeredCapture == null || captureUnlocked());
+        return alive() && mediaReview == review && albumVisit != null && previewVisit == albumVisit
+                && dialog == review.window && captureUnlocked();
     }
 
-    private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered, Map<Uri, Long> videos) {
-        if (!ownsReview(sender) || !sender.window.isShowing()
-                || selected.size() > PHOTO_LIMIT - photos.size() || selected.isEmpty()) return;
-        for (Uri item : selected) if (!offered.containsKey(item) || photos.containsKey(item)
-                || !attachmentAvailable(item)) return;
-        for (Uri item : selected) {
-            photos.put(item, offered.get(item));
-            if (item.equals(offeredCapture)) capturedMedia.add(item);
-            if (videos.containsKey(item)) videoDurations.put(item, videos.get(item));
-        }
+    boolean reviewAlbumGranted(FeedbackMediaReview review) {
+        return ownsReview(review) && albumGrants(previewVisit);
+    }
+
+    private void commitReview(FeedbackMediaReview sender, List<Uri> selected, Map<Uri, Bitmap> offered,
+            Map<Uri, Long> videos) {
+        if (!ownsReview(sender) || !sender.window.isShowing() || !offered.keySet().containsAll(selected)) return;
+        commitAlbum(albumVisit, selected);
     }
 
     private void pruneRevoked() {
@@ -803,11 +945,10 @@ public final class FeedbackDraftActivity extends Activity {
         add.setAllCaps(false);
         add.setText(R.string.feedback_add);
         add.setContentDescription(getString(R.string.feedback_add_count, index, PHOTO_LIMIT));
-        boolean canAdd = !capture.pending() && pickRequest == 0 && read == null && pendingPhotos == null && index < PHOTO_LIMIT;
+        boolean canAdd = albumVisit == null && !capture.pending() && pickRequest == 0
+                && read == null && pendingPhotos == null && index < PHOTO_LIMIT;
         add.setEnabled(canAdd);
-        takePhoto.setEnabled(canAdd);
-        takeVideo.setEnabled(canAdd);
-        add.setOnClickListener(v -> pick());
+        add.setOnClickListener(v -> openAlbum());
         photoCell(row).addView(add, new FrameLayout.LayoutParams(-1, -1));
         for (int filled = index % 3 + 1; filled < 3; filled++) {
             row.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));

@@ -29,15 +29,16 @@ and resource IDs 0x7f1203a3–0x7f1203ae. The default English strings are
 translations, not recovered English resources. The Custom document and its editing field are distinct; see below.
 Newly typed Custom text is bounded to 10 UTF-16 units. An older saved custom label can be kept or edited up to its stored
 width (never above the journal's 1,024-unit limit).
-The nonempty journal label requirement remains. Back and Cancel discard the
+Other journal entries, including untyped reminders, still require a nonempty label. Back and Cancel discard the
 uncommitted form; a destroyed owner does not restore or resubmit the draft.
 
-[provisional] A new Appointment keeps today's date at 11:00, even after
-11:00. This follows the NEW branch of `ScheduleEditActivity.awQ` and its
+[provisional] A new Appointment (11:00), Birthday (09:00), and Custom switched to Once
+(08:00) keep today's date, even after the suggested hour. This follows the NEW branch of `ScheduleEditActivity.awQ` and its
 `axd` past-date validation. Save rejects that past one-off draft until an
 explicit new date or time is chosen; it does not silently make the
-appointment tomorrow. The local Birthday, generic Planner and weekly
-default paths are unchanged.
+appointment tomorrow. Explicit Birthday re-arm, generic Planner defaults and
+weekly occurrence scheduling are unchanged. At exactly the current instant
+the local scheduler still requires an actually future delivery.
 
 [provisional] Validate the future instant for a one-off reminder. A nonexistent
 local clock time is rejected instead of silently shifted. If editing an
@@ -63,12 +64,19 @@ field; the text watcher changes the document after an edit. The local editor
 therefore shows the initial document next to an empty field and commits that
 document if the user explicitly saves without typing. Time/recurrence changes
 do not consume it. After typing, clearing the field also clears the preview;
-the existing journal rejects an explicitly empty label rather than silently
-reinserting the default. This restriction differs from the donor validator.
-Reopening reads the saved text into the field. Back discards the draft.
+Save persists the empty document. Leading/trailing spaces and whitespace-only
+documents survive a cold reopen. M221 `awX` clears the field, its watcher
+writes the complete text to `ScheduleEntity.doc`, and `axd` validates dates
+and weekday masks rather than document content. The existing journal's
+`template=CUSTOM` distinguishes these EVENT bodies without a schema change.
+The task row still names its type when no visible text exists; that
+presentation fallback is never saved. Back discards the draft.
 
 The native editor host probe checks the two locales, unedited Save, reopening,
-edit/clear, invalid Save, and Back with Android doubles. M220 tile dispatch
+explicit clear/save, padded text, and Back with Android doubles. The
+[file-backed SQLite probe](../../tests/analysis/CustomScheduleSqliteProbe.java.in)
+exercises the actual row read/write and generation predicates, cold reopen,
+weekly edits, skip, re-arm, due claim, stale refusal and generic blank rejection. M220 tile dispatch
 and the existing scheduler journal have separate host probes; actual Android
 notifications, keyboard behavior and paired official 2.7.6 are NOT_RUN.
 

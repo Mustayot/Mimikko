@@ -86,15 +86,50 @@ public class RosterTest {
         assertThrows(IllegalArgumentException.class, () -> Roster.toggle(note, 1));
     }
 
-    @Test public void pickerHasTwelveSlotsAndSuggestsTheNextOccurrence() {
+    @Test public void pickerHasTwelveSlotsAndSeparatesOneTimeDatesFromWeeklySuggestions() {
         int[] times = {800, 2200, 830, 1200, 1830, 730, 800, 1600, 1800, 1100, 800, 900};
         assertEquals(times.length, Roster.Template.values().length);
         ZonedDateTime now = today.atTime(8, 0).atZone(zone);
         for (Roster.Template type : Roster.Template.values()) {
             int hhmm = times[type.ordinal()];
             assertEquals(LocalTime.of(hhmm / 100, hhmm % 100), type.time);
-            assertEquals(hhmm <= 800 ? today.plusDays(1) : today,
+            // M221 seeds today's date for the visible DATE, CUSTOM and BIRTHDAY
+            // forms. In particular, changing Custom to Once must not preselect tomorrow.
+            boolean keepsToday = type == Roster.Template.DATE || type == Roster.Template.CUSTOM
+                    || type == Roster.Template.BIRTHDAY;
+            assertEquals(type.name(), !keepsToday && hhmm <= 800 ? today.plusDays(1) : today,
                     type.suggestion(now).toLocalDate());
+        }
+    }
+
+    @Test public void newOneTimeCapableTemplatesKeepTodayBeforeAtAndAfterTheirHours() {
+        for (Roster.Template type : Arrays.asList(Roster.Template.DATE, Roster.Template.CUSTOM,
+                Roster.Template.BIRTHDAY)) {
+            ZonedDateTime templateMinute = today.atTime(type.time).atZone(zone);
+            for (long offset : new long[]{-1, 0, 1, 60}) {
+                ZonedDateTime clock = templateMinute.plusMinutes(offset);
+                assertEquals(type.name(), templateMinute, type.suggestion(clock));
+                ScheduleDraft form = new ScheduleDraft(type, "Preset", type.suggestion(clock), type.week);
+                form.repeat(false);
+                assertFalse(form.weekly());
+                if (offset < 0) {
+                    assertEquals(templateMinute.toInstant().toEpochMilli(), form.submit("Preset", 0, clock).time);
+                } else {
+                    assertEquals(ScheduleDraft.Problem.PAST, assertThrows(ScheduleDraft.Invalid.class,
+                            () -> form.submit("Preset", 0, clock)).problem);
+                }
+                form.setDate(today.plusDays(1));
+                assertEquals(templateMinute.plusDays(1).toInstant().toEpochMilli(),
+                        form.submit("Preset", 0, clock).time);
+                if (type == Roster.Template.CUSTOM) {
+                    form.repeat(true);
+                    assertEquals(Recurrence.WORK_DAYS,
+                            form.submit("", Recurrence.WORK_DAYS, clock).weekdays);
+                    form.repeat(false);
+                    assertEquals(templateMinute.plusDays(1).toInstant().toEpochMilli(),
+                            form.submit("", 0, clock).time);
+                }
+            }
         }
     }
 }

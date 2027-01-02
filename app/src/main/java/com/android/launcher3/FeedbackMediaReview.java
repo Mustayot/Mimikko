@@ -33,19 +33,28 @@ final class FeedbackMediaReview {
     private final CheckBox checked;
     private final TextView position, duration;
     private final BiConsumer<FeedbackMediaReview, List<Uri>> commit;
+    private final BiConsumer<FeedbackMediaReview, Uri> toggled;
     private ReviewPager pager;
     private int index, generation;
     private boolean refused, released, finishing;
 
     FeedbackMediaReview(FeedbackDraftActivity owner, Map<Uri, Bitmap> items, Map<Uri, Long> videos,
             BiConsumer<FeedbackMediaReview, List<Uri>> commit) {
+        this(owner, items, videos, new ArrayList<>(items.keySet()), (sender, item) -> {}, 0, commit);
+    }
+
+    FeedbackMediaReview(FeedbackDraftActivity owner, Map<Uri, Bitmap> items, Map<Uri, Long> videos,
+            List<Uri> selected, BiConsumer<FeedbackMediaReview, Uri> toggled, int start,
+            BiConsumer<FeedbackMediaReview, List<Uri>> commit) {
         this.owner = owner;
         this.items = items;
         this.videos = videos;
         this.commit = commit;
+        this.toggled = toggled;
         order = new ArrayList<>(items.keySet());
+        index = start;
         selection = new PhotoAlbumSelection<>(order);
-        for (Uri item : order) selection.toggle(item);
+        for (Uri item : selected) if (items.containsKey(item)) selection.toggle(item);
         window = new Dialog(owner, R.style.PhotoAlbumReviewPage);
         window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         View page = View.inflate(window.getContext(), R.layout.photo_album_review, null);
@@ -78,6 +87,7 @@ final class FeedbackMediaReview {
     private boolean granted(Uri item) { return owner.attachmentAvailable(item); }
 
     private boolean allGranted() {
+        if (!owner.reviewAlbumGranted(this)) return false;
         for (Uri item : order) if (!granted(item)) return false;
         return true;
     }
@@ -168,7 +178,7 @@ final class FeedbackMediaReview {
                 return;
             }
             if (!grants()) return;
-            selection.toggle(item);
+            if (selection.toggle(item)) toggled.accept(this, item);
             renderSelection(); // Never reset the current image's inspection transform.
         });
         back.setOnClickListener(v -> {

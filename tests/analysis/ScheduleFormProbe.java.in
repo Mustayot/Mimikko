@@ -341,7 +341,7 @@ $HANDLERS
         check(once.queue.size() == 1 && !once.cancelable && once.writes == 0, "Save not single, explicit or pending");
         once.drain();
         check(!once.showing && once.writes == 1 && once.stored.weekdays == 0
-                && "Meeting".equals(once.stored.label), "single form did not commit once and return");
+                && " Meeting ".equals(once.stored.label), "single form did not commit once and return");
         check(once.saveConfirmed, "committed editor close did not carry a positive receipt");
         Form canceled = new Form();
         canceled.dismiss();

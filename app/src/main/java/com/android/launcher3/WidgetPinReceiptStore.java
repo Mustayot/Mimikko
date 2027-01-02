@@ -70,18 +70,38 @@ final class WidgetPinReceiptStore implements WidgetPinOwnership.Store {
                 + receipt.spanX + "\n" + receipt.spanY + "\n" + receipt.phase.name();
         WidgetPinDestination d = receipt.destination;
         if (d == null) return "v1\n" + fields;
-        return "v2\n" + fields + "\n" + d.screen + "\n" + d.cellX + "\n" + d.cellY
+        String destination = fields + "\n" + d.screen + "\n" + d.cellX + "\n" + d.cellY
                 + "\n" + d.columns + "\n" + d.rows;
+        if (!d.isNewPage()) return "v2\n" + destination;
+        StringBuilder order = new StringBuilder();
+        for (long page : d.priorPages()) {
+            if (order.length() != 0) order.append(',');
+            order.append(page);
+        }
+        return "v3\n" + destination + "\n" + order;
     }
 
     private static WidgetPinOwnership.Receipt decode(int id, String raw) {
         String[] value = raw.split("\n", -1);
         boolean manual = value.length == 11 && "v2".equals(value[0]);
-        if (!manual && (value.length != 6 || !"v1".equals(value[0]))) throw new IllegalStateException();
+        boolean newPage = value.length == 12 && "v3".equals(value[0]);
+        if (!manual && !newPage && (value.length != 6 || !"v1".equals(value[0]))) {
+            throw new IllegalStateException();
+        }
         int sx = Integer.parseInt(value[3]), sy = Integer.parseInt(value[4]);
         WidgetPinDestination destination = manual ? new WidgetPinDestination(
                 Long.parseLong(value[6]), Integer.parseInt(value[7]), Integer.parseInt(value[8]),
                 Integer.parseInt(value[9]), Integer.parseInt(value[10]), sx, sy) : null;
+        if (newPage) {
+            if (Long.parseLong(value[6]) != WidgetPinDestination.NEW_PAGE) throw new IllegalStateException();
+            String[] ids = value[11].split(",", -1);
+            if (ids.length > 1024) throw new IllegalStateException();
+            java.util.List<Long> order = new java.util.ArrayList<>();
+            for (String page : ids) order.add(Long.parseLong(page));
+            destination = WidgetPinDestination.newPage(order, Integer.parseInt(value[7]),
+                    Integer.parseInt(value[8]), Integer.parseInt(value[9]),
+                    Integer.parseInt(value[10]), sx, sy);
+        }
         WidgetPinOwnership.Receipt result = new WidgetPinOwnership.Receipt(id, value[1],
                 Long.parseLong(value[2]), sx, sy,
                 WidgetPinOwnership.Phase.valueOf(value[5]), destination);

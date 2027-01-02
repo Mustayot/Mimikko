@@ -139,6 +139,51 @@ public class MixedManagedBackupProbe {
         System.out.println("896 menu-bearing masks x 7 projections, canonical v12/v13 and max records PASS");
     }
 
+    static void testGridOptions(File dir, DesktopSnapshot image) throws Exception {
+        DesktopSnapshot.Options[] options={DesktopSnapshot.Options.EMPTY,
+                DesktopSnapshot.Options.EMPTY.with(32,1),
+                DesktopSnapshot.Options.EMPTY.with(128,0).with(256,2).with(512,0),
+                DesktopSnapshot.Options.EMPTY.with(1,100).with(32,0).with(512,1)};
+        for(int grid=1;grid<=6;grid++) for(DesktopSnapshot.Options opts:options){
+            DesktopSnapshot full=new DesktopSnapshot(7,false,opts,grid);
+            full.add(new DesktopSnapshot.Spot("synthetic/Main",1,2,3));
+            DesktopSnapshot mixed=DesktopSnapshot.combine(full,image);
+            for(int scope=1;scope<=7;scope++){
+                byte[] bytes=mixed.select(scope).encode();
+                DesktopSnapshot decoded=parse(bytes);
+                check(decoded.gridId==((scope&2)==0?0:grid));
+                check(decoded.options.mask==((scope&2)==0?0:opts.mask));
+                check(Arrays.equals(bytes,decoded.encode()));
+                check(DesktopSnapshot.declaredSections(new ByteArrayInputStream(bytes),bytes.length)==scope);
+                check(bytes[3]==new int[]{0,2,15,15,3,4,16,16}[scope]);
+                LocalBackupRequest request=new LocalBackupRequest("grid"+grid+"_"+opts.mask+"_"+scope,scope);
+                new LocalBackupShelf(dir).save(request,decoded);
+                check(Arrays.equals(bytes,new LocalBackupShelf(dir).read(request.documentTitle).encode()));
+            }
+        }
+        byte[] exact=packet(new byte[]{0x4d,0x4d,0x44,15,2,0,0,2,7,0,0,0});
+        check(parse(exact).gridId==2&&Arrays.equals(exact,parse(exact).encode()));
+        for(int id:new int[]{0,7,255}){
+            byte[] body=Arrays.copyOf(exact,exact.length-32);body[7]=(byte)id;reject(()->parse(packet(body)));
+        }
+        for(int badScope:new int[]{0,1,4,7}){
+            byte[] body=Arrays.copyOf(exact,exact.length-32);body[4]=(byte)badScope;reject(()->parse(packet(body)));
+        }
+        byte[] invalidMask=Arrays.copyOf(exact,exact.length-32);invalidMask[5]=4;
+        reject(()->parse(packet(invalidMask)));
+        byte[] wrapper=DesktopSnapshot.combine(parse(exact),image).encode();
+        for(int old:new int[]{4,6,8,11,13,14,17}){
+            byte[] body=Arrays.copyOf(wrapper,wrapper.length-32);body[3]=(byte)old;reject(()->parse(packet(body)));
+        }
+        DesktopSnapshot max=new DesktopSnapshot(255,true,DesktopSnapshot.Options.EMPTY
+                .with(1,125).with(2,75).with(4,5).with(8,8).with(16,1).with(32,0).with(64,1)
+                .with(128,0).with(256,2).with(512,0),6);
+        for(int i=0;i<512;i++)max.add(new DesktopSnapshot.Spot("grid/"+i,i/25,i%5,i/5%5));
+        check(Arrays.equals(max.encode(),parse(max.encode()).encode()));
+        check(DesktopSnapshot.declaredSections(new ByteArrayInputStream(max.encode()),max.encode().length)==3);
+        System.out.println("6 grid IDs x 4 option masks x 7 scopes, canonical v15/v16, old-envelope rejection and full record PASS");
+    }
+
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);
         DesktopSnapshot desktop = new DesktopSnapshot(135, true);
@@ -146,6 +191,7 @@ public class MixedManagedBackupProbe {
         DesktopSnapshot image = DesktopSnapshot.wallpaper(new byte[]{-1,-40,17,18,-1,-39});
         testNativeOptions(dir, image);
         testMenuOptions(dir,image);
+        testGridOptions(dir,image);
         DesktopSnapshot all = DesktopSnapshot.combine(desktop, image);
         for (int mask = 1; mask <= 7; mask++) {
             DesktopSnapshot copy = all.select(mask);

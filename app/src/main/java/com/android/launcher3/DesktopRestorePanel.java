@@ -210,6 +210,11 @@ final class DesktopRestorePanel {
                 text(((desired.flags & (1 << i)) == 0 ? "○ " : "● ")
                         + owner.getString(DesktopTools.SNAPSHOT_SETTING_LABELS[i]));
             }
+            ClassicGridProfile grid = ClassicGridProfile.forId(desired.gridId);
+            if (grid != null) {
+                text(owner.getString(R.string.desktop_sizing_grid, grid.rows, grid.columns));
+                text(owner.getText(R.string.desktop_grid_confirmation));
+            }
             DesktopSnapshot.Options options = desired.options;
             int icon = options.value(DesktopSnapshot.Options.ICON, -1);
             int label = options.value(DesktopSnapshot.Options.LABEL, -1);

@@ -1,0 +1,37 @@
+name: Installed candidate Roster tone and repeat lifecycle observation
+on:
+  push:
+    branches: [probe/roster-tone-repeat-installed-70cd5c9]
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.ref == 'refs/heads/probe/roster-tone-repeat-installed-70cd5c9'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            app
+            gradle
+            tests/roster-tone-repeat-observation
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Verify exact source and isolate synthetic probe
+        run: |
+          test "$(git rev-parse HEAD:app)" = "$(git rev-parse 70cd5c98a82a67caee72f596880c3f80fad706db:app)"
+          git diff --exit-code --quiet 70cd5c98a82a67caee72f596880c3f80fad706db HEAD -- . ':!tests/roster-tone-repeat-observation' ':!.github/workflows/roster-tone-repeat-observation.yml'
+          git archive HEAD -- archived/decoded/assets/china_cities.db $(cat app/guide-inputs.txt) | tar -x
+          python3 -B tools/build/ci_compiler.py
+      - name: Build and run candidate-only Roster tone and repeat lifecycle on a clean offline API 28 AVD
+        run: bash tests/roster-tone-repeat-observation/run.sh

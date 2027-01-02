@@ -356,6 +356,14 @@ class DesktopBackupTopologyTest(unittest.TestCase):
 
             case("repeat-save", opened("repeat-save"))
             case("repeat-old-preview", opened("repeat-old-preview"))
+            repeat_roundtrip = opened("repeat-roundtrip")
+            case("repeat-roundtrip", repeat_roundtrip)
+            case("repeat-cold", repeat_roundtrip)
+            for repeated in ("repeat-custom","repeat-ambiguous","repeat-fewer","repeat-extra",
+                             "repeat-stale-metadata","repeat-stale-id","repeat-rollback","repeat-readback",
+                             "repeat-grid"):
+                case(repeated, opened(repeated))
+            case("repeat-typed", opened("repeat-typed", "parked"))
             grid_settings = opened("grid-settings")
             grid_both = opened("grid-both")
             case("grid-settings", grid_settings)

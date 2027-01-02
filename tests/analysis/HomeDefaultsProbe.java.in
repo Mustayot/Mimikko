@@ -35,16 +35,22 @@ final class HomeDefaultsProbe {
     }
     static class UserManager {
         boolean unlocked = true, quiet;
-        UserHandle getUserForSerialNumber(long serial) { return new UserHandle((int) serial); }
+        boolean remapped, denied;
+        UserHandle getUserForSerialNumber(long serial) {
+            if (denied) throw new SecurityException("owner unavailable");
+            return new UserHandle(remapped ? 99 : (int) serial);
+        }
         boolean isUserUnlocked(UserHandle user) { return unlocked; }
         boolean isQuietModeEnabled(UserHandle user) { return quiet; }
     }
     static class LauncherApps {
         final List<LauncherActivityInfo> list;
         boolean refuse;
+        Runnable onList = () -> {};
         LauncherApps(List<LauncherActivityInfo> list) { this.list = list; }
         List<LauncherActivityInfo> getActivityList(String pkg, UserHandle user) {
             if (refuse) throw new IllegalStateException("catalog unavailable");
+            onList.run();
             return list;
         }
         boolean isActivityEnabled(ComponentName component, UserHandle user) { return true; }
@@ -113,6 +119,7 @@ final class HomeDefaultsProbe {
         final Map<String, Intent> launch = new HashMap<>();
         final Map<Object, List<Handler>> handlers = new HashMap<>();
         final List<Object> queries = new ArrayList<>();
+        Runnable onQuery = () -> {};
         final Set<Integer> resolveFlags = new HashSet<>(), queryFlags = new HashSet<>();
 
         void add(Object key, String pkg, String name, boolean system, boolean canBeDefault) {
@@ -130,6 +137,7 @@ final class HomeDefaultsProbe {
         }
 
         List<ResolveInfo> queryIntentActivities(Intent intent, int flags) {
+            onQuery.run();
             queryFlags.add(flags);
             queries.add(intent.key());
             return matching(intent, flags);
@@ -219,12 +227,47 @@ final class HomeDefaultsProbe {
                 "valid unlocked empty inventory must finish first use");
     }
 
+    static void transition(String phase, String change) {
+        Context home = new Context();
+        Runnable transition = () -> {
+            switch (change) {
+                case "locked" -> home.users.unlocked = false;
+                case "quiet" -> home.users.quiet = true;
+                case "owner" -> home.users.remapped = true;
+                case "denied" -> home.users.denied = true;
+                default -> throw new AssertionError(change);
+            }
+        };
+        if ("list".equals(phase)) {
+            home.apps.onList = transition; // list returns empty while owner access changes
+        } else {
+            home.add("example.dial", "Main", true);
+            home.packages.add("dial", "example.dial", "Dial", true, true);
+            home.packages.onQuery = transition;
+        }
+        check(HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2)) == null,
+                phase + " " + change + " published unavailable owner data");
+        home.apps.onList = () -> {};
+        home.packages.onQuery = () -> {};
+        home.users.unlocked = true;
+        home.users.quiet = home.users.remapped = home.users.denied = false;
+        StarterLayout recovered = HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2));
+        check(recovered != null, "readable owner did not recover");
+        if ("list".equals(phase)) {
+            check(recovered.groups.isEmpty() && recovered.dock.isEmpty()
+                    && recovered.system.members.isEmpty(), "readable empty was not empty");
+        } else {
+            check("example.dial/Main".equals(recovered.dock.get(0)), "qualified dock lost");
+        }
+    }
+
     public static void main(String[] args) {
         switch (args[0]) {
             case "phone" -> phoneDock();
             case "dial" -> dialFallback();
             case "browser" -> browserFallback();
             case "controls" -> ambiguousAndUnavailable();
+            case "transition" -> transition(args[1], args[2]);
             default -> throw new IllegalArgumentException(args[0]);
         }
     }

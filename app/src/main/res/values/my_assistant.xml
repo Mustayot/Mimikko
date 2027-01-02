@@ -13,7 +13,7 @@
     <string name="my_assistant_exchange_rules_title">How affection is earned</string>
     <string name="my_assistant_exchange_rules_body">In the original app, a signed-in account earned 2 energy per hour, up to 48 per day and 100 stored. Membership could raise those limits. Energy continued to accumulate offline after sign-in, but exchanging it for the current Assistant’s affection required an internet connection. The original account and exchange service is not connected here.</string>
     <string name="my_assistant_exchange_rules_ack">Got it</string>
-    <string name="my_assistant_exchange_unavailable">Exchange requires the original account service, which is not connected.</string>
+    <string name="my_assistant_exchange_unavailable">Please sign in first.</string>
     <string name="my_assistant_data">Assistant data</string>
-    <string name="my_assistant_offline_notice">Offline. Affection and energy are not synchronized with the original service.</string>
+    <string name="my_assistant_offline_notice">You can build affection with Mengmengnai after signing in.</string>
 </resources>

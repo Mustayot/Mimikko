@@ -313,9 +313,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                     : R.string.my_assistant_unprepared);
         }
         TextView level = content.findViewById(R.id.my_assistant_profile_level);
-        boolean levelKnown = profile != null && profile.level > 0;
-        level.setText(levelKnown ? context.getString(R.string.my_assistant_profile_level, profile.level) : "");
-        level.setVisibility(levelKnown ? View.VISIBLE : View.GONE);
+        // Official M122 starts a signed-out visit at Lv 1. This is presentation,
+        // not a reason to reset the installed voice package or award progression.
+        level.setText(profile != null ? context.getString(R.string.my_assistant_profile_level, 1) : "");
+        level.setVisibility(profile != null ? View.VISIBLE : View.GONE);
         // The original logged-out branch displays an empty reward record, not the separate
         // development bird's progression or an invented response from the former service.
         content.findViewById(R.id.my_assistant_guest_rewards)

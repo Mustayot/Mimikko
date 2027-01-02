@@ -961,7 +961,7 @@ final class ClassicForegroundPageProbe {
         check(profile.currentProfile() == null, "an inactive foreground exposed a profile");
         active.present();
         check("Qualified role".equals(profile.currentProfile().name)
-                && profile.currentProfile().level == 4
+                && "Qualified LEVEL".equals(profile.currentLabel(ClassicWardrobeEntry.Row.LEVEL))
                 && "Qualified OUTFIT".equals(profile.currentLabel(ClassicWardrobeEntry.Row.OUTFIT))
                 && "Qualified SALUTATION".equals(profile.currentLabel(ClassicWardrobeEntry.Row.SALUTATION)),
                 "profile lost the actual committed binding's labels");

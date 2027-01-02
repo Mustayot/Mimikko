@@ -479,8 +479,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     @Override public Profile currentProfile() {
         ClassicWardrobe.Binding selected = profileBinding();
-        return selected == null ? null : new Profile(selected.currentLabel(Row.ASSISTANT),
-                selected.voiceProfile().level);
+        return selected == null ? null : new Profile(selected.currentLabel(Row.ASSISTANT));
     }
 
     @Override public String currentLabel(Row row) {

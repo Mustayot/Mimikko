@@ -11,11 +11,9 @@ public interface ClassicWardrobeEntry {
     /** Selected and presented original profile; never an inventory ID or an uncommitted trial. */
     final class Profile {
         public final String name;
-        public final int level;
 
-        public Profile(String name, int level) {
+        public Profile(String name) {
             this.name = name;
-            this.level = level;
         }
     }
 

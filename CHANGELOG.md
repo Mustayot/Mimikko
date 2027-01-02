@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Preserve explicitly stored Quick Menu version, animation speed and app-name settings through reviewed selective backup and restore, including dormant New choices in Old mode.
+
 - Return to the same Home when a drawer Add or Create Folder confirmation runs out of space or loses a selected app, without placing an unqualified item or dismissing a replacement visit.
 
 - Keep distinct original dock and folder preset positions when they resolve to the same launchable component; retain residual system-app exclusion.

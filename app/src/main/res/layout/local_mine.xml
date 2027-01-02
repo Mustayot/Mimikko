@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- M213 Mine header and the maintained offline subset of its cards. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/local_mine_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
     <FrameLayout
+        android:id="@+id/local_mine_toolbar"
         android:layout_width="match_parent"
         android:layout_height="?android:attr/actionBarSize"
         android:background="@android:color/white">
@@ -30,6 +32,7 @@
     </FrameLayout>
 
     <ScrollView
+        android:id="@+id/local_mine_scroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -40,6 +43,7 @@
             android:layout_height="wrap_content">
 
             <FrameLayout
+                android:id="@+id/local_mine_header_art"
                 android:layout_width="match_parent"
                 android:layout_height="173dp"
                 android:importantForAccessibility="noHideDescendants"
@@ -61,6 +65,7 @@
                 android:paddingBottom="16dp">
 
                 <TextView
+                    android:id="@+id/local_mine_guest_label"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"

@@ -50,6 +50,33 @@ class LocalMineTest(unittest.TestCase):
         self.assertIn("apply from: 'local-mine-art.gradle'",
                       (ROOT / "app/local-settings-art.gradle").read_text(encoding="utf-8"))
 
+    def test_original_local_profile_icons_are_pinned_and_opt_in(self):
+        donor = ET.parse(LEGACY / "layout/c0.xml").getroot()
+        local = ET.parse(MAIN / "res/layout/launcher_info.xml").getroot()
+        legacy_app = "{http://schemas.android.com/apk/res-auto}"
+        script = (ROOT / "app/local-mine-art.gradle").read_text()
+        bindings = (("qv", "gv", "profile_name_icon", "launcher_info_name_icon_label", "tp"),
+                    ("pe", "gx", "profile_gender_icon", "launcher_info_gender", "io"),
+                    ("pg", "h1", "profile_region_icon", "launcher_info_region", "io"),
+                    ("pd", "gu", "profile_career_icon", "launcher_info_career", "io"),
+                    ("pc", "gs", "profile_birthday_icon", "launcher_info_birthday", "io"),
+                    ("pf", "jj", "profile_introduction_icon", "launcher_info_introduction_icon_label", "io"))
+        skin = (MAIN / "java/com/android/launcher3/PrivatePageSkin.java").read_text()
+        stock = ET.parse(MAIN / "res/values/private_skin_icons.xml")
+        self.assertEqual("false", stock.find("bool[@name='private_skin_original_icons']").text)
+        for legacy, drawable, output, row, attribute in bindings:
+            source = donor.find(f".//*[@{ANDROID}id='@id/{legacy}']")
+            self.assertEqual("@drawable/" + drawable, source.get(legacy_app + attribute))
+            self.assertIsNotNone(local.find(f".//*[@{ANDROID}id='@+id/{row}']"))
+            digest = hashlib.sha256((LEGACY / f"drawable/{drawable}.xml").read_bytes()).hexdigest()
+            self.assertIn(f"{output}: ['{drawable}', '{digest}']", script)
+            self.assertIn(f"R.drawable.{output}", skin)
+            self.assertEqual("@android:color/transparent", stock.find(f"item[@name='{output}']").text)
+            self.assertFalse((MAIN / f"res/drawable/{output}.xml").exists())
+        self.assertIn('if (original)', skin)
+        self.assertNotIn("item_register_date", skin)
+        self.assertNotIn("item_user_title", skin)
+
     def test_theme_card_follows_original_mine_route_order(self):
         donor = (ROOT / "reference/source/com/mimikko/user/function/main/a.java").read_text(encoding="utf-8")
         self.assertLess(donor.index('"/user/skin/seleted"'), donor.index('"/user/feedback"'))

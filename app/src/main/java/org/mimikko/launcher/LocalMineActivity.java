@@ -14,6 +14,7 @@ import com.android.launcher3.DesktopTools;
 import com.android.launcher3.FeedbackDraftActivity;
 import com.android.launcher3.GuestAvatarActivity;
 import com.android.launcher3.R;
+import com.android.launcher3.PrivatePageSkin;
 
 import java.time.Year;
 import java.util.concurrent.Executor;
@@ -29,6 +30,7 @@ public final class LocalMineActivity extends Activity {
     private TextView name;
     private View profile, unavailable, skin;
     private boolean resumed, openingTheme;
+    private PrivatePageSkin pageSkin;
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> refresh();
 
     public static void open(Activity source) {
@@ -49,6 +51,7 @@ public final class LocalMineActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         setContentView(R.layout.local_mine);
+        pageSkin = PrivatePageSkin.mine(this);
         fields = preferences(this);
         name = findViewById(R.id.local_mine_name);
         profile = findViewById(R.id.local_mine_edit);
@@ -78,12 +81,14 @@ public final class LocalMineActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        pageSkin.resume();
         openingTheme = false;
         refresh();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        pageSkin.pause();
         super.onPause();
     }
 
@@ -99,6 +104,7 @@ public final class LocalMineActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (pageSkin != null) pageSkin.close();
         LauncherInfoEditor previous = editor;
         editor = null;
         if (previous != null) previous.dismiss();

@@ -41,21 +41,27 @@ final class DesktopSnapshot {
     private static final int MIXED_WITH_LAB = 0x4d4d4408;
     private static final int WEBP_IMAGE = 0x4d4d440a;
     private static final int WEBP_MIXED = 0x4d4d440b;
+    private static final int MENU_SETTINGS = 0x4d4d440c;
+    private static final int MIXED_WITH_MENU = 0x4d4d440d;
+    private static final int WEBP_WITH_MENU = 0x4d4d440e;
     private static final int IMAGE_FILE = 0x4d4d4403;
     private static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final int FULL = 0x4d4d4401;
     private static final int PARTIAL = 0x4d4d4402;
     private static final int DIGEST = 32;
-    private static final int MAX_BYTES = 17 + LIMIT * (DIGEST + 3) + DIGEST;
+    private static final int LEGACY_MAX_BYTES = 17 + LIMIT * (DIGEST + 3) + DIGEST;
+    private static final int MAX_BYTES = 21 + LIMIT * (DIGEST + 3) + DIGEST;
     static final int MAX_DESKTOP_COPY = 12 + MAX_BYTES + 8 + MAX_IMAGE + 2 * DIGEST;
 
     /** Fixed wire bits; absent means leave the destination alone, not reset to a default. */
     static final class Options {
         static final int ICON = 1, LABEL = 2, COLUMNS = 4, EFFECT = 8, COMPANION_SCROLL = 16;
         static final int WALLPAPER_SCROLL = 32, LIGHT_WALLPAPER = 64;
+        static final int MENU_VERSION = 128, MENU_SPEED = 256, MENU_LABELS = 512;
         private static final int LAB = WALLPAPER_SCROLL | LIGHT_WALLPAPER;
-        static final int ALL = 31 | LAB, LAST = LIGHT_WALLPAPER;
-        static final Options EMPTY = new Options(0, new int[7]);
+        static final int MENU = MENU_VERSION | MENU_SPEED | MENU_LABELS;
+        static final int ALL = 31 | LAB | MENU, LAST = MENU_LABELS;
+        static final Options EMPTY = new Options(0, new int[10]);
         final int mask;
         private final int[] values;
 
@@ -74,6 +80,8 @@ final class DesktopSnapshot {
                 case ICON: case LABEL: valid = value >= 75 && value <= 125; break;
                 case COLUMNS: valid = value >= 3 && value <= 5; break;
                 case EFFECT: valid = (value >= 0 && value <= 4) || value == 7 || value == 8; break;
+                case MENU_SPEED: valid = value >= 0 && value <= 2; break;
+                case MENU_VERSION: case MENU_LABELS:
                 case COMPANION_SCROLL: case WALLPAPER_SCROLL: case LIGHT_WALLPAPER:
                     valid = value == 0 || value == 1;
                     break;
@@ -185,8 +193,10 @@ final class DesktopSnapshot {
         if (includes(WALLPAPER) && sections != WALLPAPER) {
             byte[] desktop = select(sections & BOTH).encode();
             byte[] image = select(WALLPAPER).encode();
-            int envelope = ByteBuffer.wrap(image).getInt() == WEBP_IMAGE ? WEBP_MIXED
-                    : (options.mask & Options.LAB) != 0 ? MIXED_WITH_LAB
+            boolean webp = ByteBuffer.wrap(image).getInt() == WEBP_IMAGE;
+            int envelope = (options.mask & Options.MENU) != 0
+                    ? (webp ? WEBP_WITH_MENU : MIXED_WITH_MENU)
+                    : webp ? WEBP_MIXED : (options.mask & Options.LAB) != 0 ? MIXED_WITH_LAB
                     : options.mask != 0 ? MIXED_WITH_OPTIONS : MANAGED_MIXED;
             byte[] body = mixedBody(envelope, desktop, image);
             return ByteBuffer.allocate(body.length + DIGEST).put(body).put(hash(body)).array();
@@ -200,12 +210,14 @@ final class DesktopSnapshot {
         if (flags < 0 || flags > 255 || spots.size() > LIMIT || (!includes(HOME) && !spots.isEmpty())) {
             throw new IOException("Invalid snapshot");
         }
-        int signature = (options.mask & Options.LAB) != 0 ? LAB_SETTINGS
+        int signature = (options.mask & Options.MENU) != 0 ? MENU_SETTINGS
+                : (options.mask & Options.LAB) != 0 ? LAB_SETTINGS
                 : options.mask != 0 ? PRESENT_SETTINGS : sections == BOTH ? FULL : PARTIAL;
         out.writeInt(signature);
         if (options.mask != 0 || sections != BOTH) out.writeByte(sections);
         if (options.mask != 0) {
-            out.writeByte(options.mask);
+            if (signature == MENU_SETTINGS) out.writeShort(options.mask);
+            else out.writeByte(options.mask);
             for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
                 if ((options.mask & bit) != 0) out.writeByte(options.value(bit, 0));
             }
@@ -238,11 +250,12 @@ final class DesktopSnapshot {
             signature = in.readInt();
             if (!matchesEnvelope(envelope, signature)) return 0;
         }
-        if (size < 8 + DIGEST || size > MAX_BYTES) return 0;
+        if (size < 8 + DIGEST || size > (signature == MENU_SETTINGS
+                ? MAX_BYTES : LEGACY_MAX_BYTES)) return 0;
         if (signature == FULL) return BOTH | extra;
-        if (signature == PRESENT_SETTINGS || signature == LAB_SETTINGS) {
+        if (signature == PRESENT_SETTINGS || signature == LAB_SETTINGS || signature == MENU_SETTINGS) {
             int desktop = in.readUnsignedByte();
-            return (desktop == BOTH || desktop == SETTINGS) && size >= 11 + DIGEST ? desktop | extra : 0;
+            return (desktop == BOTH || desktop == SETTINGS) && size >= (signature == MENU_SETTINGS ? 12 : 11) + DIGEST ? desktop | extra : 0;
         }
         if (signature != PARTIAL) return 0;
         int desktop = in.readUnsignedByte();
@@ -274,12 +287,13 @@ final class DesktopSnapshot {
         int version = in.readInt();
         int sections = BOTH;
         Options options = Options.EMPTY;
-        if (version == PRESENT_SETTINGS || version == LAB_SETTINGS) {
+        if (version == PRESENT_SETTINGS || version == LAB_SETTINGS || version == MENU_SETTINGS) {
             sections = in.readUnsignedByte();
-            int mask = in.readUnsignedByte();
+            int mask = version == MENU_SETTINGS ? in.readUnsignedShort() : in.readUnsignedByte();
+            int canonical = (mask & Options.MENU) != 0 ? MENU_SETTINGS
+                    : (mask & Options.LAB) != 0 ? LAB_SETTINGS : PRESENT_SETTINGS;
             if ((sections != BOTH && sections != SETTINGS) || mask == 0
-                    || (mask & ~Options.ALL) != 0
-                    || (version == LAB_SETTINGS) != ((mask & Options.LAB) != 0)) {
+                    || (mask & ~Options.ALL) != 0 || version != canonical) {
                 throw new IOException("Invalid extended settings scope");
             }
             try {
@@ -314,10 +328,11 @@ final class DesktopSnapshot {
     }
 
     private static boolean isMixed(int version) {
-        return version == WEBP_MIXED || version == MANAGED_MIXED || version == MIXED_WITH_OPTIONS || version == MIXED_WITH_LAB;
+        return version == MIXED_WITH_MENU || version == WEBP_WITH_MENU || version == WEBP_MIXED || version == MANAGED_MIXED || version == MIXED_WITH_OPTIONS || version == MIXED_WITH_LAB;
     }
 
     private static boolean matchesEnvelope(int envelope, int desktop) {
+        if (envelope == MIXED_WITH_MENU || envelope == WEBP_WITH_MENU) return desktop == MENU_SETTINGS;
         if (envelope == WEBP_MIXED) return desktop == FULL || desktop == PARTIAL
                 || desktop == LAB_SETTINGS || desktop == PRESENT_SETTINGS;
         if (envelope == MIXED_WITH_LAB) return desktop == LAB_SETTINGS;
@@ -341,7 +356,7 @@ final class DesktopSnapshot {
         readExact(source, checksum);
         int version = ByteBuffer.wrap(desktop).getInt();
         if (!matchesEnvelope(envelope, version)
-                || ByteBuffer.wrap(image).getInt() != (envelope == WEBP_MIXED ? WEBP_IMAGE : IMAGE_FILE)
+                || ByteBuffer.wrap(image).getInt() != ((envelope == WEBP_MIXED || envelope == WEBP_WITH_MENU) ? WEBP_IMAGE : IMAGE_FILE)
                 || source.read() != -1 || !Arrays.equals(checksum, hash(mixedBody(envelope, desktop, image)))) {
             throw new IOException("Invalid mixed backup");
         }

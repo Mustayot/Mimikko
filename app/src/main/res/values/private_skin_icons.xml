@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="private_skin_original_icons">false</bool>
+    <item type="drawable" name="profile_name_icon">@android:color/transparent</item>
+    <item type="drawable" name="profile_gender_icon">@android:color/transparent</item>
+    <item type="drawable" name="profile_region_icon">@android:color/transparent</item>
+    <item type="drawable" name="profile_career_icon">@android:color/transparent</item>
+    <item type="drawable" name="profile_birthday_icon">@android:color/transparent</item>
+    <item type="drawable" name="profile_introduction_icon">@android:color/transparent</item>
+</resources>

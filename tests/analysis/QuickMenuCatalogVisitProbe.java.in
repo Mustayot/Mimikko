@@ -2,6 +2,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class QuickMenuCatalogVisitProbe {
     static class android {
@@ -56,8 +57,35 @@ public class QuickMenuCatalogVisitProbe {
     static class Resources {
         android.util.DisplayMetrics getDisplayMetrics() { return new android.util.DisplayMetrics(); }
     }
+    static class DesktopSnapshot {
+        static class Options {
+            static final int MENU_VERSION=128, MENU_SPEED=256, MENU_LABELS=512, MENU=896;
+            final java.util.Map<Integer, Integer> values;
+            Options(java.util.Map<Integer,Integer> values) { this.values = values; }
+            int value(int field, int fallback) { return values.getOrDefault(field, fallback); }
+        }
+    }
+    static class DesktopStore {
+        static DesktopSnapshot.Options visual(Context context,int mask) {
+            return new DesktopSnapshot.Options(context.options);
+        }
+        static boolean changeMenuOption(Context context,int field,int before,int value) {
+            int fallback = field == DesktopSnapshot.Options.MENU_SPEED ? 0 : 1;
+            if (context.options.getOrDefault(field,fallback) != before || value == before
+                    || (field != DesktopSnapshot.Options.MENU_VERSION
+                    && context.options.getOrDefault(DesktopSnapshot.Options.MENU_VERSION,1) != 1))
+                return false;
+            if (context.refuseOption) return false;
+            context.options.put(field,value);
+            context.optionWrites++;
+            return true;
+        }
+    }
     static class Context {
         final Prefs prefs = new Prefs();
+        final java.util.Map<Integer, Integer> options = new java.util.HashMap<>();
+        int optionWrites;
+        boolean refuseOption;
         String getString(int id) { return "label-" + id; }
         Resources getResources() { return new Resources(); }
     }
@@ -354,10 +382,10 @@ $CONTROLS
                         && choice.showing,
                 "catalog refresh lost the Custom background or the owned choice");
         tools.themeSurface.render(false);
-        check(frame.background == donorGray && choice.showing && tools.prefs.writes == 0,
+        check(frame.background == donorGray && choice.showing && tools.optionWrites == 0,
                 "Default restores gray without writing menu preferences or closing its choice");
         choice.select(2);
-        check(tools.prefs.writes == 1, "theme change replaced the valid Speed picker");
+        check(tools.optionWrites == 1, "theme change replaced the valid Speed picker");
         View version = row(tools.body, R.string.home_menu_version);
         version.press();
         AlertDialog.latest.select(0);
@@ -406,10 +434,25 @@ $CONTROLS
         check(choice.showing && preview(tools.body).rows.equals(List.of("Beta", "Delta")),
                 "each publication refreshes the preview without consuming the pending choice");
         choice.select(2);
-        check(tools.prefs.writes == 1 && new HomeMenuPreferences(tools.prefs).speed() == 2,
+        check(tools.optionWrites == 1 && new HomeMenuPreferences(tools).speed() == 2,
                 "the same native picker commits Speed exactly once after the refresh");
         choice.select(1);
-        check(tools.prefs.writes == 1, "retired picker cannot write again");
+        check(tools.optionWrites == 1, "retired picker cannot write again");
+        speed.press();
+        AlertDialog staleSpeed=AlertDialog.latest;
+        // A Settings restore can change the actual owner while this choice is open.
+        tools.options.put(DesktopSnapshot.Options.MENU_SPEED, 0);
+        staleSpeed.select(1);
+        check(tools.optionWrites==1 && new HomeMenuPreferences(tools).speed()==0,
+                "stale speed chooser overwrote a restored value");
+        speed.press();
+        AlertDialog refused=AlertDialog.latest;
+        tools.refuseOption=true;
+        refused.select(2);
+        check(tools.optionWrites==1 && new HomeMenuPreferences(tools).speed()==0,
+                "failed native write published changed speed");
+        tools.refuseOption=false;
+        check(tools.prefs.writes==0,"menu edits wrote legacy preferences");
 
         WorkspaceMenu replacing = new WorkspaceMenu("replacement", false, "Gamma");
         check(preview(tools.body) == null && speed.isAttachedToWindow(),
@@ -430,8 +473,8 @@ $CONTROLS
                 && preview(late.body).rows.equals(List.of("Gamma")),
                 "first valid catalog arrives without closing the current Version choice");
         restored.select(0);
-        check(new HomeMenuPreferences(late.prefs).version() == HomeMenuVersion.QUICK
-                && late.prefs.writes == 1 && !row(late.body, R.string.home_menu_speed).isShown(),
+        check(new HomeMenuPreferences(late).version() == HomeMenuVersion.QUICK
+                && late.optionWrites == 1 && !row(late.body, R.string.home_menu_speed).isShown(),
                 "a current Version selection still updates the same native New-only row");
         replacing.catalog.rows = List.of("Delta");
         replacing.publish();
@@ -442,7 +485,7 @@ $CONTROLS
         check(!stopped.showing && preview(late.body) == null,
                 "an actual M167 stop still releases the popup and borrowed preview");
         stopped.select(1);
-        check(late.prefs.writes == 1, "callbacks from a stopped visit may not write");
+        check(late.optionWrites == 1, "callbacks from a stopped visit may not write");
         System.out.println("M167 catalog update, active choices, late/replaced Home and genuine stop passed");
     }
 }

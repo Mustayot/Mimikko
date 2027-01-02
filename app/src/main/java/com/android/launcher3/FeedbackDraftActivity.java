@@ -53,6 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** Local-only M207 draft. The M211-style preview never navigates out of this private owner. */
 public final class FeedbackDraftActivity extends Activity {
+    private PrivatePageSkin pageSkin;
     private static final int FIRST_PICK = 0x6200;
     private static final int LAST_PICK = 0x7fff;
     private static final AtomicInteger NEXT_PICK = new AtomicInteger(FIRST_PICK);
@@ -152,12 +153,14 @@ public final class FeedbackDraftActivity extends Activity {
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(shell);
         label(body, R.string.feedback_local_only, 14);
-        label(body, R.string.feedback_kind, 15);
+        TextView kindHeading = label(body, R.string.feedback_kind, 15);
         FeedbackCategoryRow categories = new FeedbackCategoryRow(this);
         categories.setSaveEnabled(false);
+        RadioButton[] categoryControls = new RadioButton[TYPES.length];
         for (int i = 0; i < TYPES.length; i++) {
             int index = i;
             RadioButton row = new RadioButton(this);
+            categoryControls[i] = row;
             row.setId(View.generateViewId());
             row.setText(TYPES[i]);
             row.setMinimumHeight(dp(48));
@@ -169,7 +172,7 @@ public final class FeedbackDraftActivity extends Activity {
             });
         }
         body.addView(categories);
-        label(body, R.string.feedback_content, 15);
+        TextView contentHeading = label(body, R.string.feedback_content, 15);
         text = new EditText(this);
         text.setSaveEnabled(false);
         text.setHint(R.string.feedback_hint);
@@ -198,7 +201,7 @@ public final class FeedbackDraftActivity extends Activity {
             @Override public void afterTextChanged(Editable value) {}
         });
         updateCounter();
-        label(body, R.string.feedback_attachments, 15);
+        TextView attachmentsHeading = label(body, R.string.feedback_attachments, 15);
         label(body, R.string.feedback_temporary, 13);
         attachments = column();
         body.addView(attachments);
@@ -211,12 +214,14 @@ public final class FeedbackDraftActivity extends Activity {
         button(body, R.string.feedback_discard, this::confirmDiscard);
         // M207 aj keeps the commit below the scroller. This build retains only a local draft.
         LinearLayout footer = column();
-        button(footer, R.string.feedback_keep, () -> {
+        Button keep = button(footer, R.string.feedback_keep, () -> {
             if (canShow() && hasWindowFocus()) finishDraft(false);
         });
         shell.addView(footer, new LinearLayout.LayoutParams(-1, -2));
         leave = button(body, R.string.feedback_leave, this::returnToMine);
         leave.setVisibility(View.GONE);
+        pageSkin = PrivatePageSkin.feedback(this, shell, toolbar,
+                new TextView[]{kindHeading, contentHeading, attachmentsHeading}, categoryControls, keep);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::backFromDraft);
@@ -297,6 +302,7 @@ public final class FeedbackDraftActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        pageSkin.resume();
         preparePhotos();
         capture.deliver();
         displayPhotos();
@@ -308,6 +314,7 @@ public final class FeedbackDraftActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        pageSkin.pause();
         releaseEditorGesture();
         stopRead();
         capture.cancelDecode();
@@ -330,6 +337,7 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (pageSkin != null) pageSkin.close();
         releaseEditorGesture();
         pickRequest = pickCapacity = 0;
         pendingPhotos = null;

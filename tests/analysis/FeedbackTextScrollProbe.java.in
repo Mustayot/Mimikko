@@ -98,6 +98,8 @@ public final class FeedbackTextScrollProbe extends DraftOwner {
     int stops;
     boolean isFinishing() { return finishing; }
     boolean isDestroyed() { return destroyed; }
+    private final SkinStub pageSkin = new SkinStub();
+    private static final class SkinStub { void pause() {} }
     void stopRead() { stops++; }
     int dp(int dp) { return dp * 2; }
 

@@ -252,4 +252,5 @@
     <string name="guide_retry">重试</string>
     <string name="photo_review_title">预览照片</string>
     <string name="photo_review_use">使用这张照片</string>
+    <string name="snapshot_menu_choice">%1$s：%2$s</string>
 </resources>

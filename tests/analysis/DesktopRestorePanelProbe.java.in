@@ -77,7 +77,9 @@ public final class DesktopRestorePanelProbe {
                 "unread bytes offered restore");
         DesktopSnapshot source = new DesktopSnapshot(DesktopSnapshot.WARM, true, DesktopSnapshot.Options.EMPTY
                 .with(DesktopSnapshot.Options.COLUMNS, 5).with(DesktopSnapshot.Options.EFFECT, 7)
-                .with(DesktopSnapshot.Options.WALLPAPER_SCROLL, 0));
+                .with(DesktopSnapshot.Options.WALLPAPER_SCROLL, 0)
+                .with(DesktopSnapshot.Options.MENU_VERSION, 0)
+                .with(DesktopSnapshot.Options.MENU_SPEED, 2));
         DesktopSnapshot.Spot pin = new DesktopSnapshot.Spot("synthetic/.Local", 0, 0, 0);
         source.add(pin);
         require(panel.state.loaded(source), "validated source could not be installed");
@@ -140,7 +142,10 @@ public final class DesktopRestorePanelProbe {
                 && lines.contains("○ " + R.string.desktop_wallpaper_scroll)
                 && !lines.contains("○ " + R.string.desktop_wallpaper_adapt)
                 && !lines.contains("● " + R.string.desktop_wallpaper_adapt)
-                && !lines.contains(String.valueOf(R.string.desktop_sizing_summary)),
+                && !lines.contains(String.valueOf(R.string.desktop_sizing_summary))
+                && Collections.frequency(lines,String.valueOf(R.string.snapshot_menu_choice)) == 2
+                && !lines.contains("○ " + R.string.home_menu_app_labels)
+                && !lines.contains("● " + R.string.home_menu_app_labels),
                 "restore review omitted a present setting or promised to replace an absent size");
         fixedAction(panel, R.string.snapshot_device_restore,
                 "long reviewed settings bury the separately authorized Restore action");

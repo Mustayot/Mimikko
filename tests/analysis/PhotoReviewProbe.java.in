@@ -1141,6 +1141,78 @@ public final class PhotoReviewProbe {
                 "fresh explicit Finish lost checked valid item");
     }
 
+    private static void revokedNeighbourDoesNotStrandOppositePage() throws Exception {
+        PhotoActivity editor=editor();
+        editor.resolver.slow=C;
+        PhotoAlbumSelection<Uri> album=new PhotoAlbumSelection<>(Arrays.asList(A,B,C));
+        album.toggle(A);
+        album.toggle(B);
+        Set<Uri> grants=new HashSet<>(Arrays.asList(A,B,C));
+        PhotoReviewDialog review=new PhotoReviewDialog(editor,
+                album.previewFolder(Arrays.asList(A,B,C),B,grants::contains),ignored->{});
+        review.show();
+        try {
+            Dialog window=Dialog.latest;
+            PhotoAlbumPager pager=pager(window);
+            awaitSelected(editor,window);
+            require(editor.resolver.entered.await(5,TimeUnit.SECONDS),
+                    "forward adjacent decoder did not block after middle page");
+            PhotoReviewImage previous=(PhotoReviewImage)pager.viewAt(0);
+            PhotoReviewImage held=(PhotoReviewImage)pager.viewAt(1);
+            PhotoReviewImage revoked=(PhotoReviewImage)pager.viewAt(2);
+            require(pager.getCurrentItem()==1 && held.image!=null
+                    && previous.image==null && revoked.image==null
+                    && editor.resolver.reads.equals(Arrays.asList(B,C)),
+                    "middle page must receive current-first priority before blocked neighbour");
+            grants.remove(C);
+            pager.redraw();
+            require(editor.resolver.closedStream.await(5,TimeUnit.SECONDS),
+                    "revocation did not cancel the forward neighbour stream");
+            editor.drain(); // one of stale C and newly admitted A; order is not a contract
+            pager.redraw();
+            try {
+                editor.drain(); // both completions must be delivered without selecting A
+            } catch (AssertionError stranded) {
+                throw new AssertionError("revoked forward neighbour stranded granted opposite page before any selection change",stranded);
+            }
+            require(pager.getCurrentItem()==1 && previous.image!=null && held.image!=null
+                    && (previous.image.pixel&255)==(A.hashCode()&255) && revoked.image==null
+                    && editor.resolver.reads.equals(Arrays.asList(B,C,A)),
+                    "revocation failed to refill opposite granted neighbour without turning or rereading");
+            // Drag towards the now-readable opposite neighbour, cancel, then reverse
+            // rapidly in both directions. No denied source or checkbox may be changed.
+            MotionEvent down=new MotionEvent(MotionEvent.ACTION_DOWN,55,100,1);
+            require(!pager.onInterceptTouchEvent(down) && held.onTouchEvent(down),
+                    "middle photo did not own backward drag start");
+            MotionEvent edge=new MotionEvent(MotionEvent.ACTION_MOVE,85,100,1);
+            require(!pager.onInterceptTouchEvent(edge) && held.onTouchEvent(edge)
+                    && !pager.disallowed,"middle photo did not hand off opposite edge");
+            MotionEvent drag=new MotionEvent(MotionEvent.ACTION_MOVE,205,100,1);
+            require(pager.onInterceptTouchEvent(drag),"opposite native drag was not admitted");
+            held.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL,85,100,1));
+            pager.onTouchEvent(drag);
+            require(pager.offset < -50 && previous.image!=null && pager.getCurrentItem()==1,
+                    "opposite page was blank before native selection");
+            pager.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL,205,100,1));
+            require(pager.offset==0 && pager.getCurrentItem()==1,"opposite canceled drag changed selection");
+            pager.setCurrentItem(0,true);
+            pager.setCurrentItem(1,true);
+            pager.redraw();
+            require(previous.image!=null && held.image!=null && album.order(A)==1 && album.order(B)==2
+                    && album.order(C)==0 && editor.resolver.reads.equals(Arrays.asList(B,C,A)),
+                    "reverse/rebind reread a revoked or already qualified page or changed selection");
+            View decor=window.window.getDecorView();
+            decor.focused=false;decor.tree.focus.accept(false);
+            pager.redraw();
+            require(previous.image==null && held.image==null && revoked.image==null
+                    && pager.children.isEmpty() && editor.resolver.reads.equals(Arrays.asList(B,C,A)),
+                    "retired owner resumed the prefetch queue or retained revoked pixels");
+            System.out.println("M301 revoked neighbour resumes opposite page before native turn");
+        } finally {
+            review.close();
+        }
+    }
+
     private static void queuedNeighbourSuccessCannotRepaint() throws Exception {
         PhotoActivity editor=editor();
         PhotoAlbumSelection<Uri> album=new PhotoAlbumSelection<>(Arrays.asList(A,B));
@@ -1177,6 +1249,7 @@ public final class PhotoReviewProbe {
         mountedAlbumUsesFullAvailableHeight();
         albumNativePagerJourney();
         retiredNeighbourRead();
+        revokedNeighbourDoesNotStrandOppositePage();
         queuedNeighbourSuccessCannotRepaint();
         cancelAndFail();
         pagingAndConfirm();

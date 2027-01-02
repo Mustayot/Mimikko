@@ -856,6 +856,7 @@ class PhotoReview(unittest.TestCase):
             self.assertIn("Album direct host mount: 752dp for loading, unavailable, tiny and normal", result.stdout)
             self.assertIn("M301 pinch from zoom through fit and rebound passed", result.stdout)
             self.assertIn("M301 native pager adapter/edge, selection and revoked-neighbour controls passed", result.stdout)
+            self.assertIn("M301 revoked neighbour resumes opposite page before native turn", result.stdout)
 
 
 class GalleryGesturesTest(unittest.TestCase):

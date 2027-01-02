@@ -108,15 +108,22 @@ final class PhotoAlbumPager extends ViewPager {
 
     void refreshGrants() {
         if (!active) return;
-        boolean currentChanged = false;
+        boolean currentChanged = false, cancelledRead = false;
         for (Page page : pages.values()) {
             if (!near(page) || page.state == State.UNAVAILABLE || granted(page)) continue;
-            if (flight != null && flight.page == page) cancel();
+            if (flight != null && flight.page == page) {
+                cancel();
+                cancelledRead = true;
+            }
             page.clear();
             page.state = State.UNAVAILABLE;
             currentChanged |= page.index == position;
         }
         if (currentChanged) changed.accept(this);
+        // Only the live owner may refill the interrupted serial queue, and
+        // only after every newly revoked page has been marked unavailable.
+        // A retired completion must not become a scheduling callback.
+        if (cancelledRead) pump();
     }
 
     @Override protected void dispatchDraw(Canvas canvas) {

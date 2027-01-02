@@ -121,7 +121,10 @@ may still be finishing an aborted read. This is a
 deliberately narrower pre-mount limit than the original; page order and
 membership remain immutable for the visit and never enumerate other
 content. Off-range frames are cleared, cancelled reads cannot publish,
-and each presentation checks current grants, including neighbours.
+and each presentation checks current grants, including neighbours. A revocation
+that cancels the admitted read refills the eligible queue immediately; an
+interrupted neighbour cannot strand the other still-granted adjacent page
+until selection changes.
 Cover closes the owner and removes every frame; a focused return creates
 a fresh pager at the remembered ordinal. Explicit Check, Back, and
 the second Finish after a grant loss retain the current selection

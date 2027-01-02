@@ -549,6 +549,7 @@ $ACTUAL_PHOTO_READ
         Drawable startDrawable;
         ColorStateList compoundTint;
         int drawablePadding;
+        ColorStateList getCompoundDrawableTintList() { return compoundTint; }
         void setCompoundDrawableTintList(ColorStateList value) { compoundTint = value; }
         void setCompoundDrawablesRelative(Drawable start, Drawable top, Drawable end, Drawable bottom) {
             startDrawable = start;
@@ -2065,6 +2066,116 @@ $HELP
         };
     }
 
+    static void assistantSkin(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        int secure = WindowManager.LayoutParams.FLAG_SECURE;
+        int[] ids = {R.id.my_assistant_role, R.id.my_assistant_outfit, R.id.my_assistant_color,
+                R.id.my_assistant_language, R.id.my_assistant_level, R.id.my_assistant_salutation,
+                R.id.my_assistant_settings};
+        int[] icons = {R.drawable.assistant_profile_role_icon, R.drawable.assistant_profile_outfit_icon,
+                R.drawable.assistant_profile_color_icon, R.drawable.assistant_profile_language_icon,
+                R.drawable.assistant_profile_level_icon, R.drawable.assistant_profile_salutation_icon,
+                R.drawable.assistant_profile_settings_icon};
+        Activity home = new Activity();
+        home.files = root.toFile();
+        Window menu = new Window();
+        Object plain = new Object(), bar = new Object();
+        View profile = securePaper(home, menu, plain);
+        View toolbar = new View(bar);
+        profile.lookup.put(R.id.assistant_profile_toolbar, toolbar);
+        TextView[] labels = new TextView[ids.length];
+        for (int i=0; i<ids.length; i++) {
+            View row = new View(home);
+            labels[i] = new TextView(home);
+            row.lookup.put(R.id.my_assistant_data_title, labels[i]);
+            profile.lookup.put(ids[i], row);
+        }
+        TextView info = new TextView(home), data = new TextView(home);
+        Button exchange = new Button(home);
+        ColorStateList normal = ColorStateList.valueOf(0xffee8844);
+        info.setCompoundDrawableTintList(normal);
+        data.setCompoundDrawableTintList(normal);
+        exchange.setBackgroundTintList(normal);
+        exchange.setEnabled(false);
+        profile.lookup.put(R.id.my_assistant_profile_name, info);
+        profile.lookup.put(R.id.assistant_profile_data_heading, data);
+        profile.lookup.put(R.id.my_assistant_exchange, exchange);
+
+        PrivatePageSkin skin = PrivatePageSkin.assistantProfile(new ContextWrapper(home), menu, profile);
+        skin.resume();
+        drainTheme();
+        check(profile.getBackground() == plain && menu.flags.flags == 0,
+                "Default Assistant introduced a private surface");
+        for (int i=0; i<labels.length; i++) {
+            check(labels[i].startDrawable.id == icons[i] && labels[i].startDrawable.width == 20
+                    && labels[i].compoundTint.getDefaultColor() == 0xfff7657c,
+                    "Default lost source-backed row icon/size/tint");
+        }
+        profile.focus(false);
+        Panel panel = new Panel(store);
+        document(panel);
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.album.choose(0); panel.drain(); panel.frame.confirm(); panel.drain();
+        panel.color = 10; panel.applyCustom(); panel.drain();
+        int accent = store.read().accent();
+        check(profile.getBackground() == plain && menu.flags.flags == 0,
+                "covered Assistant received committed background prematurely");
+        profile.focus(true); drainTheme();
+        check(profile.getBackground() instanceof String && menu.flags.flags == secure
+                && home.window.flags.flags == 0 && info.compoundTint.getDefaultColor() == accent
+                && data.compoundTint.getDefaultColor() == accent && !exchange.isEnabled()
+                && exchange.getBackgroundTintList().getDefaultColor() == accent,
+                "committed M122 skin did not apply to exact window without granting exchange");
+        for (TextView label : labels) check(label.compoundTint.getDefaultColor() == accent
+                && label.getTextColors().getDefaultColor() == 0xffffffff,
+                "row icon accent changed the ordinary label color");
+
+        for (int id : new int[]{R.id.assistant_child_toolbar, R.id.assistant_child_toolbar,
+                R.id.classic_role_toolbar, R.id.classic_outfit_toolbar}) {
+            profile.focus(false);
+            Window child = new Window();
+            View paper = securePaper(home, child, plain);
+            paper.lookup.put(id, new View(bar));
+            PrivatePageSkin page = PrivatePageSkin.assistantPage(home, child, paper, id);
+            page.resume(); drainTheme();
+            check(paper.getBackground() instanceof String && child.flags.flags == secure
+                    && profile.getBackground() == plain && info.compoundTint == normal,
+                    "child did not exclusively paint committed private background");
+            paper.focus(false);
+            check(paper.getBackground()==plain && child.flags.flags == secure,
+                    "covered child retained private paint or released last buffer protection");
+            paper.focus(true);
+            ForkJoinPool.work.remove().run();
+            paper.focused=false; // native state changes before the callback.
+            drainTheme();
+            check(paper.getBackground()==plain,"late child read painted without native focus");
+            page.close(); drainTheme();
+            profile.focus(true); drainTheme();
+            check(profile.getBackground() instanceof String && child.flags.flags == secure
+                    && paper.getBackground()==plain,"closed child repainted or failed to return to parent");
+        }
+
+        profile.focus(false);
+        Window denied = new Window(); denied.refuseSecure = true;
+        View blocked = securePaper(home, denied, plain);
+        blocked.lookup.put(R.id.classic_outfit_toolbar, new View(bar));
+        PrivatePageSkin refusal = PrivatePageSkin.assistantPage(home, denied, blocked, R.id.classic_outfit_toolbar);
+        refusal.resume(); drainTheme();
+        check(blocked.getBackground()==plain && denied.flags.flags==0,
+                "secure refusal still exposed private theme");
+        refusal.close();
+        profile.focus(true); drainTheme();
+        store.apply(store.read(), store.read().useDefault()); drainTheme();
+        check(profile.getBackground()==plain && menu.flags.flags==secure && info.compoundTint==normal
+                && data.compoundTint==normal && exchange.getBackgroundTintList()==normal
+                && !exchange.isEnabled(), "Default failed exact chrome restoration or changed authority");
+        skin.close();
+        drainTheme();
+        check(profile.getBackground()==plain && home.window.flags.flags==0,
+                "retired profile painted Home or retained private body");
+        System.out.println("Settings theme: M122 and four Assistant child window controls");
+    }
+
     static void productSkin(Path root) throws Exception {
         SettingsTheme store = new SettingsTheme(root.toFile());
         int secure = WindowManager.LayoutParams.FLAG_SECURE;
@@ -2254,6 +2365,7 @@ $HELP
                 realShellRoute(Files.createDirectory(root.resolve("shell"))); break;
             case "help_skin": helpIndexAndTopics(root); break;
             case "product_skin": productSkin(root); break;
+            case "assistant_skin": assistantSkin(root); break;
             case "frame": framing(root); break;
             case "import": allocationInPicker(root); break;
             case "blur": allocationInPreview(root); break;

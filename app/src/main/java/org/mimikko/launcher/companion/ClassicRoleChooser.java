@@ -14,6 +14,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
+import com.android.launcher3.PrivatePageSkin;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +46,7 @@ final class ClassicRoleChooser {
         LinearLayout rows = panel.findViewById(R.id.classic_role_candidates);
         Preparation dialog = new Preparation(context, panel.findViewById(R.id.classic_role_viewport), scroll);
         dialog.setView(panel);
+        dialog.paper = panel;
         panel.findViewById(R.id.classic_role_back).setOnClickListener(view -> {
             if (focused(dialog, view)) dialog.dismiss();
         });
@@ -78,6 +80,8 @@ final class ClassicRoleChooser {
     }
 
     static final class Preparation extends AlertDialog {
+        private View paper;
+        private PrivatePageSkin skin;
         private final Context context;
         private final List<Button> choices = new ArrayList<>();
         private Button selected;
@@ -96,6 +100,10 @@ final class ClassicRoleChooser {
         @Override protected void onStart() {
             super.onStart();
             Window window = getWindow();
+            if (skin == null && paper != null) {
+                skin = PrivatePageSkin.assistantPage(context, window, paper, R.id.classic_role_toolbar);
+                if (skin != null) skin.resume();
+            }
             if (window != null) {
                 window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             }
@@ -117,6 +125,8 @@ final class ClassicRoleChooser {
         }
 
         @Override protected void onStop() {
+            if (skin != null) skin.close();
+            skin = null;
             clearScrollRestore();
             super.onStop();
         }

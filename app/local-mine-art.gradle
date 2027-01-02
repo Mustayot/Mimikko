@@ -33,6 +33,13 @@ new File(vectors, 'mine_profile_icon.xml').bytes = frozen('drawable/hy.xml',
     profile_career_icon: ['gu', 'dd883b384a563cc00278f1cffacc098762007b10c3b39ae22f2a6cffdd4e62cd'],
     profile_birthday_icon: ['gs', '417f18e0437cc0227bba7743958894dc0efb7d60fd489b2add48d5ceead6d7cd'],
     profile_introduction_icon: ['jj', 'e9cb9b44283a5d9731febba152e88600fd730cb4e1e268c53f304a5627e5efe9'],
+    assistant_profile_role_icon: ['f3', 'f0525da2a38ce0e103157e4dffe2176c7ae89d73c43aef2c72f455009218f303'],
+    assistant_profile_outfit_icon: ['dg', '67c52fd6272e0ac93e72cd4bf40e5259ff615c27684a9e6307ea9ea24392a1b5'],
+    assistant_profile_color_icon: ['dh', 'ba1388219ca6a85ec80e4dca4856b5ad1737e5919325b74843d848789c75218c'],
+    assistant_profile_language_icon: ['gl', '90d5a9198e10b7c32ad361e40747619fabdbcc291a8c5f2d13b67ca241fe7b75'],
+    assistant_profile_level_icon: ['l6', 'af7031da689831c0a7c2c0a52ed3e1ef5d46724770f004dae66037eff9eaeff6'],
+    assistant_profile_salutation_icon: ['l7', 'a34f14e0d6ba47ddc2388dead8b16ab912f94b53f27ca43d10115c886cbe3c1f'],
+    assistant_profile_settings_icon: ['eg', 'cfaa670aca042fe329aff447c9895a13ffd59e251a885f2865d6f0a193a8633c'],
 ].each { String name, List pin ->
     new File(vectors, name + '.xml').bytes = frozen('drawable/' + pin[0] + '.xml', pin[1])
 }

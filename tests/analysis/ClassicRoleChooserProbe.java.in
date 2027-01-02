@@ -19,7 +19,7 @@ final class ClassicRoleChooserProbe {
     }
     static class R {
         static class layout { static final int classic_role_chooser=1, classic_role_candidate=2; }
-        static class id { static final int classic_role_candidates=3, classic_role_back=4,
+        static class id { static final int classic_role_toolbar=911; static final int classic_role_candidates=3, classic_role_back=4,
                 classic_role_name=5, classic_role_choice=6, classic_role_viewport=18; }
         static class string { static final int classic_role_current=7, classic_role_active=8,
                 classic_role_use=9, classic_role_status=10, classic_role_preparing=11,
@@ -66,6 +66,19 @@ final class ClassicRoleChooserProbe {
                 listener.onWindowFocusChanged(focus);
             }
         }
+    }
+    static final class PrivatePageSkin {
+        static final Map<Window, PrivatePageSkin> bindings = new IdentityHashMap<>();
+        final View paper;
+        boolean closed;
+        private PrivatePageSkin(View paper) { this.paper=paper; }
+        static PrivatePageSkin assistantPage(Context context, Window window, View paper, int id) {
+            PrivatePageSkin skin = new PrivatePageSkin(paper);
+            bindings.put(window, skin);
+            return skin;
+        }
+        void resume() {}
+        void close() { closed=true; }
     }
     static class Window {
         int width, height;
@@ -2225,6 +2238,8 @@ final class ClassicRoleChooserProbe {
         AlertDialog first=ClassicRoleChooser.create(ctx,binding,selection);
         current[0]=first;
         first.show();
+        PrivatePageSkin firstSkin=PrivatePageSkin.bindings.get(first.window);
+        check(firstSkin != null && firstSkin.paper == first.panel && !firstSkin.closed, "M124 missing exact theme owner");
         check(first.window.width==-1 && first.window.height==-1, "owned dialog is not a full-screen shell");
         List<View> rows=rows(first).rows;
         check(rows.size()==3 && name(rows.get(0)).equals("Zeta")
@@ -2251,6 +2266,7 @@ final class ClassicRoleChooserProbe {
         back.tap();
         candidate.tap();
         check(!first.showing && picked.isEmpty() && disk.writes==0, "Back wrote or stale positive reached owner");
+        check(firstSkin.closed, "M124 retained theme after native Back");
 
         AlertDialog canceled=ClassicRoleChooser.create(ctx,binding,selection);
         current[0]=canceled;

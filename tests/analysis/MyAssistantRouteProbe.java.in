@@ -11,6 +11,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
+import com.android.launcher3.PrivatePageSkin;
 import java.util.function.BooleanSupplier;
 
 import org.mimikko.launcher.companion.ClassicReadiness;
@@ -2659,6 +2660,39 @@ public final class MyAssistantRouteProbe {
         System.out.println("P9 ordinary passive profile: five same-row, other-axis and new-visit controls");
     }
 
+    private static void committedSkinNavigation() {
+        for (boolean dedicated : new boolean[]{false, true}) {
+            Context context = new Context();
+            View service = new View();
+            MyAssistantRoute route = dedicated
+                    ? new MyAssistantRoute(context, service, null, () -> true)
+                    : new MyAssistantRoute(context, service);
+            route.open();
+            AlertDialog parent = AlertDialog.latest;
+            PrivatePageSkin profile = PrivatePageSkin.bindings.get(parent.getWindow());
+            check(profile != null && profile.paper == parent.content && "profile".equals(profile.page),
+                    "M122 did not bind committed skin to its exact dialog");
+            settingsRow(parent).performClick();
+            AlertDialog child = AlertDialog.latest;
+            PrivatePageSkin settings = PrivatePageSkin.bindings.get(child.getWindow());
+            check(settings != null && settings.paper == child.content && !profile.closed,
+                    "M123 did not bind a separate live skin");
+            child.content.<View>findViewById(R.id.my_assistant_random_notice).performClick();
+            AlertDialog reminder = AlertDialog.latest;
+            PrivatePageSkin notices = PrivatePageSkin.bindings.get(reminder.getWindow());
+            check(notices != null && notices.paper == reminder.content && !settings.closed,
+                    "M126 did not bind a separate live skin");
+            reminder.dismiss();
+            check(notices.closed && !settings.closed, "M126 retirement affected M123");
+            child.dismiss();
+            check(settings.closed && !profile.closed, "M123 retirement affected M122");
+            service.attach(false);
+            check(profile.closed && context.prefs.writes == 0,
+                    "M122 survived route detach or theme navigation changed settings");
+        }
+        System.out.println("Assistant committed skin: both owner routes and exact child retirement passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -2840,6 +2874,7 @@ public final class MyAssistantRouteProbe {
         m128ConfigurationReadingPosition();
         m128ProfileViewport();
         ordinaryPassiveProfileIdentity();
+        committedSkinNavigation();
         for(String mode:new String[]{"same","repeat-cover","cancel","pending","other-row","other-surface","manual","recreation","lost-frame","changed-binding","settings","detach"}) passiveOutfitCover(mode);
     }
 }

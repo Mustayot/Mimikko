@@ -13,6 +13,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
+import com.android.launcher3.PrivatePageSkin;
 
 import java.util.function.BooleanSupplier;
 
@@ -32,6 +33,7 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         ViewTreeObserver scrollTree;
         ViewTreeObserver.OnPreDrawListener restoreScroll;
         int pendingScroll;
+        PrivatePageSkin skin;
         boolean rendering;
 
         Visit(AlertDialog dialog, View content) {
@@ -39,6 +41,11 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
             unreadable = content.findViewById(R.id.random_notice_unreadable);
             viewport = content.findViewById(R.id.my_assistant_reminder_body);
             for (int i = 0; i < IDS.length; i++) switches[i] = content.findViewById(IDS[i]);
+        }
+
+        void closeSkin() {
+            if (skin != null) skin.close();
+            skin = null;
         }
 
         void clearScroll() {
@@ -98,6 +105,7 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         entry.setOnClickListener(null);
         entry.setEnabled(false);
         if (previous != null) {
+            previous.closeSkin();
             previous.clearScroll();
             previous.dialog.dismiss();
         }
@@ -126,11 +134,16 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
         });
         visit = next;
         dialog.setOnDismissListener(ignored -> {
+            next.closeSkin();
             next.clearScroll();
             if (visit == next) visit = null;
         });
         dialog.show();
         Window window = dialog.getWindow();
+        if (owns(next)) {
+            next.skin = PrivatePageSkin.assistantPage(context, window, content, R.id.assistant_child_toolbar);
+            if (next.skin != null) next.skin.resume();
+        }
         if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         refresh();
         if (!owns(next)) return false;

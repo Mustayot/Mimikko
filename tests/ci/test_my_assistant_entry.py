@@ -18,6 +18,31 @@ ASSISTANT = ROOT / "app/src/main/java/org/mimikko/launcher/assistant"
 
 
 DOUBLES = {
+    "PrivatePageSkin.java": """package com.android.launcher3;
+        import android.content.Context;
+        import android.view.View;
+        import android.view.Window;
+        import java.util.IdentityHashMap;
+        // The actual paint/revision behavior is exercised by SettingsThemeProbe.
+        // This peer records exact native route-to-window binding and retirement.
+        public final class PrivatePageSkin {
+            public static final IdentityHashMap<Window, PrivatePageSkin> bindings = new IdentityHashMap<>();
+            public final View paper;
+            public final String page;
+            public boolean closed;
+            private PrivatePageSkin(Window w, View p, String kind) {
+                paper=p; page=kind; bindings.put(w,this);
+            }
+            public static PrivatePageSkin assistantProfile(Context c, Window w, View p) {
+                return new PrivatePageSkin(w,p,"profile");
+            }
+            public static PrivatePageSkin assistantPage(Context c, Window w, View p, int id) {
+                return new PrivatePageSkin(w,p,"page");
+            }
+            public void resume() {}
+            public void close() { closed=true; }
+        }
+    """,
     "Context.java": """package android.content;
         public final class Context {
             public static final int MODE_PRIVATE = 0;
@@ -107,7 +132,7 @@ DOUBLES = {
                 public static final int my_assistant_settings_screen=62, my_assistant_reminder_screen=63, my_assistant=5, my_assistant_voice=6, my_assistant_random_notices=50;
             }
             public static final class id {
-                public static final int assistant_page_title=64, my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
+                public static final int assistant_child_toolbar=151, assistant_page_title=64, my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
                         my_assistant_voice_master=10, my_assistant_touch_voice=11, my_assistant_role=12,
                         my_assistant_outfit=13, my_assistant_color=14, my_assistant_language=15,
                         my_assistant_level=16, my_assistant_salutation=17,

@@ -13,6 +13,7 @@ import android.view.Window;
 import android.widget.Button;
 
 import com.android.launcher3.R;
+import com.android.launcher3.PrivatePageSkin;
 
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -82,6 +83,7 @@ final class ClassicOutfitChooser {
             }
         });
         dialog.setView(panel);
+        dialog.paper = panel;
         if (passive != null && passive.first >= 0) dialog.restoreReading(passive, owns);
         panel.findViewById(R.id.classic_outfit_back).setOnClickListener(view -> {
             if (focused(dialog, view)) dialog.dismiss();
@@ -96,6 +98,9 @@ final class ClassicOutfitChooser {
     }
 
     static final class Preparation extends AlertDialog {
+        private final Context context;
+        private View paper;
+        private PrivatePageSkin skin;
         private final ClassicWardrobe.OutfitPick pick;
         private final ClassicOutfitGrid.ReadingGrid grid;
         private final Button button;
@@ -107,6 +112,7 @@ final class ClassicOutfitChooser {
         private Preparation(Context context, ClassicWardrobe.OutfitPick pick,
                 ClassicOutfitGrid.ReadingGrid grid, Button button, Consumer<Preparation> stopped) {
             super(context);
+            this.context = context;
             this.pick = pick;
             this.grid = grid;
             this.button = button;
@@ -116,6 +122,10 @@ final class ClassicOutfitChooser {
         @Override protected void onStart() {
             super.onStart();
             Window window = getWindow();
+            if (skin == null && paper != null) {
+                skin = PrivatePageSkin.assistantPage(context, window, paper, R.id.classic_outfit_toolbar);
+                if (skin != null) skin.resume();
+            }
             if (window != null) {
                 window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             }
@@ -137,6 +147,8 @@ final class ClassicOutfitChooser {
         }
 
         @Override protected void onStop() {
+            if (skin != null) skin.close();
+            skin = null;
             retired = true;
             cancelReading();
             pick.cancel(); // Includes parent dismissal and native Back.

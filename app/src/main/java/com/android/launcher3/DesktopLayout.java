@@ -15,14 +15,7 @@ final class DesktopLayout {
     static List<Item> plan(DesktopSnapshot desired, List<Item> current, Map<String, Long> matches,
             List<Long> pages, int columns, int rows, int dock, int drawer, LongSupplier newPage) {
         List<Item> order = new ArrayList<>();
-        List<Item> changes = new ArrayList<>();
-        for (Spot spot : desired.spots.values()) {
-            Long id = matches.get(spot.fingerprint);
-            if (id == null) continue;
-            boolean inDock = spot.page == DesktopSnapshot.DOCK;
-            long page = inDock ? spot.x : spot.page < pages.size() ? pages.get(spot.page) : -1;
-            changes.add(new Item(id, page, spot.x, spot.y, 1, 1, inDock));
-        }
+        List<Item> changes = destinations(desired, matches, pages);
         for (Item item : current) {
             if (changes.stream().noneMatch(move -> move.id == item.id)) {
                 if (item.width < 1 || item.width > columns || item.height < 1 || item.height > rows) {
@@ -39,4 +32,19 @@ final class DesktopLayout {
         }
         return changes;
     }
+
+    /** Resolve saved ordinals once against the reviewed pages, before allocating any overflow. */
+    static List<Item> destinations(DesktopSnapshot desired, Map<String, Long> matches,
+            List<Long> reviewedPages) {
+        List<Item> changes = new ArrayList<>();
+        for (Spot spot : desired.spots.values()) {
+            Long id = matches.get(spot.fingerprint);
+            if (id == null) continue;
+            boolean inDock = spot.page == DesktopSnapshot.DOCK;
+            long page = inDock ? spot.x : spot.page < reviewedPages.size() ? reviewedPages.get(spot.page) : -1;
+            changes.add(new Item(id, page, spot.x, spot.y, 1, 1, inDock));
+        }
+        return changes;
+    }
+
 }

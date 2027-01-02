@@ -12,7 +12,7 @@
 
 - [Picker and preview](../../app/src/main/java/com/android/launcher3/DesktopTools.java): default Home and Settings on, Wallpaper opt-in; never proceed with none. The [named copy form](#named-backup-creation) owns the output document. The [M160 panel](#restore-preview-and-result) reads and validates the selected local source before offering supported sections and requiring a separate confirmation.
 - [Format](../../app/src/main/java/com/android/launcher3/DesktopSnapshot.java): without explicit native visual options, both sections retain v1 byte-for-byte. Single-section v2 changes the version word to 0x4d4d4402 and adds one category byte before the v1 flags byte. Only **1** (Home, flags zero) and **2** (Settings, widget bit and pin count zero) are valid. Both retain the existing bounded fixed-width positions, duplicate checks and SHA-256 trailer. No category widening. A legacy settings-only file is 41 bytes. The checksum cannot authenticate a file. Component fingerprints can reveal which apps are pinned.
-- [Apply](../../app/src/main/java/com/android/launcher3/DesktopStore.java): only Home resolves the current profile's individually pinned apps and reads a widget reminder. Still-pinned matches use the existing allocator. With no matches, Home alone shows a notice without an apply action. A widget reminder is shown only for a restorable Home scope. A mixed restore can still apply Settings without planning moves. No import of raw widget IDs, intents, folder contents, credentials or app data. Only Settings reads and writes the eight personalization switches and the [explicit native options](#native-settings-in-a-selective-copy). Compare the selected state again inside the same launcher transaction; settings, flags and eligible pin writes commit or roll back together. Shortcut pool, Home grid and changes outside the selected scope are not overwritten.
+- [Apply](../../app/src/main/java/com/android/launcher3/DesktopStore.java): only Home resolves the current profile's individually pinned apps and reads a widget reminder. Still-pinned matches use the existing allocator. With no matches, Home alone shows a notice without an apply action. A widget reminder is shown only for a restorable Home scope. A mixed restore can still apply Settings without planning moves. No import of raw widget IDs, intents, folder contents, credentials or app data. Only Settings reads and writes the eight personalization switches and the [explicit native options](#native-settings-in-a-selective-copy). Compare the selected state again inside the same launcher transaction; settings, flags and eligible pin writes commit or roll back together. Shortcut pool and changes outside the selected scope are not overwritten. Only an explicit versioned saved Settings grid can change the selected profile; earlier copies or Home-only cannot.
 
 ### Native settings in a selective copy
 
@@ -59,7 +59,7 @@ if its Settings panel is gone. An already-resumed Home is reinflated without
 rebinding the retiring hierarchy. A paused Home defers to its normal resume
 and only the successor loads if the old hierarchy is still stale; if sizing
 already matches, the ordinary scoped reload proceeds instead.
-No source grid, account data, shortcut pool, Notes or role state is read.
+The v5 scalar contract reads no source grid, account data, shortcut pool, Notes or role state.
 
 [Host SQLite controls](../../tests/ci/test_desktop_backup_topology.py) cover an
 edit, capture, restore into a different grid with parked role rows, new edit,
@@ -178,6 +178,33 @@ path and prevents re-labeling as older versions. Actual installed
 M167 animation/labels, retained native Android windows, storage
 across real device process death and paired official 2.7.6 remain
 **NOT_RUN**.
+
+### M163 selected grid in a selective copy
+
+[Provisional] The [original K41 Settings evidence and model transaction](desktop-grid-recovery.md#chosen-m163-grid-in-a-selective-settings-copy-m159m161)
+qualify the actual stored grid ID in a named Settings or Home+Settings copy.
+MMD15 (0x4d4d440f) requires the category Settings or Both and exactly one
+canonical ID 1–6 after the unsigned 16-bit existing option presence mask
+and its values (which may be absent/zero mask). The flags, widget advice,
+positions and digest follow unchanged. Older single-byte and menu masks
+remain byte-identical; selecting Home only drops the grid ID. MMD16
+(0x4d4d4410) contains only a complete MMD15 desktop and MMD3 image. MMD17
+(0x4d4d4411) contains only MMD15 desktop and MMD10 WebP. Neither widens an
+older envelope or changes the private MMD9 Notes boundary. Existing child
+category and canonical byte checks continue to apply. The new maximum
+desktop body grows by exactly one grid-ID byte above the v12 bound.
+
+The M160 review shows the incoming profile and reflow warning, then
+rechecks current compatible native profile/viewport, exact layout and
+topology on the model worker. Geometry migration, rank/item changes,
+eligible Home matches, selected marker and options are one durable
+transaction. Existing unmatched, folder-child, dock, widget and typed-role
+ownership remains local; overflow uses the existing allocator without
+invented default or reseed. A stale or incompatible restore commits none of
+these. The current Home publishes the profile only after that commit and
+recreates if necessary; wallpaper/Notes remain their separately reviewed
+transactions. No target grid is implied by an older copy or an absent
+marker. Installed and paired 2.7.6 remain **NOT_RUN**.
 
 ### Combined managed copies
 

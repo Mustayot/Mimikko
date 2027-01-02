@@ -15,7 +15,7 @@ args = parser.parse_args()
 sdk = args.android_jar.resolve(strict=True)
 
 desktop_names = ("NewBackupForm", "BackupShelfView", "DesktopRestoreRead", "DesktopRestorePanel",
-                 "DesktopRestoreSession", "WallpaperImageFormat", "DesktopSnapshot", "ManagedBackupCopy", "ManagedBackupShelf",
+                 "DesktopRestoreSession", "WallpaperImageFormat", "DesktopSnapshot", "ClassicGridProfile", "ManagedBackupCopy", "ManagedBackupShelf",
                  "ManagedBackupCreate", "LocalBackupRequest", "LocalBackupShelf", "BackupShare")
 planner_names = ("ManagedNotesBackup", "ManagedNotesArchive", "NotebookBackupFiles", "NotebookLockIndex",
                  "NotebookArchive", "Notebook", "FolderIndex", "NoteDocument", "TodoDocument", "Reminder",
@@ -100,6 +100,11 @@ peers = {
             static void apply(Context app,DesktopSnapshot wanted,int id,WallpaperSlotStore.MutationFence fence)
                     throws java.io.IOException{}
         }""",
+    "DesktopGridChange.java": """package com.android.launcher3;
+        final class DesktopGridChange {
+            boolean canReviewRestore(DesktopSnapshot d,DesktopStore.Preview p){return true;}
+            void restore(DesktopSnapshot d,DesktopStore.Preview p,java.util.function.Consumer<DesktopStore.RestoreChange> done){}
+        }""",
     "LauncherModel.java": """package com.android.launcher3;
         final class LauncherModel {
             static android.os.Looper getWorkerLooper(){return null;}
@@ -109,6 +114,7 @@ peers = {
         final class LauncherAppState {
             static LauncherAppState getInstance(android.content.Context app){return null;}
             LauncherModel getModel(){return null;}
+            DesktopGridChange desktopGridChange(){return null;}
         }""",
     "BackupShareProvider.java": """package com.android.launcher3;
         final class BackupShareProvider {

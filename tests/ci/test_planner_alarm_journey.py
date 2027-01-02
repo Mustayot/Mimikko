@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -153,11 +154,14 @@ DOUBLES = {
     "android/os/Bundle.java": "package android.os; public class Bundle {}",
     "android/os/Looper.java": """package android.os;
         public class Looper { public static Looper getMainLooper() { return new Looper(); } }""",
+    "android/os/SystemClock.java": """package android.os; public class SystemClock {
+        public static long uptimeMillis() { return Handler.now; }
+    }""",
     "android/os/Handler.java": """package android.os;
         public class Handler {
             private static final java.util.ArrayDeque<Runnable> QUEUE = new java.util.ArrayDeque<>();
             public Handler(Looper looper) {}
-            private static long now;
+            static long now;
             private static final java.util.LinkedHashMap<Runnable,Long> delayed = new java.util.LinkedHashMap<>();
             public void post(Runnable task) { QUEUE.add(task); }
             public void postDelayed(Runnable task, long ms) { delayed.put(task, now + ms); }
@@ -175,11 +179,16 @@ DOUBLES = {
         public class Activity extends android.content.Context {
             private boolean finishing;
             public boolean focused = true, destroyed;
+            public int focusReadsBeforeLoss = -1;
             public android.view.LayoutInflater getLayoutInflater() {return new android.view.LayoutInflater();}
             public android.content.res.Resources getResources() {return new android.content.res.Resources();}
             public boolean isFinishing() {return finishing;}
             public boolean isDestroyed() {return destroyed;}
-            public boolean hasWindowFocus() {return focused;}
+            public boolean hasWindowFocus() {
+                if (focusReadsBeforeLoss == 0) { focusReadsBeforeLoss = -1; focused = false; }
+                else if (focusReadsBeforeLoss > 0) focusReadsBeforeLoss--;
+                return focused;
+            }
             public void finish() {finishing = true;}
         }""",
     "android/app/Application.java": """package android.app;
@@ -326,4 +335,36 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
             self.assertIn("Restored notification: starts=1 picks=1 writes=0", run.stdout)
             self.assertIn("Notification recreation: original voice ownership and regular controls", run.stdout)
             self.assertIn("Active reminder journey:", run.stdout)
+            self.assertIn("M222 creation deadline: repeated pause, stale recheck, manual race and refusal passed", run.stdout)
+            witness = re.search(r"^M222_SQL ((?:\d+ ?){9})$", run.stdout, re.M)
+            self.assertIsNotNone(witness, run.stdout)
+            identity, version, due, week, delayed_version, delay, claimed_version, claimed_due, claimed_delay = map(
+                int, witness[1].split())
+            schema = re.search(r'db\.execSQL\(("CREATE TABLE entries .*?)\);', planner, re.S)[1]
+            create = "".join(re.findall(r'"([^"]*)"', schema))
+            predicate = re.search(r'db\.update\("entries", row, "([^"]+)", key\(old\)\)', planner)[1]
+            self.assertEqual(predicate, "id=? AND version=?")
+            # Production transition values from the real host AlarmAction/Planner.act
+            # above, persisted through the maintained exact-generation SQLite predicate.
+            # No Android scheduling or actual Planner SQLite JNI is simulated as passed.
+            db_path = root / "deadline-witness.sqlite"
+            update = ("UPDATE entries SET version=?,due=?,snooze_until=?,alert_open=?,state=? WHERE "
+                      + predicate)
+            with sqlite3.connect(db_path) as db:
+                db.execute(create)
+                db.execute("INSERT INTO entries(id,version,kind,body,due,state,template,week,alert_open) "
+                           "VALUES(?,?,?,?,?,?,?,?,?)",
+                           (identity,version,"EVENT","synthetic",due,"REQUESTED","BREAKFAST",week,1))
+                receipt = (delayed_version,due,delay,0,"REQUESTED",identity,version)
+                self.assertEqual(db.execute(update, receipt).rowcount, 1)
+                self.assertEqual(db.execute(update, receipt).rowcount, 0)
+            with sqlite3.connect(db_path) as db:
+                self.assertEqual(db.execute("SELECT version,due,snooze_until,alert_open FROM entries").fetchone(),
+                                 (delayed_version,due,delay,0))
+                claim = (claimed_version,claimed_due,claimed_delay,1,"WAITING",identity,delayed_version)
+                self.assertEqual(db.execute(update, claim).rowcount, 1)
+                self.assertEqual(db.execute(update, claim).rowcount, 0)
+                self.assertEqual(db.execute("SELECT version,due,snooze_until,alert_open FROM entries").fetchone(),
+                                 (claimed_version,due,0,1))
+
             print(run.stdout.strip())

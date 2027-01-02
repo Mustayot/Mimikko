@@ -100,6 +100,30 @@ final class ManagedNotesEnvelopeProbe {
         byte[] big = new byte[2 * 1024 * 1024 + 1];
         reject(() -> DesktopSnapshot.wallpaper(big));
     }
+    static void gridCopies(ManagedNotesArchive notes) throws Exception {
+        DesktopSnapshot jpeg=DesktopSnapshot.wallpaper(new byte[]{-1,-40,17,18,-1,-39});
+        DesktopSnapshot webp=DesktopSnapshot.wallpaper(java.util.Base64.getDecoder().decode(WEBP[0]));
+        for(int id=1;id<=6;id++) for(DesktopSnapshot image:new DesktopSnapshot[]{jpeg,webp}){
+            DesktopSnapshot desktop=new DesktopSnapshot(5,false,DesktopSnapshot.Options.EMPTY
+                    .with(32,1).with(128,0).with(256,2).with(512,0),id);
+            desktop.add(new DesktopSnapshot.Spot("synthetic/Main",1,2,3));
+            DesktopSnapshot combined=DesktopSnapshot.combine(desktop,image);
+            byte[] wire=combined.encode();
+            check(ByteBuffer.wrap(wire).getInt()==(image==jpeg?0x4d4d4410:0x4d4d4411));
+            ManagedBackupCopy all=new ManagedBackupCopy(combined,notes);
+            for(int mask=1;mask<=15;mask++){
+                ManagedBackupCopy part=all.select(mask);
+                ManagedBackupCopy reopened=read(part.encode());
+                check(Arrays.equals(part.encode(),reopened.encode()));
+                check(reopened.desktop==null||(reopened.desktop.gridId==((mask&2)==0?0:id)));
+                check(ManagedBackupCopy.declaredSections(new ByteArrayInputStream(part.encode()),part.encode().length)==mask);
+            }
+            for(int invalid:new int[]{11,13,14,(image==jpeg?17:16)}){
+                byte[] mutated=Arrays.copyOf(wire,wire.length-32);mutated[3]=(byte)invalid;
+                reject(()->read(packet(mutated)));
+            }
+        }
+    }
     public static void main(String[] args) throws Exception {
         byte[] notesWire = ManagedNotesFixture.wire();
         ManagedNotesArchive notes = ManagedNotesArchive.decode(notesWire);
@@ -107,6 +131,7 @@ final class ManagedNotesEnvelopeProbe {
         check(Arrays.equals(notesWire, notes.encode()));
 
         webp(notes);
+        gridCopies(notes);
         DesktopSnapshot home = new DesktopSnapshot(135, true,
                 DesktopSnapshot.Options.EMPTY.with(1, 100).with(32, 1));
         home.add(new DesktopSnapshot.Spot("synthetic/Only", 2, 1, 3));

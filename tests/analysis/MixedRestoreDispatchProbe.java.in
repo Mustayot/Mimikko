@@ -151,6 +151,20 @@ final class MixedRestoreDispatchProbe extends Context {
                     ?DesktopRestoreSession.Step.OPTIONS:DesktopRestoreSession.Step.PARTIAL));
             DesktopStore.fail=false;DesktopWallpaperBackup.fail=false;
         }
+        // Exact M160 Activity methods dispatch a grid-bearing Settings copy through
+        // the model/grid coordinator, not the ordinary scalar-only apply path.
+        DesktopStore.change=DesktopStore.RestoreChange.REINFLATE;
+        DesktopGridChange.reviews=DesktopGridChange.restores=0;
+        LauncherModel.reloads=LauncherModel.reinflations=0;
+        MixedRestoreDispatchProbe gridRunner=new MixedRestoreDispatchProbe();
+        DesktopRestoreSession gridState=gridRunner.restorePanel.state;
+        gridState.loaded(new DesktopSnapshot(0,false,DesktopSnapshot.Options.EMPTY,2).select(2));
+        DesktopRestoreSession.Plan gridPlan=gridState.review();
+        check(gridPlan!=null);
+        gridRunner.reviewRestore(gridPlan);drain(model);drain(ui);
+        check(DesktopGridChange.reviews==1&&gridState.authorize()==gridPlan);
+        gridRunner.applyRestore(gridPlan);drain(model);drain(ui);
+        check(DesktopGridChange.restores==1&&LauncherModel.reloads==1&&LauncherModel.reinflations==1);
         System.out.println("seven scoped writes; cancel, database refusal and two focus-loss boundaries passed");
         System.out.println("eight private Notes masks, exact review barrier, single dispatch, ordered commits and partial failures passed");
     }
@@ -176,6 +190,25 @@ class LauncherModel {
 class LauncherAppState {
     static LauncherAppState getInstance(Context context) { return new LauncherAppState(); }
     LauncherModel getModel() { return new LauncherModel(); }
+    DesktopGridChange desktopGridChange() { return new DesktopGridChange(); }
+}
+class DesktopGridChange {
+    static int reviews,restores;
+    boolean canReviewRestore(DesktopSnapshot d,DesktopStore.Preview p){reviews++;return true;}
+    void restore(DesktopSnapshot selected,DesktopStore.Preview prior,java.util.function.Consumer<DesktopStore.RestoreChange> done){
+        restores++;
+        MixedRestoreDispatchProbe.model.add(()->{
+            DesktopStore.RestoreChange receipt;
+            try {receipt=new DesktopStore(new Context()).apply(selected,prior);}
+            catch(IOException failure){receipt=null;}
+            DesktopStore.RestoreChange result=receipt;
+            MixedRestoreDispatchProbe.ui.add(()->{
+                if(result!=null&&result!=DesktopStore.RestoreChange.NO_CHANGE)
+                    new LauncherModel().reloadAfterDesktopRestore(result==DesktopStore.RestoreChange.REINFLATE);
+                done.accept(result);
+            });
+        });
+    }
 }
 class View {
     interface OnAttachStateChangeListener { void onViewAttachedToWindow(View v); void onViewDetachedFromWindow(View v); }

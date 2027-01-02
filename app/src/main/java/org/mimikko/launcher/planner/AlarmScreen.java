@@ -3,6 +3,7 @@ package org.mimikko.launcher.planner;
 import android.app.Activity;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -32,9 +33,10 @@ final class AlarmScreen {
     private final Button clear;
     private static final long UNANSWERED_MS = 120_000L;
     private final boolean delivered;
+    private final long unansweredDeadline;
     private final boolean companionOpening;
     private Runnable unanswered;
-    private boolean attemptedDelay;
+    private boolean timeoutRetired;
     private boolean visible;
     private boolean busy;
     private boolean resolved;
@@ -54,6 +56,9 @@ final class AlarmScreen {
     AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target,
             boolean delivered, boolean freshOpening, Executor worker) {
         this.delivered = delivered;
+        // AlarmScreenActivity schedules its one auto-finish on creation (not onResume).
+        // Keep the same monotonic deadline through cover/pause of this live visit.
+        unansweredDeadline = delivered ? SystemClock.uptimeMillis() + UNANSWERED_MS : 0;
         companionOpening = delivered && freshOpening;
         this.owner = owner;
         this.journal = journal;
@@ -159,20 +164,60 @@ final class AlarmScreen {
         unanswered = null;
     }
 
+    private boolean eligibleForUnanswered() {
+        return delivered && target != null && !timeoutRetired && windowFocused && ownsWindow()
+                && !busy && !resolved && entry != null;
+    }
+
     private void armUnanswered() {
-        if (!delivered || unanswered != null || attemptedDelay || !windowFocused || !ownsWindow()
-                || busy || resolved || entry == null) return;
+        if (unanswered != null || !eligibleForUnanswered()) return;
         unanswered = new Runnable() {
+            private boolean reading;
+
             @Override public void run() {
-                if (this != unanswered) return;
-                unanswered = null;
-                if (!windowFocused || !ownsWindow() || busy || resolved || entry == null) return;
-                attemptedDelay = true;
-                // act() compares the immutable occurrence inside the journal, even if it changed meanwhile.
-                submit(AlarmAction.SNOOZE);
+                if (this != unanswered || reading) return;
+                if (!eligibleForUnanswered()) {
+                    unanswered = null;
+                    return;
+                }
+                long remaining = unansweredDeadline - SystemClock.uptimeMillis();
+                if (remaining > 0) {
+                    main.postDelayed(this, remaining);
+                    return;
+                }
+                // The deadline can expire while a harmless cover hides this screen.
+                // Read the exact still-open occurrence before issuing any new command.
+                // Keep this token owned until the worker's result is admitted; losing
+                // focus, pausing, manual actions and status retirement revoke it.
+                reading = true;
+                worker.execute(() -> {
+                    Reminder current = null;
+                    boolean failed = false;
+                    try {
+                        current = target.find(journal.entries());
+                    } catch (RuntimeException unavailable) {
+                        failed = true;
+                    }
+                    Reminder checked = current;
+                    boolean error = failed;
+                    main.post(() -> {
+                        if (unanswered != this) return;
+                        unanswered = null;
+                        if (!eligibleForUnanswered()) return;
+                        if (checked == null) {
+                            timeoutRetired = true;
+                            showStatus(error ? R.string.plan_error : R.string.alarm_alert_unavailable);
+                            return;
+                        }
+                        // act() still compares the immutable occurrence inside the
+                        // journal, including edits between the fresh read and commit.
+                        // Retire the deadline only in submit after its final focus gate.
+                        submit(AlarmAction.SNOOZE);
+                    });
+                });
             }
         };
-        main.postDelayed(unanswered, UNANSWERED_MS);
+        main.postDelayed(unanswered, Math.max(0L, unansweredDeadline - SystemClock.uptimeMillis()));
     }
 
     private void offerSignal() {
@@ -258,6 +303,9 @@ final class AlarmScreen {
 
     private void submit(AlarmAction action) {
         if (!ownsWindow() || entry == null || busy || resolved) return;
+        // A qualified explicit answer also retires this visit's automatic Delay,
+        // even if committing that answer subsequently fails.
+        timeoutRetired = true;
         cancelUnanswered();
         busy = true;
         stopSignals();

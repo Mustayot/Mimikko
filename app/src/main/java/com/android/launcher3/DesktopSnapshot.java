@@ -44,13 +44,17 @@ final class DesktopSnapshot {
     private static final int MENU_SETTINGS = 0x4d4d440c;
     private static final int MIXED_WITH_MENU = 0x4d4d440d;
     private static final int WEBP_WITH_MENU = 0x4d4d440e;
+    private static final int GRID_SETTINGS = 0x4d4d440f;
+    private static final int MIXED_WITH_GRID = 0x4d4d4410;
+    private static final int WEBP_WITH_GRID = 0x4d4d4411;
     private static final int IMAGE_FILE = 0x4d4d4403;
     private static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final int FULL = 0x4d4d4401;
     private static final int PARTIAL = 0x4d4d4402;
     private static final int DIGEST = 32;
     private static final int LEGACY_MAX_BYTES = 17 + LIMIT * (DIGEST + 3) + DIGEST;
-    private static final int MAX_BYTES = 21 + LIMIT * (DIGEST + 3) + DIGEST;
+    private static final int MENU_MAX_BYTES = 21 + LIMIT * (DIGEST + 3) + DIGEST;
+    private static final int MAX_BYTES = 22 + LIMIT * (DIGEST + 3) + DIGEST;
     static final int MAX_DESKTOP_COPY = 12 + MAX_BYTES + 8 + MAX_IMAGE + 2 * DIGEST;
 
     /** Fixed wire bits; absent means leave the destination alone, not reset to a default. */
@@ -113,6 +117,8 @@ final class DesktopSnapshot {
     final int sections;
     final Options options;
     final int flags;
+    // Zero means absent, not the original default choice. The six wire IDs are fixed.
+    final int gridId;
     final boolean needsWidgets;
     private byte[] wallpaper;
     final Map<String, Spot> spots = new LinkedHashMap<>();
@@ -122,10 +128,22 @@ final class DesktopSnapshot {
     }
 
     DesktopSnapshot(int flags, boolean needsWidgets, Options options) {
-        this(BOTH, flags, needsWidgets, options);
+        this(BOTH, flags, needsWidgets, options, 0);
+    }
+
+    DesktopSnapshot(int flags, boolean needsWidgets, Options options, int gridId) {
+        this(BOTH, flags, needsWidgets, options, gridId);
     }
 
     private DesktopSnapshot(int sections, int flags, boolean needsWidgets, Options options) {
+        this(sections, flags, needsWidgets, options, 0);
+    }
+
+    private DesktopSnapshot(int sections, int flags, boolean needsWidgets, Options options, int gridId) {
+        if (gridId < 0 || gridId > 6 || (gridId != 0 && (sections & SETTINGS) == 0)) {
+            throw new IllegalArgumentException("Invalid selected desktop grid");
+        }
+        this.gridId = gridId;
         this.options = options;
         this.sections = sections;
         this.flags = flags;
@@ -158,7 +176,8 @@ final class DesktopSnapshot {
         if (selected == sections) return this;
         boolean home = (selected & HOME) != 0;
         DesktopSnapshot subset = new DesktopSnapshot(selected, (selected & SETTINGS) != 0 ? flags : 0,
-                home && needsWidgets, (selected & SETTINGS) != 0 ? options : Options.EMPTY);
+                home && needsWidgets, (selected & SETTINGS) != 0 ? options : Options.EMPTY,
+                (selected & SETTINGS) != 0 ? gridId : 0);
         if (home) subset.spots.putAll(spots);
         if ((selected & WALLPAPER) != 0) subset.wallpaper = wallpaper;
         return subset;
@@ -169,7 +188,7 @@ final class DesktopSnapshot {
             throw new IOException("Invalid managed categories");
         }
         DesktopSnapshot result = new DesktopSnapshot(desktop.sections | WALLPAPER,
-                desktop.flags, desktop.needsWidgets, desktop.options);
+                desktop.flags, desktop.needsWidgets, desktop.options, desktop.gridId);
         result.spots.putAll(desktop.spots);
         result.wallpaper = image.wallpaper;
         return result;
@@ -194,7 +213,8 @@ final class DesktopSnapshot {
             byte[] desktop = select(sections & BOTH).encode();
             byte[] image = select(WALLPAPER).encode();
             boolean webp = ByteBuffer.wrap(image).getInt() == WEBP_IMAGE;
-            int envelope = (options.mask & Options.MENU) != 0
+            int envelope = gridId != 0 ? (webp ? WEBP_WITH_GRID : MIXED_WITH_GRID)
+                    : (options.mask & Options.MENU) != 0
                     ? (webp ? WEBP_WITH_MENU : MIXED_WITH_MENU)
                     : webp ? WEBP_MIXED : (options.mask & Options.LAB) != 0 ? MIXED_WITH_LAB
                     : options.mask != 0 ? MIXED_WITH_OPTIONS : MANAGED_MIXED;
@@ -210,18 +230,19 @@ final class DesktopSnapshot {
         if (flags < 0 || flags > 255 || spots.size() > LIMIT || (!includes(HOME) && !spots.isEmpty())) {
             throw new IOException("Invalid snapshot");
         }
-        int signature = (options.mask & Options.MENU) != 0 ? MENU_SETTINGS
+        int signature = gridId != 0 ? GRID_SETTINGS : (options.mask & Options.MENU) != 0 ? MENU_SETTINGS
                 : (options.mask & Options.LAB) != 0 ? LAB_SETTINGS
                 : options.mask != 0 ? PRESENT_SETTINGS : sections == BOTH ? FULL : PARTIAL;
         out.writeInt(signature);
-        if (options.mask != 0 || sections != BOTH) out.writeByte(sections);
-        if (options.mask != 0) {
-            if (signature == MENU_SETTINGS) out.writeShort(options.mask);
+        if (gridId != 0 || options.mask != 0 || sections != BOTH) out.writeByte(sections);
+        if (gridId != 0 || options.mask != 0) {
+            if (signature == MENU_SETTINGS || signature == GRID_SETTINGS) out.writeShort(options.mask);
             else out.writeByte(options.mask);
             for (int bit = 1; bit <= Options.LAST; bit <<= 1) {
                 if ((options.mask & bit) != 0) out.writeByte(options.value(bit, 0));
             }
         }
+        if (signature == GRID_SETTINGS) out.writeByte(gridId);
         out.writeByte(flags);
         out.writeBoolean(needsWidgets);
         out.writeShort(spots.size());
@@ -250,12 +271,13 @@ final class DesktopSnapshot {
             signature = in.readInt();
             if (!matchesEnvelope(envelope, signature)) return 0;
         }
-        if (size < 8 + DIGEST || size > (signature == MENU_SETTINGS
-                ? MAX_BYTES : LEGACY_MAX_BYTES)) return 0;
+        if (size < 8 + DIGEST || size > (signature == GRID_SETTINGS ? MAX_BYTES : signature == MENU_SETTINGS
+                ? MENU_MAX_BYTES : LEGACY_MAX_BYTES)) return 0;
         if (signature == FULL) return BOTH | extra;
-        if (signature == PRESENT_SETTINGS || signature == LAB_SETTINGS || signature == MENU_SETTINGS) {
+        if (signature == PRESENT_SETTINGS || signature == LAB_SETTINGS || signature == MENU_SETTINGS
+                || signature == GRID_SETTINGS) {
             int desktop = in.readUnsignedByte();
-            return (desktop == BOTH || desktop == SETTINGS) && size >= (signature == MENU_SETTINGS ? 12 : 11) + DIGEST ? desktop | extra : 0;
+            return (desktop == BOTH || desktop == SETTINGS) && size >= (signature == GRID_SETTINGS || signature == MENU_SETTINGS ? 12 : 11) + DIGEST ? desktop | extra : 0;
         }
         if (signature != PARTIAL) return 0;
         int desktop = in.readUnsignedByte();
@@ -287,13 +309,16 @@ final class DesktopSnapshot {
         int version = in.readInt();
         int sections = BOTH;
         Options options = Options.EMPTY;
-        if (version == PRESENT_SETTINGS || version == LAB_SETTINGS || version == MENU_SETTINGS) {
+        int gridId = 0;
+        if (version == PRESENT_SETTINGS || version == LAB_SETTINGS || version == MENU_SETTINGS
+                || version == GRID_SETTINGS) {
             sections = in.readUnsignedByte();
-            int mask = version == MENU_SETTINGS ? in.readUnsignedShort() : in.readUnsignedByte();
+            int mask = version == MENU_SETTINGS || version == GRID_SETTINGS ? in.readUnsignedShort() : in.readUnsignedByte();
             int canonical = (mask & Options.MENU) != 0 ? MENU_SETTINGS
                     : (mask & Options.LAB) != 0 ? LAB_SETTINGS : PRESENT_SETTINGS;
-            if ((sections != BOTH && sections != SETTINGS) || mask == 0
-                    || (mask & ~Options.ALL) != 0 || version != canonical) {
+            if ((sections != BOTH && sections != SETTINGS)
+                    || (mask & ~Options.ALL) != 0
+                    || (version != GRID_SETTINGS && (mask == 0 || version != canonical))) {
                 throw new IOException("Invalid extended settings scope");
             }
             try {
@@ -302,6 +327,10 @@ final class DesktopSnapshot {
                 }
             } catch (IllegalArgumentException malformed) {
                 throw new IOException("Invalid extended setting", malformed);
+            }
+            if (version == GRID_SETTINGS) {
+                gridId = in.readUnsignedByte();
+                if (gridId < 1 || gridId > 6) throw new IOException("Invalid selected desktop grid");
             }
         } else if (version == PARTIAL) {
             sections = in.readUnsignedByte();
@@ -318,7 +347,7 @@ final class DesktopSnapshot {
         if ((sections == HOME && flags != 0) || (sections == SETTINGS && (entries != 0 || widgets != 0))) {
             throw new IOException("Unexpected section");
         }
-        DesktopSnapshot result = new DesktopSnapshot(sections, flags, widgets == 1, options);
+        DesktopSnapshot result = new DesktopSnapshot(sections, flags, widgets == 1, options, gridId);
         for (int i = 0; i < entries; i++) {
             byte[] digest = new byte[DIGEST];
             in.readFully(digest);
@@ -328,10 +357,12 @@ final class DesktopSnapshot {
     }
 
     private static boolean isMixed(int version) {
-        return version == MIXED_WITH_MENU || version == WEBP_WITH_MENU || version == WEBP_MIXED || version == MANAGED_MIXED || version == MIXED_WITH_OPTIONS || version == MIXED_WITH_LAB;
+        return version == MIXED_WITH_GRID || version == WEBP_WITH_GRID
+                || version == MIXED_WITH_MENU || version == WEBP_WITH_MENU || version == WEBP_MIXED || version == MANAGED_MIXED || version == MIXED_WITH_OPTIONS || version == MIXED_WITH_LAB;
     }
 
     private static boolean matchesEnvelope(int envelope, int desktop) {
+        if (envelope == MIXED_WITH_GRID || envelope == WEBP_WITH_GRID) return desktop == GRID_SETTINGS;
         if (envelope == MIXED_WITH_MENU || envelope == WEBP_WITH_MENU) return desktop == MENU_SETTINGS;
         if (envelope == WEBP_MIXED) return desktop == FULL || desktop == PARTIAL
                 || desktop == LAB_SETTINGS || desktop == PRESENT_SETTINGS;
@@ -356,7 +387,7 @@ final class DesktopSnapshot {
         readExact(source, checksum);
         int version = ByteBuffer.wrap(desktop).getInt();
         if (!matchesEnvelope(envelope, version)
-                || ByteBuffer.wrap(image).getInt() != ((envelope == WEBP_MIXED || envelope == WEBP_WITH_MENU) ? WEBP_IMAGE : IMAGE_FILE)
+                || ByteBuffer.wrap(image).getInt() != ((envelope == WEBP_MIXED || envelope == WEBP_WITH_MENU || envelope == WEBP_WITH_GRID) ? WEBP_IMAGE : IMAGE_FILE)
                 || source.read() != -1 || !Arrays.equals(checksum, hash(mixedBody(envelope, desktop, image)))) {
             throw new IOException("Invalid mixed backup");
         }

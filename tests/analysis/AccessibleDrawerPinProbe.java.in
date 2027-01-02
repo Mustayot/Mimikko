@@ -3,6 +3,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.concurrent.Executor;
 
 final class AccessibleDrawerPinProbe {
     static final int ADD_TO_WORKSPACE = 1;
@@ -10,6 +13,7 @@ final class AccessibleDrawerPinProbe {
     static final class HomePages { static final long COMPANION = 0; }
     static final class LauncherSettings {
         static final class Favorites {
+            static final int ITEM_TYPE_APPLICATION=0;
             static final int CONTAINER_DESKTOP = -100;
             static final int ITEM_TYPE_APPWIDGET = 4;
         }
@@ -19,26 +23,61 @@ final class AccessibleDrawerPinProbe {
     }
     static final class Log {
         static void wtf(String tag, String message) { throw new AssertionError(message); }
+        static void e(String tag,String message){throw new AssertionError(message);}
     }
     static class ItemInfo {
-        int spanX = 1, spanY = 1, itemType;
+        int spanX = 1, spanY = 1, itemType, cellX, cellY;
+        long id=-1, container=-1, screenId=-1;
+        Object user = "owner";
+        String component;
+        String getTargetComponent(){return component;}
+        void onAddToDatabase(ContentWriter writer){writer.item=this;}
     }
     static final class AppInfo extends ItemInfo {
         final String target;
-        AppInfo(String target) { this.target = target; }
+        final String componentName;
+        AppInfo(String target) { this.target = target; component=componentName=target; }
         ShortcutInfo makeShortcut() { return new ShortcutInfo(target); }
     }
     static final class ShortcutInfo extends ItemInfo {
         final String target;
-        ShortcutInfo(String target) { this.target = target; }
+        ShortcutInfo(String target) { this.target = target; component=target; }
     }
     static final class PendingAddItemInfo extends ItemInfo {}
-    static final class View {
+    static class View implements android.view.ViewParent {
+        static final int VISIBLE=0, INVISIBLE=4;
         Object tag;
-        boolean attached = true;
+        boolean attached=true, shown=true, focus=true;
+        int visibility=VISIBLE;
+        android.view.ViewParent parent;
         View(Object tag) { this.tag = tag; }
         Object getTag() { return tag; }
         boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown && visibility==VISIBLE; }
+        boolean hasWindowFocus(){return focus;}
+        public android.view.ViewParent getParent(){return parent;}
+        void setVisibility(int value){visibility=value;}
+        int getVisibility(){return visibility;}
+        void requestFocus(){}
+        void requestFocusFromTouch(){}
+        void sendAccessibilityEvent(int event){}
+    }
+    static final class LogNative {}
+    static final class AccessibilityEvent{static final int TYPE_WINDOW_STATE_CHANGED=32;}
+    static final class DeviceProfile{}
+    static final class DrawerBatchAdd{boolean selecting;boolean active(){return selecting;}void dismiss(){selecting=false;}}
+    static final class Touch{void cancel(){}}
+    static final class WorkspaceMenu{final Touch touch=new Touch();final DrawerBatchAdd batch=new DrawerBatchAdd();DrawerBatchAdd drawerBatchAdd(){return batch;}}
+    static final class Window{View getDecorView(){return new View(null);}}
+    static final class AbstractFloatingView{static Object getTopOpenView(Launcher l){return l.modal?l:null;}static void closeAllOpenViews(Launcher l){l.modal=false;}}
+    static final class Callback{void onWindowFocusChanged(boolean focus){}}
+    static class BaseActivity{public void onWindowFocusChanged(boolean focus){}}
+    static final class Handler {
+        final Deque<Runnable> queued=new ArrayDeque<>();
+        boolean accepts=true;
+        boolean post(Runnable work){if(!accepts)return false;queued.add(work);return true;}
+        void removeCallbacks(Runnable work){queued.remove(work);}
+        void drain(){while(!queued.isEmpty())queued.remove().run();}
     }
     static final class CellLayout {
         final Workspace parent;
@@ -61,23 +100,38 @@ final class AccessibleDrawerPinProbe {
             return false;
         }
     }
-    static final class Workspace {
-        enum State { NORMAL }
+    static final class Workspace extends View {
+        enum State { NORMAL, NORMAL_HIDDEN, SPRING_LOADED, OVERVIEW }
+        State state=State.NORMAL_HIDDEN;
+        boolean switching,touch,transition;
         int current = 1, appended, snapped = -1;
-        final ArrayList<Long> ids = new ArrayList<>(List.of(11L, 22L));
+        final ArrayList<Long> ids = new ArrayList<>(Arrays.asList(11L, 22L));
         final Map<Long, CellLayout> pages = new HashMap<>();
-        Workspace() { for (long id : ids) pages.put(id, new CellLayout(this)); }
-        boolean alreadyPinned(ItemInfo item) {
-            return item instanceof AppInfo && pages.values().stream()
-                    .anyMatch(layout -> Arrays.asList(layout.cells).contains(((AppInfo) item).target));
+        final Map<String,ShortcutInfo> placed=new HashMap<>();
+        static final boolean MAP_RECURSE=true;
+        interface Operator { boolean apply(ItemInfo item, View child); }
+        Workspace() { super(null); for (long id : ids) pages.put(id, new CellLayout(this)); }
+        void mapOverItems(boolean recurse,Operator operator) {
+            for(long page:ids)for(int i=0;i<pages.get(page).cells.length;i++){
+                String target=pages.get(page).cells[i];
+                if(target==null)continue;
+                ShortcutInfo row=placed.get(page+":"+i);
+                if(row==null){row=new ShortcutInfo(target);row.id=10000+page*10+i;}
+                if(operator.apply(row,null))return;
+            }
         }
+$PIN_IDS
+        boolean isTouchActive(){return touch;}
+        boolean isSwitchingState(){return switching;}
+        boolean isPageInTransition(){return transition;}
+        void requestDisallowInterceptTouchEvent(boolean b){}
         ArrayList<Long> getScreenOrder() { return ids; }
         long getScreenIdForPageIndex(int i) { return i >= 0 && i < ids.size() ? ids.get(i) : -1; }
         Object getPageAt(int i) { return getScreenWithId(getScreenIdForPageIndex(i)); }
         Object getChildAt(int i) { return getPageAt(i); }
         int getCurrentPage() { return current; }
         int getNextPage() { return current; }
-        State getState() { return State.NORMAL; }
+        State getState() { return state; }
         boolean hasCustomContent() { return false; }
         void addExtraEmptyScreen() { }
         long commitExtraEmptyScreen() {
@@ -91,42 +145,175 @@ final class AccessibleDrawerPinProbe {
         int getPageIndexForScreenId(long screen) { return ids.indexOf(screen); }
         void snapToPage(int p) { snapped = p; }
     }
-    static final class Launcher {
-        Workspace workspace = new Workspace();
+    static final class Launcher extends BaseActivity {
+        enum State{WORKSPACE,APPS,WIDGETS,APPS_SPRING_LOADED,WIDGETS_SPRING_LOADED}
+        State mState=State.APPS;
+        Workspace mWorkspace=new Workspace(), workspace=mWorkspace;
         CellLayout companion;
+        final Handler mHandler=new Handler();
+        final WorkspaceMenu mWorkspaceMenu=new WorkspaceMenu();
+        final Controller mAllAppsController=new Controller();
+        final Transition mStateTransitionAnimation=new Transition(this);
+        final DragController mDragController=new DragController();
+        final AccessibilityOwner mAccessibilityDelegate=new AccessibilityOwner();
+        final View mAppsView=new View(null),mAllAppsButton=new View(null),mOverviewPanel=new View(null);
+        DeviceProfile profile=new DeviceProfile();
+        Callback mLauncherCallbacks;
+        Runnable mExitSpringLoadedModeRunnable,mAccessibleDrawerReturn,returnToHome;
+        boolean destroyed,locked,modal,mHomeResumed=true,mHasFocus=true,mPaused,visible=true;
+        long revision=1;
+        int written,overwritten,bound,pending;
+        final ModelWriter writer=new ModelWriter(this);
+        View host(AppInfo app){View v=new View(app);v.parent=mAppsView;return v;}
         boolean ownsCompanionDesktopCell(CellLayout page) {
             return page != null && page == companion && page == workspace.getScreenWithId(0)
                     && page.isAttachedToWindow();
         }
-        Runnable returnToHome;
-        boolean destroyed, locked, apps = true;
-        int written, overwritten, bound, pending;
-        Workspace getWorkspace() { return workspace; }
-        boolean isFinishing() { return destroyed; }
-        boolean isDestroyed() { return destroyed; }
-        boolean isWorkspaceLocked() { return locked; }
-        boolean isAppsViewVisible() { return apps; }
-        DragController getDragController() { return new DragController(); }
-        boolean showWorkspace(boolean animate, Runnable completion) {
-            returnToHome = completion;
-            apps = false;
-            return true;
-        }
-        Launcher getModelWriter() { return this; }
-        void addItemToDatabase(ShortcutInfo info, int container, long id, int x, int y) {
-            written++;
-            check(container == -100, "placement did not use the native desktop container");
-            CellLayout page = workspace.getScreenWithId(id);
-            if (page == null || !page.isRegionVacant(x, y, 1, 1)) {
-                overwritten++;
-                return;
+        long explicitDrawerRevision(){return revision;}
+        boolean ownsExplicitDrawerApp(AppInfo app,long captured){return visible && mHomeResumed && captured==revision;}
+        DrawerBatchAdd drawerBatchAdd(){return mWorkspaceMenu.batch;}
+        DeviceProfile getDeviceProfile(){return profile;}
+        Workspace getWorkspace(){return mWorkspace;}
+        boolean isFinishing(){return destroyed;}
+        boolean isDestroyed(){return destroyed;}
+        boolean isWorkspaceLocked(){return locked;}
+        boolean isAppsViewVisible(){return mState==State.APPS;}
+        DragController getDragController(){return mDragController;}
+        Window getWindow(){return new Window();}
+        void updateSoftInputMode(){}
+        void markAppsViewShown(){}
+        void tryAndUpdatePredictedApps(){}
+        void cancelCompanionWorkspaceTouch(){}
+        void revokeWeeklyWallpaperVisit(){}
+        void cancelNotesDrawerTouch(){}
+        void updateOverviewHomePage(){}
+        void interruptOverviewPageDrop(){}
+        void maybeOfferHomeRoleReminder(){}
+        void openDrawer(){showAppsView(true,false);mStateTransitionAnimation.finishOpen();}
+        ModelWriter getModelWriter(){return writer;}
+        void bindItems(List<ItemInfo> list, boolean animate) {
+            for(ItemInfo raw:list){
+                ShortcutInfo info=(ShortcutInfo)raw;
+                CellLayout page=workspace.getScreenWithId(info.screenId);
+                if(page==null||!page.isRegionVacant(info.cellX,info.cellY,1,1)){overwritten++;continue;}
+                page.cells[info.cellX]=info.target;
+                workspace.placed.put(info.screenId+":"+info.cellX,info);
+                bound++;
             }
-            page.cells[x] = info.target;
         }
-        void bindItems(List<ItemInfo> list, boolean animate) { bound += list.size(); }
-        void addPendingItem(PendingAddItemInfo item, int container, long screen, int[] at, int x, int y) {
-            pending++;
+        void addPendingItem(PendingAddItemInfo item,int container,long screen,int[] at,int x,int y){pending++;}
+$LAUNCHER
+    }
+    static final class AccessibilityOwner{boolean isInAccessibleDrag(){return false;}}
+    static final class Controller {
+        boolean transitioning;
+        float progress=0f;
+        boolean isTransitioning(){return transitioning;}
+        float getProgress(){return progress;}
+        void requestClassicReturn(boolean requested){}
+    }
+    static final class Animator {}
+    static class AnimatorListenerAdapter {
+        public void onAnimationCancel(Animator anim){}
+        public void onAnimationEnd(Animator anim){}
+    }
+    static final class Transition {
+        static final int PULLUP=1;
+        final Launcher mLauncher;
+        final Controller mAllAppsController;
+        Animator mCurrentAnimation;
+        AnimatorListenerAdapter listener;
+        final class PrivateTransitionCallbacks {void onTransitionComplete(){}}
+        Transition(Launcher l){mLauncher=l;mAllAppsController=l.mAllAppsController;}
+        void cleanupAnimation(){mCurrentAnimation=null;}
+$TRANSITION
+        void startAnimationToWorkspaceFromAllApps(Workspace.State from,Workspace.State to,boolean animated,int type,Runnable callback){
+            cancel();
+            final Runnable onCompleteRunnable=callback;
+            final PrivateTransitionCallbacks pCb=new PrivateTransitionCallbacks();
+            final Animator anim=new Animator();
+            final AnimatorListenerAdapter nativeReturn=$RETURN_LISTENER;
+            mCurrentAnimation=anim;listener=nativeReturn;
+            mLauncher.mWorkspace.state=to;
+            mLauncher.mWorkspace.switching=true;
+            mAllAppsController.transitioning=true;
+            mLauncher.returnToHome=()->{
+                int before=mLauncher.written;
+                nativeReturn.onAnimationEnd(anim);
+                check(mLauncher.written==before,"native completion wrote before controller cleanup");
+                mLauncher.mWorkspace.switching=false;
+                mAllAppsController.progress=1f;
+                mAllAppsController.transitioning=false;
+                mLauncher.mAppsView.setVisibility(View.INVISIBLE);
+                mLauncher.mHandler.drain();
+                mLauncher.writer.drain();
+            };
         }
+        void startAnimationToWorkspaceFromWidgets(Workspace.State from,Workspace.State to,boolean animated,Runnable callback){startAnimationToWorkspaceFromAllApps(from,to,animated,PULLUP,callback);}
+        void startAnimationToNewWorkspaceState(Workspace.State from,Workspace.State to,boolean animated,Runnable callback){startAnimationToWorkspaceFromAllApps(from,to,animated,PULLUP,callback);}
+        void startAnimationToAllApps(boolean animated){cancel();mLauncher.mWorkspace.state=Workspace.State.NORMAL_HIDDEN;mLauncher.mAppsView.setVisibility(View.VISIBLE);mLauncher.mWorkspace.switching=true;mAllAppsController.transitioning=true;mCurrentAnimation=new Animator();}
+        void startAnimationToWidgets(boolean animated){startAnimationToAllApps(animated);}
+        void finishOpen(){cleanupAnimation();listener=null;mLauncher.mWorkspace.switching=false;mAllAppsController.transitioning=false;mAllAppsController.progress=0f;}
+        void cancel(){if(mCurrentAnimation!=null&&listener!=null){listener.onAnimationCancel(mCurrentAnimation);listener.onAnimationEnd(mCurrentAnimation);}cleanupAnimation();listener=null;}
+    }
+    static final class Favorites{static final String _ID="_id",CONTENT_URI="favorites";}
+    static final class Settings {
+        static final String METHOD_NEW_ITEM_ID="new",EXTRA_VALUE="id";
+        static Result call(ContentResolver cr,String method){return new Result(++cr.nextId);}
+    }
+    static final class Result{final long id;Result(long id){this.id=id;}long getLong(String which){return id;}}
+    static final class ContentWriter {
+        ItemInfo item;
+        ContentWriter(Context context){}
+        void put(String key,long id){item.id=id;}
+        ItemInfo getValues(Context context){return item;}
+    }
+    static final class Context {
+        final ContentResolver resolver;
+        Context(Launcher launcher){resolver=new ContentResolver(launcher);}
+        ContentResolver getContentResolver(){return resolver;}
+    }
+    static final class ContentResolver {
+        static int sequence;
+        long nextId;
+        final Launcher launcher;
+        final String file="favorites-"+(++sequence)+".sqlite";
+        ContentResolver(Launcher launcher){this.launcher=launcher;}
+        void insert(String uri,ItemInfo row){
+            check(row.id>0 && row.container==-100,"native writer did not allocate a new desktop id");
+            String code="import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('CREATE TABLE IF NOT EXISTS favorites(id INTEGER PRIMARY KEY, target TEXT, profile TEXT, screen INTEGER, x INTEGER, y INTEGER, UNIQUE(screen,x,y))'); c.execute('INSERT INTO favorites VALUES(?,?,?,?,?,?)',sys.argv[2:]); c.commit()";
+            sql(code,file,Long.toString(row.id),row.component,row.user.toString(),Long.toString(row.screenId),Integer.toString(row.cellX),Integer.toString(row.cellY));
+            launcher.written++;
+        }
+        String coldRows(){
+            return sql("import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print(c.execute('SELECT id,target,profile,screen,x,y FROM favorites ORDER BY id').fetchall())",file).trim();
+        }
+        static String sql(String code,String... args){
+            ArrayList<String> cmd=new ArrayList<>(Arrays.asList("python3","-c",code));cmd.addAll(Arrays.asList(args));
+            try{
+                Process p=new ProcessBuilder(cmd).redirectErrorStream(true).start();
+                java.util.Scanner out=new java.util.Scanner(p.getInputStream(),"UTF-8").useDelimiter("\\A");
+                String result=out.hasNext()?out.next():"";
+                if(p.waitFor()!=0)throw new AssertionError(result);
+                return result;
+            }catch(Exception e){throw new AssertionError(e);}
+        }
+    }
+    static final class ContentProviderOperation {
+        static ContentProviderOperation newInsert(String uri){return new ContentProviderOperation();}
+        ContentProviderOperation withValues(ItemInfo item){return this;}
+        ContentProviderOperation build(){return this;}
+    }
+    static final class PlacementBatch{boolean active(){return false;}void add(java.util.function.Supplier<?> op,Runnable action){throw new AssertionError();}}
+    static final class Background {void addItem(Context context,ItemInfo item,boolean added){}}
+    static final class ModelWriter {
+        final Context mContext;final Handler worker=new Handler();final Executor mWorkerExecutor=worker::post;
+        final PlacementBatch mPlacement=new PlacementBatch();final Background mBgDataModel=new Background();
+        ModelWriter(Launcher launcher){mContext=new Context(launcher);}
+        void updateItemInfoProps(ItemInfo item,long container,long screen,int x,int y){item.container=container;item.screenId=screen;item.cellX=x;item.cellY=y;}
+        void checkItemInfoLocked(long id,ItemInfo item,StackTraceElement[] stack){}
+        void drain(){worker.drain();}
+$PIN_WRITER
     }
     static final class DragController { boolean isDragging() { return false; } }
 
@@ -151,7 +338,7 @@ $METHODS
 
     void addApp() {
         AppInfo app = new AppInfo("sample");
-        check(add(new View(app), app, ADD_TO_WORKSPACE), "live ordinary entry did not accept Add to Home");
+        check(add(mLauncher.host(app), app, ADD_TO_WORKSPACE), "live ordinary entry did not accept Add to Home");
         check(mLauncher.written == 0 && mLauncher.bound == 0 && announced == 0,
                 "wrote or acknowledged before native Home return");
     }
@@ -168,8 +355,8 @@ $METHODS
     }
 
     public static void main(String[] args) {
-        var companion = new AccessibleDrawerPinProbe();
-        var companionPage = companion.enterFromCompanion(true);
+        AccessibleDrawerPinProbe companion = new AccessibleDrawerPinProbe();
+        CellLayout companionPage = companion.enterFromCompanion(true);
         companionPage.cells[0] = "neighbor";
         companion.mLauncher.returnToHome.run();
         companion.mLauncher.returnToHome.run();
@@ -178,37 +365,37 @@ $METHODS
                 && companion.mLauncher.written == 1 && companion.mLauncher.bound == 1
                 && companion.announced == 1, "bound companion was not the first live Drawer Add destination");
 
-        var fullCompanion = new AccessibleDrawerPinProbe();
-        var fullRole = fullCompanion.enterFromCompanion(true);
+        AccessibleDrawerPinProbe fullCompanion = new AccessibleDrawerPinProbe();
+        CellLayout fullRole = fullCompanion.enterFromCompanion(true);
         Arrays.fill(fullRole.cells, "held");
         fullCompanion.mLauncher.returnToHome.run();
         check("sample".equals(fullCompanion.mLauncher.workspace.getScreenWithId(11L).cells[0])
                 && fullCompanion.mLauncher.written == 1 && "held".equals(fullRole.cells[0]),
                 "full companion did not use the native ordinary fallback");
 
-        var unbound = new AccessibleDrawerPinProbe();
-        var structure = unbound.enterFromCompanion(false);
+        AccessibleDrawerPinProbe unbound = new AccessibleDrawerPinProbe();
+        CellLayout structure = unbound.enterFromCompanion(false);
         unbound.mLauncher.returnToHome.run();
         check(structure.cells[0] == null && "sample".equals(unbound.mLauncher.workspace.getScreenWithId(11L).cells[0])
                 && unbound.mLauncher.written == 1, "unbound structure became an app placement target");
 
-        var retiredCompanion = new AccessibleDrawerPinProbe();
-        var retiredRole = retiredCompanion.enterFromCompanion(true);
+        AccessibleDrawerPinProbe retiredCompanion = new AccessibleDrawerPinProbe();
+        CellLayout retiredRole = retiredCompanion.enterFromCompanion(true);
         retiredCompanion.mLauncher.companion = null;
         retiredCompanion.mLauncher.returnToHome.run();
         check(retiredRole.cells[0] == null && retiredCompanion.mLauncher.written == 0
                 && retiredCompanion.announced == 0, "retired companion redirected a pending pin");
 
-        var newlyBound = new AccessibleDrawerPinProbe();
-        var laterRole = newlyBound.enterFromCompanion(false);
+        AccessibleDrawerPinProbe newlyBound = new AccessibleDrawerPinProbe();
+        CellLayout laterRole = newlyBound.enterFromCompanion(false);
         newlyBound.mLauncher.companion = laterRole;
         newlyBound.mLauncher.returnToHome.run();
         check(newlyBound.mLauncher.written == 0 && newlyBound.announced == 0,
                 "pending placement changed ownership on a newly bound companion");
 
-        var occupied = new AccessibleDrawerPinProbe();
+        AccessibleDrawerPinProbe occupied = new AccessibleDrawerPinProbe();
         occupied.addApp();
-        var cells = occupied.mLauncher.workspace.getScreenWithId(22L).cells;
+        String[] cells = occupied.mLauncher.workspace.getScreenWithId(22L).cells;
         cells[0] = "neighbor";
         occupied.mLauncher.returnToHome.run();
         check("neighbor".equals(cells[0]) && "sample".equals(cells[1])
@@ -216,7 +403,7 @@ $METHODS
                 && occupied.mLauncher.bound == 1 && occupied.announced == 1,
                 "Drawer Add used the pre-transition cell instead of the current vacancy");
 
-        var normal = new AccessibleDrawerPinProbe();
+        AccessibleDrawerPinProbe normal = new AccessibleDrawerPinProbe();
         normal.addApp();
         normal.mLauncher.returnToHome.run();
         normal.mLauncher.returnToHome.run();
@@ -224,15 +411,24 @@ $METHODS
                 && normal.mLauncher.written == 1 && normal.announced == 1,
                 "normal current-page pin did not publish exactly once");
 
-        var fallback = new AccessibleDrawerPinProbe();
-        var full = fallback.mLauncher.workspace.getScreenWithId(22L).cells;
+        AppInfo second = new AppInfo("sample");
+        normal.mLauncher.openDrawer();
+        check(normal.add(normal.mLauncher.host(second), second, ADD_TO_WORKSPACE),
+                "fresh Drawer visit did not accept a second explicit Add");
+        normal.mLauncher.returnToHome.run();
+        check(normal.mLauncher.written == 2 && normal.mLauncher.bound == 2 && normal.announced == 2
+                && "sample".equals(normal.mLauncher.workspace.getScreenWithId(22L).cells[1]),
+                "fresh visit lost deliberate second native app copy");
+
+        AccessibleDrawerPinProbe fallback = new AccessibleDrawerPinProbe();
+        String[] full = fallback.mLauncher.workspace.getScreenWithId(22L).cells;
         Arrays.fill(full, "held");
         fallback.addApp();
         fallback.mLauncher.returnToHome.run();
         check("sample".equals(fallback.mLauncher.workspace.getScreenWithId(11L).cells[0]),
                 "a full current screen lost the native ordered fallback");
 
-        var append = new AccessibleDrawerPinProbe();
+        AccessibleDrawerPinProbe append = new AccessibleDrawerPinProbe();
         append.mLauncher.workspace.pages.values().forEach(page -> Arrays.fill(page.cells, "held"));
         append.addApp();
         check(append.mLauncher.workspace.appended == 0, "allocated a new Home page before return");
@@ -241,36 +437,36 @@ $METHODS
                 && "sample".equals(append.mLauncher.workspace.getScreenWithId(23L).cells[0]),
                 "native no-space fallback did not place on its newly committed page");
 
-        var retired = new AccessibleDrawerPinProbe();
+        AccessibleDrawerPinProbe retired = new AccessibleDrawerPinProbe();
         retired.addApp();
         retired.mLauncher.workspace.pages.put(22L, new CellLayout(retired.mLauncher.workspace));
         retired.mLauncher.returnToHome.run();
         check(retired.mLauncher.written == 0 && retired.announced == 0,
                 "former Drawer visit wrote to a replacement CellLayout of the same ID");
 
-        var repeated = new AccessibleDrawerPinProbe();
+        AccessibleDrawerPinProbe repeated = new AccessibleDrawerPinProbe();
         repeated.addApp();
         repeated.mLauncher.workspace.getScreenWithId(11L).cells[0] = "sample";
         repeated.mLauncher.returnToHome.run();
         check(repeated.mLauncher.written == 0 && repeated.announced == 0,
                 "same app became pinned by another native path before return");
 
-        var ended = new AccessibleDrawerPinProbe();
+        AccessibleDrawerPinProbe ended = new AccessibleDrawerPinProbe();
         ended.addApp();
         ended.mLauncher.destroyed = true;
         ended.mLauncher.returnToHome.run();
         check(ended.mLauncher.written == 0 && ended.announced == 0,
                 "destroyed Drawer owner wrote on a late return");
 
-        var left = new AccessibleDrawerPinProbe();
+        AccessibleDrawerPinProbe left = new AccessibleDrawerPinProbe();
         left.addApp();
         left.mLauncher.workspace.current = 0;
         left.mLauncher.returnToHome.run();
         check(left.mLauncher.written == 0 && left.announced == 0,
                 "explicitly changing Home pages redirected a former app pin");
 
-        var pending = new AccessibleDrawerPinProbe();
-        var widget = new PendingAddItemInfo();
+        AccessibleDrawerPinProbe pending = new AccessibleDrawerPinProbe();
+        PendingAddItemInfo widget = new PendingAddItemInfo();
         widget.itemType = LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
         check(pending.add(new View(widget), widget, ADD_TO_WORKSPACE), "lost native pending widget admission");
         pending.mLauncher.returnToHome.run();

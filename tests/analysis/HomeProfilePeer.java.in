@@ -48,6 +48,7 @@ final class ClassicWardrobe {
                 case OUTFIT: return "Current dress";
                 case COLOR: return "Ink";
                 case LANGUAGE: return "Japanese";
+                case LEVEL: return "Selected voice tier 3";
                 case SALUTATION: return "Default salutation";
                 default: return null;
             }

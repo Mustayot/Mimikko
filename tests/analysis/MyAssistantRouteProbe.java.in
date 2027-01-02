@@ -164,18 +164,19 @@ public final class MyAssistantRouteProbe {
         information.dismiss();
 
         ClassicReadiness.configured = true;
-        wardrobe.profile = new ClassicWardrobeEntry.Profile("Committed role", 3);
+        wardrobe.profile = new ClassicWardrobeEntry.Profile("Committed role");
         parent.content.getViewTreeObserver().focus(true);
         check("Committed role".contentEquals(name.getText()) && level.visibility == View.VISIBLE
-                && level.getText().toString().contains("[3]") && rewards.visibility == View.VISIBLE,
-                "current admitted role and level not shown");
+                && level.getText().toString().contains("[1]") && rewards.visibility == View.VISIBLE,
+                "guest header projected voice package as earned level: " + level.getText());
         exchange.performClick();
         check(Toast.shown == toasts + 1 && Toast.last == R.string.my_assistant_exchange_unavailable
                 && parent.isShowing() && context.prefs.writes == 0, "offline exchange changed state or left M122");
-        wardrobe.profile = new ClassicWardrobeEntry.Profile("Next committed role", 0);
+        wardrobe.profile = new ClassicWardrobeEntry.Profile("Next committed role");
         parent.content.getViewTreeObserver().focus(true);
-        check("Next committed role".contentEquals(name.getText()) && level.visibility == View.GONE,
-                "focus kept old title or presented unknown level");
+        check("Next committed role".contentEquals(name.getText()) && level.visibility == View.VISIBLE
+                && level.getText().toString().contains("[1]"),
+                "an admitted guest without package metadata lost its original guest label");
         wardrobe.profile = null;
         parent.content.getViewTreeObserver().focus(true);
         check(rewards.visibility == View.GONE && level.visibility == View.GONE, "stale profile after revocation");
@@ -229,7 +230,8 @@ public final class MyAssistantRouteProbe {
         TextView colorValue = color.findViewById(R.id.my_assistant_data_value);
         View language = parent.content.findViewById(R.id.my_assistant_language);
         check("Admitted role".contentEquals(name.getText()) && level.visibility == View.VISIBLE
-                && level.getText().toString().contains("[3]") && "Ink".contentEquals(colorValue.getText())
+                && level.getText().toString().contains("[1]") && "Ink".contentEquals(colorValue.getText())
+                && "Selected voice tier 3".equals(home.currentLabel(ClassicWardrobeEntry.Row.LEVEL))
                 && language.visibility == View.VISIBLE && !language.isEnabled(),
                 "desktop hide erased the same already-admitted profile or enabled a voice chooser");
         check(context.prefs.writes == 1 && parent.isShowing(), "profile changed a selection or left M122");
@@ -269,7 +271,7 @@ public final class MyAssistantRouteProbe {
         Context context = new Context();
         View page = new View();
         class Wardrobe implements ClassicWardrobeEntry {
-            final Profile profile = new Profile("Retained original", 3);
+            final Profile profile = new Profile("Retained original");
             int reads;
             @Override public Profile currentProfile() {
                 reads++;
@@ -933,7 +935,7 @@ public final class MyAssistantRouteProbe {
         boolean[] admitted = {true};
         ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
             @Override public Profile currentProfile() {
-                return admitted[0] ? new Profile("Committed Role", 4) : null;
+                return admitted[0] ? new Profile("Committed Role") : null;
             }
             @Override public String currentLabel(Row row) {
                 return admitted[0] && row != Row.SALUTATION ? "Committed " + row : null;
@@ -954,8 +956,9 @@ public final class MyAssistantRouteProbe {
         AlertDialog parent = AlertDialog.latest;
         TextView title = parent.content.findViewById(R.id.my_assistant_profile_name);
         check("Committed Role".contentEquals(title.getText())
-                && parent.content.<View>findViewById(R.id.my_assistant_profile_level).visibility == View.VISIBLE,
-                "accepted M128 label/level lost at actual M122 entry");
+                && parent.content.<TextView>findViewById(R.id.my_assistant_profile_level)
+                        .getText().toString().contains("[1]"),
+                "M128 guest profile rendered the selected package tier instead of the guest label");
         for (int id : new int[]{R.id.my_assistant_role, R.id.my_assistant_outfit,
                 R.id.my_assistant_color, R.id.my_assistant_language, R.id.my_assistant_level}) {
             View row = parent.content.findViewById(id);
@@ -1267,7 +1270,7 @@ public final class MyAssistantRouteProbe {
         int[] resets = {0};
         String[] outfitLabel = {"Previous outfit"};
         ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
-            @Override public Profile currentProfile() { return new Profile("Current role", 2); }
+            @Override public Profile currentProfile() { return new Profile("Current role"); }
             @Override public String currentLabel(Row row) { return row == Row.OUTFIT ? outfitLabel[0] : null; }
             @Override public boolean offersAppearanceActions(Row row) { return row == Row.OUTFIT; }
             @Override public boolean openAppearance(Row row, Owner owner) {
@@ -1378,7 +1381,7 @@ public final class MyAssistantRouteProbe {
         String[] committed = {"Before"};
         int[] oldReset = {0}, newReset = {0};
         ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
-            @Override public Profile currentProfile() { return new Profile("Qualified role", 1); }
+            @Override public Profile currentProfile() { return new Profile("Qualified role"); }
             @Override public String currentLabel(Row row) { return row == axis ? committed[0] : null; }
             @Override public boolean offersAppearanceActions(Row row) { return row == axis; }
             @Override public boolean hasVoiceChoices(Row row) { return row == axis; }
@@ -1490,7 +1493,7 @@ public final class MyAssistantRouteProbe {
         int[] opens = {0}, lastScroll = {-1}, reads = {0};
         AlertDialog[] shown = {null}, profile = {null};
         ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
-            @Override public Profile currentProfile() { return new Profile(name[0], 1); }
+            @Override public Profile currentProfile() { return new Profile(name[0]); }
             @Override public String currentLabel(Row row) { return row == Row.ASSISTANT ? name[0] : null; }
             @Override public boolean offersAppearanceActions(Row row) { return row == Row.ASSISTANT; }
             @Override public boolean openAppearance(Row row, Owner owner) {
@@ -1595,7 +1598,7 @@ public final class MyAssistantRouteProbe {
         int[] opens={0};
         boolean[] passive={true}, admitted={true};
         ClassicWardrobeEntry projection=new ClassicWardrobeEntry() {
-            @Override public Profile currentProfile() { return new Profile("Known role",1); }
+            @Override public Profile currentProfile() { return new Profile("Known role"); }
             @Override public String currentLabel(Row row) { return "Known installed voice"; }
             @Override public boolean offersAppearanceActions(Row row) {
                 return row==Row.LANGUAGE || row==Row.LEVEL || row==Row.SALUTATION;
@@ -1711,7 +1714,7 @@ public final class MyAssistantRouteProbe {
         boolean[] passive={true}, admitted={true};
         int[] opens={0};
         ClassicWardrobeEntry projection=new ClassicWardrobeEntry() {
-            @Override public Profile currentProfile() { return new Profile("Known role",1); }
+            @Override public Profile currentProfile() { return new Profile("Known role"); }
             @Override public String currentLabel(Row row) { return "Known installed appearance"; }
             @Override public boolean offersAppearanceActions(Row row) { return row==Row.OUTFIT || row==Row.COLOR; }
             @Override public boolean openAppearance(Row row, Owner owner) {
@@ -1799,7 +1802,7 @@ public final class MyAssistantRouteProbe {
         String[] currentSelection = {"before"};
         boolean[] admitted = {true};
         ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
-            @Override public Profile currentProfile() { return admitted[0] ? new Profile("Role", 1) : null; }
+            @Override public Profile currentProfile() { return admitted[0] ? new Profile("Role") : null; }
             @Override public String currentLabel(Row row) { return row == axis ? currentSelection[0] : null; }
             @Override public boolean offersAppearanceActions(Row row) { return row == axis; }
             @Override public boolean hasVoiceChoices(Row row) { return row == axis; }

@@ -38,7 +38,7 @@ final class DesktopLayout {
             List<Long> reviewedPages) {
         List<Item> changes = new ArrayList<>();
         for (Spot spot : desired.spots.values()) {
-            Long id = matches.get(spot.fingerprint);
+            Long id = matches.get(spot.key());
             if (id == null) continue;
             boolean inDock = spot.page == DesktopSnapshot.DOCK;
             long page = inDock ? spot.x : spot.page < reviewedPages.size() ? reviewedPages.get(spot.page) : -1;

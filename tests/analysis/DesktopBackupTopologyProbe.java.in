@@ -101,6 +101,18 @@ public final class DesktopBackupTopologyProbe {
                     companion = DesktopSnapshot.Options.COMPANION_SCROLL;
             DesktopSnapshot.Options empty = DesktopSnapshot.Options.EMPTY;
             switch (args[0]) {
+                case "repeat-save":
+                case "repeat-old-preview": {
+                    DesktopSnapshot old=store.scan(HOME).local;
+                    db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES(40,0,-101,3,3,0,1,1,7,'alpha/Main',-1,0)");
+                    if(args[0].equals("repeat-old-preview")){
+                        check(store.previewRestore(old).count(old)==3,"old copy did not admit current duplicates");
+                    }else{
+                        DesktopSnapshot saved=DesktopSnapshot.read(new ByteArrayInputStream(store.scan(HOME).local.encode()));
+                        check(saved.spots.size()==4,"valid repeated dock and desktop copies were not captured");
+                    }
+                    break;
+                }
                 case "grid-claim-priority":
                 case "grid-claim-fixed":
                 case "grid-claim-multi":
@@ -123,7 +135,7 @@ public final class DesktopBackupTopologyProbe {
                     // Exact saved alpha/beta cells have priority over forced overflow, not fixed current rows.
                     if(fixed){
                         db.execSQL("UPDATE favorites SET screen=8,cellX=0,cellY=0,spanY=2 WHERE _id=20");
-                        db.execSQL("INSERT INTO favorites VALUES(25,2,-100,13,2,1,1,1,7,NULL,-1,0)");
+                        db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES(25,2,-100,13,2,1,1,1,7,NULL,-1,0)");
                     }
                     if(dockMove) {
                         db.execSQL("UPDATE favorites SET container=-100,screen=8,cellX=3,cellY=3 WHERE _id=3");
@@ -136,7 +148,7 @@ public final class DesktopBackupTopologyProbe {
                             if(android.database.DatabaseUtils.longForQuery(db,"SELECT count(*) FROM favorites WHERE container=-100 AND screen=?"
                                     +" AND cellX<=? AND cellX+spanX>CAST(? AS INTEGER) AND cellY<=? AND cellY+spanY>CAST(? AS INTEGER)",
                                     new String[]{String.valueOf(page),String.valueOf(x),String.valueOf(x),String.valueOf(y),String.valueOf(y)})>0)continue;
-                            db.execSQL("INSERT INTO favorites VALUES(?,1,-100,?,?,?,1,1,7,'filler/Main',-1,0)",
+                            db.execSQL("INSERT INTO favorites(_id,itemType,container,screen,cellX,cellY,spanX,spanY,profileId,intent,appWidgetId,modified) VALUES(?,1,-100,?,?,?,1,1,7,'filler/Main',-1,0)",
                                     new Object[]{nextId++,page,x,y});
                         }
                     }
@@ -597,7 +609,7 @@ public final class DesktopBackupTopologyProbe {
                     });
                     DesktopStore.Preview coherent = consistent.scan(HOME);
                     DesktopSnapshot.Spot alpha = new DesktopSnapshot.Spot("alpha/Main", 0, 0, 0);
-                    check(coherent.local.spots.get(alpha.fingerprint).page == 1 && screen(db,1) == 8,
+                    check(coherent.local.spots.values().stream().anyMatch(spot -> spot.fingerprint.equals(alpha.fingerprint) && spot.page == 1) && screen(db,1) == 8,
                             "ranks and the included favorite came from different snapshots");
                     break;
                 case "invalid-projection":
@@ -611,8 +623,8 @@ public final class DesktopBackupTopologyProbe {
                 case "typed-missing":
                     DesktopSnapshot ambiguous = moved("alpha", 7);
                     denied("no longer available", () -> store.previewRestore(ambiguous));
-                    denied("no longer available", () -> store.apply(ambiguous, store.scan(BOTH)));
-                    check(store.previewRestore(moved("missing", 7)).matches.size() == 3,
+                    denied("Reopen preview", () -> store.apply(ambiguous, store.scan(BOTH)));
+                    check(store.previewRestore(moved("missing", 7)).matches.isEmpty(),
                             "an unmatched pin must not fabricate a destination");
                     break;
                 case "typed-stale":

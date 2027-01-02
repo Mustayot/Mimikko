@@ -17,16 +17,7 @@ run_candidate_fixture() {
         local status=0
         adb shell am instrument -w -r -e phase "$phase" org.mimikko.observation/.ProtectionProbe > "$work/$phase.log" || status=$?
         tr -d '\r' < "$work/$phase.log" |
-            grep -E '^INSTRUMENTATION_STATUS: (stage=[a-z-]+|count=[0-9]+)
-        # Print only fixed test stages and counts. Never output raw Android logs, DB or hierarchy.
-        tr -d '\r' < "$work/$phase.log" > "$work/$phase.result"
-        grep -E '^INSTRUMENTATION_RESULT: (probe=(PASS_(seed|author|denial|restore|cold)|FAIL_[a-z-]+)|(checks|line)=[0-9]+)$' "$work/$phase.result" || true
-        grep -Fqx "INSTRUMENTATION_RESULT: probe=PASS_$phase" "$work/$phase.result" &&
-            grep -Fqx 'INSTRUMENTATION_CODE: -1' "$work/$phase.result" || return 1
-    done
-    echo 'PASS: installed candidate Notebook protection and private export boundary and cold reopening; official comparison NOT_RUN.'
-}
- || true
+            grep -E '^INSTRUMENTATION_STATUS: (stage=[a-z-]+|count=[0-9]+)$' || true
         if ((status != 0)); then printf 'BLOCKED phase=%s exit=%d\n' "$phase" "$status"; return 2; fi
         # Print only fixed test stages and counts. Never output raw Android logs, DB or hierarchy.
         tr -d '\r' < "$work/$phase.log" > "$work/$phase.result"

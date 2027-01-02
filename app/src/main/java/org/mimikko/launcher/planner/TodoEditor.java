@@ -2,7 +2,9 @@ package org.mimikko.launcher.planner;
 
 import android.app.Activity;
 import android.graphics.Paint;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -104,6 +106,15 @@ final class TodoEditor {
         }
         dialog.bindToolbar(toolbar, toolbar.findViewById(R.id.todo_editor_back));
         bind();
+        // The original title field is edited independently of the mutable
+        // document title resolved by a successful pause-save.
+        title.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable text) {
+                if (active()) draft.title = text.toString();
+            }
+        });
     }
 
     void show(Runnable closed) {
@@ -125,15 +136,21 @@ final class TodoEditor {
     private boolean save() {
         collect();
         if (draft.sameEdits(saved)) return true;
-        if (draft.blank()) {
-            title.setError(activity.getString(R.string.todo_empty));
-            return false;
+        if (draft.documentEmpty()) {
+            // M258 requestContent emits documentEmpty, not a document write.
+            // Keep the live draft during cover; Back may finish without
+            // creating, deleting or modifying the last durable checklist.
+            title.setError(null);
+            return true;
         }
         try {
+            String modelTitle = draft.displayTitle();
             item = visit == null ? planner.saveTodo(item, draft, folder)
                     : planner.saveTodo(item, draft, folder, visit);
-            saved = draft.committed(item.text);
-            if (!item.text.contentEquals(title.getText())) title.setText(item.text);
+            // The original passes a clone to the database, which may
+            // uniquify its title. Preserve the live model and field while
+            // the returned journal item owns the durable resolved title.
+            saved = draft.committed(modelTitle);
             return true;
         } catch (Planner.StaleEdit stale) {
             title.setError(activity.getString(R.string.todo_stale));
@@ -144,7 +161,6 @@ final class TodoEditor {
     }
 
     private void collect() {
-        draft.title = title.getText().toString();
         float density = activity.getResources().getDisplayMetrics().density;
         draft.viewport = Math.round(entries.getWidth() / density);
         for (int i = 0; i < fields.size(); i++) {

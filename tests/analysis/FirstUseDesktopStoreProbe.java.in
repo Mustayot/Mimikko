@@ -15,12 +15,12 @@ final class FirstUseDesktopStoreProbe {
         boolean cold = "cold".equals(phase) || "stale".equals(phase);
         boolean fault = "rollback".equals(scenario) && "prepare".equals(phase);
         Utilities.emptyFlag = !"nonclassic".equals(scenario)
-                && (!"cold".equals(phase) || "rollback".equals(scenario));
+                && (!"cold".equals(phase) || "rollback".equals(scenario) || "defer".equals(scenario));
         Context context = new Context();
         LauncherProvider.provider = new LauncherProvider();
         try {
             boolean genuine = "full".equals(scenario) || "zero".equals(scenario)
-                    || "partner".equals(scenario) || "rollback".equals(scenario);
+                    || "partner".equals(scenario) || "rollback".equals(scenario) || "defer".equals(scenario);
             if (genuine && "prepare".equals(phase)) {
                 // The separate pinned-provider probe exercises the native creation hook.
                 DesktopGridStore.markFirstCreation(LauncherProvider.provider.mOpenHelper.db);
@@ -28,7 +28,7 @@ final class FirstUseDesktopStoreProbe {
             int requested = DesktopGridStore.startupProfile(context);
             int expected = 0;
             if ("explicit".equals(scenario)) expected = 3;
-            if ("rollback".equals(scenario)) expected = ClassicGridProfile.FIRST_USE;
+            if ("rollback".equals(scenario) || "defer".equals(scenario)) expected = ClassicGridProfile.FIRST_USE;
             if ("full".equals(scenario) || "zero".equals(scenario)) {
                 expected = cold ? 2 : ClassicGridProfile.FIRST_USE;
             }
@@ -36,6 +36,7 @@ final class FirstUseDesktopStoreProbe {
             require(requested == expected, "startup returned " + requested + ", expected " + expected);
             InvariantDeviceProfile.partner = "partner".equals(scenario);
             LauncherAppState.profile = new InvariantDeviceProfile(requested);
+            HomeDefaults.unavailable = "defer".equals(scenario) && "prepare".equals(phase);
             HomeDefaults.zeroMatches = "zero".equals(scenario);
             if (!cold || "full".equals(scenario)) {
                 try {
@@ -139,9 +140,10 @@ final class AppInfo {
 
 final class HomeDefaults {
     static int calls;
-    static boolean zeroMatches;
+    static boolean zeroMatches, unavailable;
     static StarterLayout load(Context ignored, long owner, InvariantDeviceProfile grid) {
         calls++;
+        if (unavailable) return null;
         java.util.Map<String, Boolean> visible = new java.util.LinkedHashMap<>();
         if (!zeroMatches) {
             for (StarterLayout.Role role : StarterLayout.Role.values()) {

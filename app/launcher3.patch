@@ -3530,7 +3530,7 @@ index b31df98..5b73a5f 100644
 +        boolean firstUse = Utilities.getPrefs(getContext()).getBoolean(EMPTY_DATABASE_CREATED, false);
 +        try {
 +            WorkspaceStore workspace = new WorkspaceStore(getContext(), mOpenHelper);
-+            workspace.prepare(firstUse);
++            if (!workspace.prepare(firstUse)) return false;
 +            CompanionTopologyRuntime.afterWorkspacePrepared(getContext(), mOpenHelper, workspace.createdWorkspace());
 +            if (firstUse) clearFlagEmptyDbCreated();
 +            return true;

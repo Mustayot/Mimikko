@@ -34,13 +34,19 @@ final class HomeDefaultsProbe {
         static UserHandle myUserHandle() { return new UserHandle(1); }
     }
     static class UserManager {
-        boolean unlocked = true;
+        boolean unlocked = true, quiet;
         UserHandle getUserForSerialNumber(long serial) { return new UserHandle((int) serial); }
         boolean isUserUnlocked(UserHandle user) { return unlocked; }
-        boolean isQuietModeEnabled(UserHandle user) { return false; }
+        boolean isQuietModeEnabled(UserHandle user) { return quiet; }
     }
-    record LauncherApps(List<LauncherActivityInfo> list) {
-        List<LauncherActivityInfo> getActivityList(String pkg, UserHandle user) { return list; }
+    static class LauncherApps {
+        final List<LauncherActivityInfo> list;
+        boolean refuse;
+        LauncherApps(List<LauncherActivityInfo> list) { this.list = list; }
+        List<LauncherActivityInfo> getActivityList(String pkg, UserHandle user) {
+            if (refuse) throw new IllegalStateException("catalog unavailable");
+            return list;
+        }
         boolean isActivityEnabled(ComponentName component, UserHandle user) { return true; }
     }
 
@@ -193,8 +199,24 @@ final class HomeDefaultsProbe {
                 "two genuine system defaults or a non-DEFAULT handler filled the dock");
         home.users.unlocked = false;
         home.packages.queries.clear();
-        check(HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2)).dock.isEmpty()
-                && home.packages.queries.isEmpty(), "locked profile reached PackageManager");
+        check(HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2)) == null
+                && home.packages.queries.isEmpty(), "locked profile donated an empty first-use snapshot");
+        home.users.unlocked = true;
+        home.users.quiet = true;
+        check(HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2)) == null
+                && home.packages.queries.isEmpty(), "quiet profile donated a snapshot");
+        home.users.quiet = false;
+        check(HomeDefaults.load(home, 9, new InvariantDeviceProfile(5, 2)) == null
+                && home.packages.queries.isEmpty(), "another profile donated a snapshot");
+        home.apps.refuse = true;
+        check(HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2)) == null
+                && home.packages.queries.isEmpty(), "catalog refusal published a snapshot");
+        home.apps.refuse = false;
+        check(HomeDefaults.load(home, 1, new InvariantDeviceProfile(5, 2)) != null,
+                "catalog did not recover after access returned");
+        Context empty = new Context();
+        check(HomeDefaults.load(empty, 1, new InvariantDeviceProfile(5, 2)) != null,
+                "valid unlocked empty inventory must finish first use");
     }
 
     public static void main(String[] args) {

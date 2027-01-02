@@ -23,16 +23,17 @@ import java.util.Map;
 final class HomeDefaults {
     private HomeDefaults() {}
 
+    /** Null means this owner could not be observed. An observed empty layout is final. */
     static StarterLayout load(Context context, long owner, InvariantDeviceProfile grid) {
         UserManager users = context.getSystemService(UserManager.class);
         LauncherApps apps = context.getSystemService(LauncherApps.class);
         UserHandle current = Process.myUserHandle();
-        if (users == null || apps == null || owner < 0) return new StarterLayout();
+        if (users == null || apps == null || owner < 0) return null;
         Map<String, Boolean> visible = new LinkedHashMap<>();
         try {
             if (!current.equals(users.getUserForSerialNumber(owner))
                     || !users.isUserUnlocked(current) || users.isQuietModeEnabled(current)) {
-                return new StarterLayout();
+                return null;
             }
             for (LauncherActivityInfo info : apps.getActivityList(null, current)) {
                 ComponentName component = info.getComponentName();
@@ -48,7 +49,7 @@ final class HomeDefaults {
                 }
             }
         } catch (SecurityException | IllegalArgumentException | IllegalStateException denied) {
-            return new StarterLayout();
+            return null;
         }
 
         PackageManager pm = context.getPackageManager();

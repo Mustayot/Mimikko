@@ -128,9 +128,9 @@ class LocalWeatherClockArtTest(unittest.TestCase):
     def test_live_layouts_preserve_text_options_and_separate_bands(self):
         horizontal = ET.parse(STOCK / "layout/weather_clock.xml").getroot()
         art = horizontal.find(".//ImageView")
-        self.assertEqual(("@drawable/weather_clock_landscape_art", "gone", "96dp", "4dp"),
+        self.assertEqual((None, "gone", "96dp", "84dp", "4dp"),
                          tuple(art.get(ANDROID + name) for name in
-                               ("src", "visibility", "layout_width", "layout_marginStart")))
+                               ("src", "visibility", "layout_width", "layout_height", "layout_marginStart")))
         tall = ET.parse(STOCK / "layout/weather_clock_tall_art.xml").getroot()
         frame = tall.find("FrameLayout")
         self.assertEqual(("108dp", "328dp"), tuple(frame.get(ANDROID + key)
@@ -149,6 +149,22 @@ class LocalWeatherClockArtTest(unittest.TestCase):
                          [node.get(ANDROID + "text") for node in bands[1].findall("TextView")])
         self.assertEqual("false", ET.parse(STOCK / "values/weather_clock_art.xml")
                          .find("bool[@name='weather_clock_live_art']").text)
+
+    def test_native_bitmap_mask_removes_only_physical_right_outer_arcs(self):
+        source = ROOT / "app/src/main/java/org/mimikko/launcher/assistant/WeatherClockCornerMask.java"
+        probe = ROOT / "tests/analysis/WeatherClockCornerMaskProbe.java.in"
+        with tempfile.TemporaryDirectory(prefix="weather-corner-mask-") as folder:
+            out = Path(folder)
+            java = out / "WeatherClockCornerMaskProbe.java"
+            java.write_text(probe.read_text())
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
+                            "-d", out, source, java], check=True, timeout=40)
+            result = subprocess.run(["java", "-Djava.awt.headless=true", "-cp", out,
+                                     "org.mimikko.launcher.assistant.WeatherClockCornerMaskProbe",
+                                     ORIGINAL / "drawable-xxhdpi/a37.png"], check=True,
+                                    capture_output=True, text=True, timeout=40)
+            self.assertEqual(5, result.stdout.count("PASS antialias="))
+            self.assertEqual(5, result.stdout.count("RED top="))
 
     def test_provider_projection_tracks_base_size_changes_without_overwriting_them(self):
         with tempfile.TemporaryDirectory(prefix="weather-art-size-") as folder:

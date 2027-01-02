@@ -212,8 +212,19 @@ before enabling either decoration. Missing live inputs preserve plain widgets;
 invalid supplied bytes fail before publishing projected resources.
 
 The maintained horizontal live layout retains the two original text columns
-in a 3:2 allocation alongside a separate conditional 96-dp artwork slot and
-4-dp margin. Its live day/night palette, current-city selection, date, weekday
+in a 3:2 allocation alongside a separate conditional 96 × 84-dp artwork slot
+and 4-dp margin. The donor's `RoundedImageView` has `ro/rq=36dp` for the
+physical top-right and bottom-right corners. In LTR the rounded image reaches
+the panel's trailing edge; the actual fixed slot must fit (at least 98-dp
+reported height including outer padding and rounding slack). Decode the
+unchanged pinned 287 × 250 a37 without density scaling, fit-center it into
+the slot's actual pixel dimensions, and apply the two physical-right arcs
+with fractional edge coverage. Only a successfully masked bitmap is assigned
+to the otherwise source-less ImageView. If the bitmap cannot be produced,
+density exceeds the bounded render range, or direction is RTL, keep the
+plain widget. RTL is deliberately unqualified because a logical trailing
+placement would move the donor's physically right-rounded image to the left;
+do not invent a mirrored asset. Its live day/night palette, current-city selection, date, weekday
 and truthful offline status still use existing paths. The centered tall
 decorated alternative uses the actual pink-tinted `a46`, not its thumbnail.
 At 108 × 328 dp its top and bottom label bands (62–121 and 195–265 dp) fit
@@ -227,7 +238,11 @@ height reported by AppWidget options, not the app's display width or grid
 span. Detached native TextViews from the matching layout measure the actual
 configured font and localized time, date and weekday patterns, current city
 (or picker label) and offline status, checking the maximum full time widths
-and native representative glyph heights. The fit checks use the layout's
+and native representative glyph heights. Reuse at most two invariant clock
+metric receipts under the exact copied application resource configuration,
+density, default locale and date/weekday patterns. Do not retain Views,
+current city/status dimensions or fit decisions; every size, font, locale
+or selection change requalifies the current widget. The fit checks use the layout's
 padding, allocation and transparent intervals; no labels are hidden,
 abbreviated or shrunk to admit the art. Unknown options, old and narrow
 placements, unsafe fonts or long labels fall back to the plain layout. An
@@ -274,10 +289,17 @@ check both archived PNGs byte-for-byte, alias registration, layout region
 relationships, unchanged provider metadata, partial fallback and corrupted
 live inputs. The [actual receiver host probe](../../tests/ci/test_weather_clock.py)
 executes options-change/hosted refresh, roomy versus old/tight/font cases,
-tall and horizontal switches, picker/revision continuity and existing
-day/night/ownership controls with synthetic Android options and font dimensions.
-Scoped Android API signature compilation covers the actual native measurement
-and receiver; native measurement execution, resource linking, installed
+bitmap failure, short slot and RTL refusal, tall and horizontal switches,
+picker/revision continuity and existing day/night/ownership controls with
+synthetic Android options and font dimensions (134 controls, plus 133 pending
+drop controls). The actual [production pixel mask](../../app/src/main/java/org/mimikko/launcher/assistant/WeatherClockCornerMask.java)
+run on the pinned donor using host ImageIO scaling detects 2,349 opaque
+pixels outside each arc at 3× density before clipping, and removes all
+qualified outside pixels while retaining physical-left and interior pixels
+and antialiasing the edge. The five densities 1, 1.5, 2, 3 and 4 all pass.
+Both complete weather test modules pass (13 tests). Scoped Android API
+signature compilation covers the actual native measurement, mask and
+receiver; native measurement execution, resource linking, installed
 bitmap/text layout and paired 2.7.6 are **NOT_RUN**.
 
 ## Browse, search and return

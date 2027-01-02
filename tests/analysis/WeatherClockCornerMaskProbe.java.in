@@ -1,0 +1,53 @@
+package org.mimikko.launcher.assistant;
+
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import javax.imageio.ImageIO;
+
+final class WeatherClockCornerMaskProbe {
+    public static void main(String[] args) throws Exception {
+        BufferedImage donor = ImageIO.read(new File(args[0]));
+        if (donor.getWidth() != 287 || donor.getHeight() != 250) throw new AssertionError("donor size");
+        for (float density : new float[]{1f, 1.5f, 2f, 3f, 4f}) {
+            int slotWidth = Math.round(96 * density), slotHeight = Math.round(84 * density);
+            float scale = Math.min(slotWidth / 287f, slotHeight / 250f);
+            int width = Math.round(287 * scale), height = Math.round(250 * scale);
+            BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D graphics = scaled.createGraphics();
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            graphics.drawImage(donor, 0, 0, width, height, null);
+            graphics.dispose();
+            int[] original = scaled.getRGB(0, 0, width, height, null, 0, width);
+            int[] masked = original.clone();
+            float radius = 36 * density;
+            WeatherClockCornerMask.apply(masked, width, height, radius);
+            int outsideTop = 0, outsideBottom = 0, unchanged = 0, antialias = 0;
+            for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
+                int i = y * width + x;
+                double dx = Math.max(0, x + 0.5 - (width - radius));
+                double dy = Math.max(0, Math.max(radius - (y + 0.5),
+                        y + 0.5 - (height - radius)));
+                double d = Math.hypot(dx, dy);
+                int alpha = masked[i] >>> 24;
+                if (dx == 0 || dy == 0 || d + 1 < radius) {
+                    if (masked[i] != original[i]) throw new AssertionError("interior/physical left modified");
+                    unchanged++;
+                } else if (d - 1 > radius) {
+                    if (alpha != 0) throw new AssertionError("outside arc remains opaque");
+                    if ((original[i] >>> 24) >= 250) {
+                        if (y < height / 2) outsideTop++; else outsideBottom++;
+                    }
+                } else if (alpha > 0 && alpha < (original[i] >>> 24)) antialias++;
+            }
+            // RED: the previous plain ImageView contained these opaque outer pixels.
+            // Positive: both physical-right arcs have been clipped, edges antialiased, left intact.
+            if (outsideTop == 0 || outsideBottom == 0 || unchanged == 0 || antialias == 0)
+                throw new AssertionError("insufficient corner controls");
+            System.out.println("density=" + density + " RED top=" + outsideTop
+                    + " bottom=" + outsideBottom + " PASS antialias=" + antialias);
+        }
+    }
+}

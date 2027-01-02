@@ -172,7 +172,12 @@ public class WeatherClock extends AppWidgetProvider {
                 form == Form.TALL && decorated ? R.layout.weather_clock_tall_art : form.layout);
         if (form == Form.HORIZONTAL) {
             appearance(layout, nightAt(System.currentTimeMillis(), TimeZone.getDefault()));
-            layout.setViewVisibility(R.id.weather_clock_decoration, decorated ? View.VISIBLE : View.GONE);
+            var landscape = decorated ? WeatherClockDecoration.landscape(context) : null;
+            if (landscape != null)
+                layout.setImageViewBitmap(R.id.weather_clock_decoration, landscape);
+            int pad = WeatherClockDecoration.panelPadding(context);
+            layout.setViewPadding(R.id.weather_clock_panel, pad, 0, landscape != null ? 0 : pad, 0);
+            layout.setViewVisibility(R.id.weather_clock_decoration, landscape != null ? View.VISIBLE : View.GONE);
         }
         layout.setTextViewText(R.id.weather_clock_city, label);
         Intent route = picker(context, id, revision);

@@ -272,7 +272,23 @@ final class WeatherClockProbe {
         manager.options.put(id, new Bundle(450, 100, 1));
         provider.onAppWidgetOptionsChanged(context, manager, id, manager.options.get(id));
         check(AppWidgetManager.views.get(id).decoration == View.VISIBLE);
+        check(AppWidgetManager.views.get(id).decorationBitmap != null
+                && AppWidgetManager.views.get(id).leftPadding == 24
+                && AppWidgetManager.views.get(id).rightPadding == 0);
         check(AppWidgetManager.views.get(id).tap == original && Context.stored.map.equals(before));
+        WeatherClockDecoration.failMask = true;
+        provider.onAppWidgetOptionsChanged(context, manager, id, manager.options.get(id));
+        check(AppWidgetManager.views.get(id).decoration == View.GONE
+                && AppWidgetManager.views.get(id).decorationBitmap == null
+                && AppWidgetManager.views.get(id).rightPadding == 24);
+        WeatherClockDecoration.failMask = false;
+        WeatherClockDecoration.rtl = true;
+        provider.onAppWidgetOptionsChanged(context, manager, id, manager.options.get(id));
+        check(AppWidgetManager.views.get(id).decoration == View.GONE);
+        WeatherClockDecoration.rtl = false;
+        manager.options.put(id, new Bundle(450, 90, 1));
+        provider.onAppWidgetOptionsChanged(context, manager, id, manager.options.get(id));
+        check(AppWidgetManager.views.get(id).decoration == View.GONE);
         manager.options.put(id, new Bundle(250, 76, 1.25f));
         provider.onAppWidgetOptionsChanged(context, manager, id, manager.options.get(id));
         check(AppWidgetManager.views.get(id).decoration == View.GONE);
@@ -577,6 +593,17 @@ class RemoteViews {
     final Map<Integer, Integer> colors = new HashMap<>();
     int panel, tapView;
     int decoration = View.GONE;
+    Object decorationBitmap;
+    int leftPadding, rightPadding;
+    void setImageViewBitmap(int id, Object bitmap) {
+        if (id != R.id.weather_clock_decoration || bitmap == null) throw new AssertionError();
+        decorationBitmap = bitmap;
+    }
+    void setViewPadding(int id, int left, int top, int right, int bottom) {
+        if (id != R.id.weather_clock_panel || top != 0 || bottom != 0) throw new AssertionError();
+        leftPadding = left;
+        rightPadding = right;
+    }
     void setViewVisibility(int id, int visibility) {
         if (id != R.id.weather_clock_decoration) throw new AssertionError();
         decoration = visibility;
@@ -628,9 +655,12 @@ class Bundle {
 }
 class WeatherClockDecoration {
     static boolean enabled;
+    static boolean failMask, rtl;
+    static Object landscape(Context context) { return failMask ? null : new Object(); }
+    static int panelPadding(Context context) { return 24; }
     static boolean available(Context context) { return enabled; }
     static boolean fits(Context context, Bundle options, boolean tall, String city) {
-        if (!enabled || options == null) return false;
+        if (!enabled || options == null || (!tall && rtl)) return false;
         float s = options.scale;
         return fitsMeasured(tall, options.width, options.height, (tall ? 60 : 90) * s,
                 37 * s, 48 * s, city.length() * 8 * s, 62 * s,

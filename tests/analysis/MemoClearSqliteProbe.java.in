@@ -76,6 +76,7 @@ final class MemoClearSqliteProbe {
             check(s.saveNote(cleared,erased,null,null).version==cleared.version,"unchanged erase rewrote row");
             refuse(()->s.saveNote(first,original,null,null),"stale generation wrote");
             s.saveNote(second,whitespace,null,null);
+
         }
         try (SQLiteDatabase db=SQLiteDatabase.open(path)) {
             Store s=new Store(db,0); Reminder a=find(s,id), b=find(s,second.id);
@@ -120,6 +121,95 @@ final class MemoClearSqliteProbe {
             db.execSQL("UPDATE entries SET body='' WHERE id="+id);
             refuse(()->store.snapshot(),"accepted forged blank legacy record");
         }
+        suffixCases(path.resolveSibling("memo-suffix.db"));
         System.out.println("Memo clear: "+checks+" cold SQLite checks passed");
     }
+    static FolderIndex.Folder group(FolderStore folders,String name) {
+        folders.createFolder(folders.index(),Notebook.MEMOS,name);
+        return folders.folders(Notebook.MEMOS,name).get(0);
+    }
+    static Reminder named(Store store,FolderIndex.Folder parent,String name) {
+        return store.saveNote(null,NoteDocument.plain(name),parent,null);
+    }
+    static Reminder clear(Store store,Reminder item,String expected) {
+        NoteDocument erased=NoteDocument.plain("");
+        Reminder saved=store.saveNote(item,erased,null,null);
+        check(saved.id==item.id && saved.version==item.version+1 && saved.text.equals(expected)
+                && store.readNote(saved,null).same(erased),"donor clear wanted '"+expected+"', got '"+saved.text+"'");
+        return saved;
+    }
+    static void suffixCases(Path path) throws Exception {
+        NoteDocument erased=NoteDocument.plain("");
+        Reminder nested, moving;
+        try (SQLiteDatabase db=SQLiteDatabase.open(path)) {
+            db.execSQL($SCHEMA); FolderStore.create(db); db.execSQL("PRAGMA user_version="+$JOURNAL_VERSION);
+            Store s=new Store(db,0); FolderStore f=new FolderStore(db);
+            FolderIndex.Folder source=group(f,"Source"), destination=group(f,"Destination");
+            FolderIndex.Folder other=group(f,"Other"), bare=group(f,"Bare"), lexical=group(f,"Lexical");
+            FolderIndex.Folder nonnumeric=group(f,"Nonnumeric"), overflow=group(f,"Overflow");
+            FolderIndex.Folder folderSibling=group(f,"Folder sibling"), self=group(f,"Self");
+            named(s,other,"(zzzz)(99)");
+            Reminder first=named(s,source,"(Inbox)"), second=named(s,source,"(Inbox)");
+            check(first.text.equals("(Inbox)") && second.text.equals("(Inbox)(1)"),"missing donor precondition");
+            nested=clear(s,named(s,source,"Victim"),"(2)");
+            check(description(nested.text,"Today").equals("(2)\nToday"),"raw numeric title hidden");
+            check(s.saveNote(nested,erased,null,null).version==nested.version,"unchanged erased suffix rewrote row");
+            Reminder stale=new Reminder(nested.id,nested.version-1,Reminder.Kind.NOTE,
+                    nested.text,0,Reminder.State.LOCAL);
+            refuse(()->s.saveNote(stale,erased,null,null),"stale suffix clear accepted");
+            named(s,bare,"(1)");
+            moving=clear(s,named(s,bare,"Victim"),"");
+            clear(s,named(s,bare,"Another victim"),"");
+            named(s,self,"(Inbox)");
+            Reminder selfOnly=named(s,self,"(Inbox)");
+            clear(s,selfOnly,""); // exclude the highest, current row from its own query.
+            named(s,lexical,"(z)(4)"); named(s,lexical,"(Z)(9)"); named(s,lexical,"(Z)(10)");
+            clear(s,named(s,lexical,"Victim"),"(10)"); // NOCASE lexical highest, not numeric max or BINARY order.
+            named(s,nonnumeric,"(Alpha)(8)"); named(s,nonnumeric,"(Zulu)(x)");
+            clear(s,named(s,nonnumeric,"Victim"),"(1)"); // highest invalid; do not fall back to Alpha.
+            named(s,overflow,"(A)(2147483647)");
+            clear(s,named(s,overflow,"Victim"),"(-2147483648)");
+            f.createFolder(f.index(),folderSibling.id,"(z)(5)");
+            clear(s,named(s,folderSibling,"Victim"),"(6)");
+            named(s,destination,"(Inbox)(1)");
+            f.moveFile(f.index(),moving,destination.id);
+            Reminder moved=find(s,moving.id);
+            check(moved.text.equals("(2)") && s.readNote(moved,null).same(erased)
+                    && f.parent(moved,true)==destination.id,"empty move lost destination title resolution");
+            Reminder retired=moving;
+            refuse(()->f.moveFile(f.index(),retired,source.id),"stale move accepted");
+            refuse(()->f.moveFile(f.index(),moved,destination.id),"same-parent move accepted");
+            f.moveFile(f.index(),nested,destination.id);
+            nested=find(s,nested.id);
+            check(nested.text.equals("(2)(1)") && s.readNote(nested,null).same(erased),"move recomputed erased request");
+            // Save, collision and move have to survive the real file-backed cold reopen.
+            moving=moved;
+        }
+        try (SQLiteDatabase db=SQLiteDatabase.open(path)) {
+            Store s=new Store(db,0); FolderStore f=new FolderStore(db);
+            Reminder a=find(s,nested.id), b=find(s,moving.id);
+            check(a.text.equals("(2)(1)") && b.text.equals("(2)") && s.readNote(a,null).same(erased)
+                    && s.readNote(b,null).same(erased),"cold suffix and typed body not retained");
+            NotebookBackupStore store=new NotebookBackupStore(db);
+            NotebookArchive original=store.snapshot();
+            byte[] bytes=new ManagedNotesArchive(original).encode();
+            ManagedNotesArchive decoded=ManagedNotesArchive.decode(bytes);
+            check(Arrays.equals(bytes,decoded.encode()),"managed erased suffix encoding changed");
+            int previous=s.entries().size();
+            store.restoreCopies(store.preview(decoded.archive,"Suffix copies"));
+            check(s.entries().size()==2*previous,"mixed suffix archive omitted rows");
+            int nestedCopies=0;
+            for(Reminder row:s.entries()) if (row.text.equals("(2)(1)") && s.readNote(row,null).same(erased)) nestedCopies++;
+            check(nestedCopies==2,"additive copy lost canonical suffix or erased document");
+            db.execSQL("CREATE TRIGGER rollback_suffix BEFORE UPDATE ON entries BEGIN SELECT RAISE(ABORT,'fault'); END");
+            refuse(()->f.moveFile(f.index(),a,Notebook.MEMOS),"move write fault ignored");
+            refuse(()->s.saveNote(a,NoteDocument.plain("new"),null,null),"edit write fault ignored");
+            check(find(s,a.id).version==a.version && find(s,a.id).text.equals(a.text)
+                    && s.readNote(a,null).same(erased),"fault damaged suffix row");
+            db.execSQL("DROP TRIGGER rollback_suffix");
+            db.execSQL("UPDATE entries SET body='Forged label' WHERE id="+a.id);
+            refuse(()->store.snapshot(),"backup accepted arbitrary erased label");
+        }
+    }
+
 }

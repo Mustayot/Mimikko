@@ -50,10 +50,14 @@ final class NotebookArchive {
     static final class Entry {
         final int kind, parent;
         final String title, memo;
+        final boolean erased;
         final List<Task> tasks;
 
         private Entry(int kind, int parent, String title, String memo, List<Task> tasks) {
-            boolean erased = kind == MEMO && "".equals(title) && memo != null;
+            this(kind, parent, title, memo, tasks, false);
+        }
+
+        private Entry(int kind, int parent, String title, String memo, List<Task> tasks, boolean erased) {
             if (title == null || (!erased && title.trim().isEmpty()) || title.length() > 1024 || title.indexOf(0) >= 0) {
                 throw new IllegalArgumentException();
             }
@@ -62,6 +66,7 @@ final class NotebookArchive {
             this.title = title;
             this.memo = memo;
             this.tasks = tasks;
+            this.erased = erased;
         }
 
         static Entry folder(int parent, String title) {
@@ -76,10 +81,35 @@ final class NotebookArchive {
         }
 
         static Entry erasedMemo(int parent, String title, String document) {
-            if (!"".equals(title) || document == null) throw new IllegalArgumentException();
+            if (!erasedTitle(title) || document == null) throw new IllegalArgumentException();
             NoteDocument note = NoteDocument.decode(document);
             if (!note.title().isEmpty() || !document.equals(note.encode())) throw new IllegalArgumentException();
-            return new Entry(MEMO, parent, title, document, Collections.emptyList());
+            return new Entry(MEMO, parent, title, document, Collections.emptyList(), true);
+        }
+
+        // The first segment is the original signed integer (including overflow).
+        // A later move can append the existing nonblank resolver's positive suffix.
+        private static boolean erasedTitle(String title) {
+            if (title == null || title.length() > 1024) return false;
+            int start = 0;
+            try {
+                while (start < title.length()) {
+                    if (title.charAt(start) != '(') return false;
+                    int end = title.indexOf(')', start + 1);
+                    if (end < 0) return false;
+                    String digits = title.substring(start + 1, end);
+                    if (start == 0) {
+                        if (!Integer.toString(Integer.parseInt(digits)).equals(digits)) return false;
+                    } else {
+                        long suffix = Long.parseLong(digits);
+                        if (suffix <= 0 || !Long.toString(suffix).equals(digits)) return false;
+                    }
+                    start = end + 1;
+                }
+                return true;
+            } catch (NumberFormatException invalid) {
+                return false;
+            }
         }
 
         static Entry checklist(int parent, String title, List<Task> tasks) {
@@ -167,7 +197,7 @@ final class NotebookArchive {
             output.writeByte(NOTES);
             output.writeShort(entries.size());
             for (Entry entry : entries) {
-                output.writeByte(entry.kind == MEMO && entry.title.isEmpty() ? ERASED_MEMO : entry.kind);
+                output.writeByte(entry.erased ? ERASED_MEMO : entry.kind);
                 output.writeShort(entry.parent);
                 writeText(output, entry.title, TITLE_BYTES);
                 if (entry.kind == MEMO) writeText(output, entry.memo, DOCUMENT_BYTES);

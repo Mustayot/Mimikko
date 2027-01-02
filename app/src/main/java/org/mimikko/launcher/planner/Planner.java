@@ -478,7 +478,7 @@ final class Planner extends SQLiteOpenHelper {
         if (requested.isEmpty() && doc.same(stored)) return old;
         // A resolved, writable Memo may be erased without erasing its row. A missing
         // document, a fresh editor, or a generic journal write has no such authority.
-        String title = requested.isEmpty() ? ""
+        String title = requested.isEmpty() ? store.clearedMemoTitle(parent, old)
                 : stored != null && requested.equals(stored.title()) ? old.text
                 : store.fileTitle(parent, requested, old);
         long version = old == null ? 1 : old.version + 1;

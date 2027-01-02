@@ -76,6 +76,16 @@ final class NotebookArchiveProbe {
                 NotebookArchive.Entry.memo(Notebook.MEMOS, "Named", memo))).encode();
         require(titled[7] == NotebookArchive.MEMO);
         invalidBytes(retag(titled, 3));
+        for (String title : Arrays.asList("(2)", "(-2147483648)", "(2)(1)")) {
+            byte[] suffixBytes = new NotebookArchive(Collections.singletonList(
+                    NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, title, erased))).encode();
+            require(suffixBytes[7] == 3 && Arrays.equals(suffixBytes,NotebookArchive.read(
+                    new ByteArrayInputStream(suffixBytes)).encode()));
+            invalidBytes(retag(suffixBytes, NotebookArchive.MEMO));
+        }
+        for (String invalid : Arrays.asList("Not generated", "(Inbox)", "(+1)", "(-0)",
+                "(01)", "(2147483648)", "(1)(0)", "(1)(-1)", "(1)(01)", "(1)(9223372036854775808)"))
+            rejects(() -> NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, invalid, erased));
         rejects(() -> NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, "", memo));
         rejects(() -> NotebookArchive.Entry.erasedMemo(Notebook.MEMOS, " ", erased));
         rejects(() -> NotebookArchive.Entry.memo(Notebook.MEMOS, "", memo));

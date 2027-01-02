@@ -42,14 +42,26 @@ Select All/Delete on a populated contenteditable returned an empty title and `<b
 An explicit `&nbsp;` or `<div><br></div>` remained distinct. These are desktop DOM
 observations, not installed Android observations. The [ready/writable fragment](../../reference/source/com/mimikko/mimikkoui/note/ui/edit/NoteEditFragment.java#L488-L501)
 compares title and content, and the [database update](../../archived/decoded/smali_classes3/def/bat.smali#L444-L594)
-retains the row. An empty sibling does not force a title suffix.
+retains the row. A distinct [empty-request title resolver](../../archived/decoded/smali_classes3/def/bat.smali#L670-L917)
+uses the highest same-parent match to `LIKE ''` or `LIKE '(%)'`, excluding the
+current file; the archived query builder specifies `COLLATE NOCASE DESC`.
+If that match is empty or a bare parenthesis pair, the result stays empty.
+A nested suffix such as `(Inbox)(1)` instead produces `(2)`; the
+[integer parser](../../archived/decoded/smali_classes3/def/bat.smali#L2122-L2149)
+returns zero for nonnumeric/out-of-range numbers, and signed increment can wrap.
+The move path updates the parent before invoking the same database update with
+the current stored title, not a re-derived document title. Nonempty moves retain
+the existing literal nonblank disambiguation policy.
 
 The native editor preserves its own exact typed document (including whitespace,
 paragraph and run styles), not the original HTML byte stream. Clearing an existing
-ordinary typed Memo does not create a new record, delete the old record, or make
-a title for display. Reopens, moves and private Notes copies preserve that distinction.
-MNB1 uses a dedicated wire tag for an erased Memo so older readers fail closed;
-nonempty archives keep their original encoding. Folder and Checklist names,
+ordinary typed Memo does not create a new record, delete the old record, or invent
+a fallback title for display. The actual resolved title (including a numeric suffix)
+is shown verbatim. Reopens, moves and private Notes copies preserve the separation
+between stored list title and typed document. MNB1 uses a dedicated wire tag for
+an erased Memo independent of title emptiness so older readers fail closed; the
+new tag accepts only empty or canonical generated numeric suffix chains and an
+erased typed document. Ordinary non-erased archives keep their original encoding. Folder and Checklist names,
 fresh blank editors, damaged records and protected scopes are not relaxed.
 [File-backed regression](../../tests/analysis/MemoClearSqliteProbe.java.in) and
 [codec controls](../../tests/analysis/NotebookArchiveProbe.java.in) use synthetic data.

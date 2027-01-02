@@ -55,7 +55,7 @@ class FeedbackDraftRoute(unittest.TestCase):
         checkpoint = method(source, "private void checkpointDraft()")
         for attachment_state in ("Uri", "pendingPhotos", "pickRequest", "pickCapacity"):
             self.assertNotIn(attachment_state, checkpoint)
-        self.assertIn("resumed = false;\n        releaseEditorGesture();\n        stopRead();", method(source, "@Override protected void onPause()"))
+        self.assertIn("resumed = false;\n        pageSkin.pause();\n        releaseEditorGesture();\n        stopRead();", method(source, "@Override protected void onPause()"))
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_original_module_choice_and_adaptive_equal_category_row(self):

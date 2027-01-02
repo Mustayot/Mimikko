@@ -115,6 +115,70 @@ and no write from a retired control. Existing Home on-start/resume readers and
 actual Android wallpaper/contrast behavior, wiring in a retained multi-window
 visit, and paired 2.7.6 are **NOT_RUN**. Welcome replay cannot qualify this path.
 
+### M167 Quick Menu settings in a selective copy
+
+[Verified, L3 static] [QuickMenuSettingFragment](../../reference/source/def/QuickMenuSettingFragment.java#L205-L232)
+writes the New animation speed, Old/New type and New app-name visibility.
+[axj](../../archived/decoded/smali_classes3/def/axj.smali#L287-L355) identifies
+their exact keys and defaults (0, 1, true respectively). The
+[shared settings owner](../../reference/source/def/PreferenceUtils.java#L23-L32)
+is mimikko_sp; [MimikkoBackupManager.ags](../../reference/source/def/MimikkoBackupManager.java#L47-L51)
+registers it and [BackupImpl](../../reference/source/def/BackupImpl.java#L229-L243)
+writes that group for Settings bit 2. This is source evidence for the three
+settings, not authorization to copy the donor preferences file.
+
+[Provisional] Set New to high speed with app names hidden, change to Old,
+create a Settings copy, change the menu again and Restore from M160: the
+review must show each saved field even when New's choices are currently
+dormant. Old controls ignore the saved New speed and labels; switching
+back to New uses the restored values. Direct M167 edits and backup apply
+use the same native desktop option transaction. Legacy local menu
+preferences fill an absent field only; invalid values cannot enter a
+snapshot. The historical non-one integer still renders Old locally, while
+an unavailable/wrong-type value retains the safe fallback. Valid edits
+may repair an individual legacy field. Defaults are not captured unless
+explicitly saved. A failed or stale review cannot consume or overwrite
+another menu edit; a retained choice dialog rechecks its current option
+and mode in the native transaction. Native committed rows shadow the old
+keys, which retire only after a successful commit. No menu item identity,
+tip state, role access, private data, unrelated preferences or providers
+are exported. Home-only restores and earlier formats do not acquire
+authority to edit menu choices.
+
+Local v12 (0x4d4d440c) extends the previous desktop layout with an
+unsigned 16-bit presence mask: 128 type (0/1), 256 speed (0–2) and 512
+show names (0/1), with one byte per present valid value in bit order. At
+least one of these three bits is required for v12. Earlier v5 and v7
+retain their original one-byte masks and canonical signatures. Mixed
+v13 (0x4d4d440d) accepts only v12 desktop plus the existing v3 picture;
+v14 (0x4d4d440e) accepts only v12 desktop plus the existing v10 WebP
+picture. Neither widens the prior JPEG/WebP envelopes. The private
+Notes v9 envelope continues to validate its scoped canonical desktop
+child and cannot enter an external ordinary reader. The ten-option
+desktop's maximum body increases by precisely the new mask/field
+bytes; the old desktop label bound remains unchanged. This is not a
+legacy .shed reader or migration of raw settings.
+
+[Verified, host] The production store [file SQLite controls](../../tests/ci/test_desktop_backup_topology.py)
+reproduce the previous loss of New's stored choices while Old is active,
+and now exercise actual menu readers/writers, capture, cold reopen,
+Old→New→Old, unedited defaults versus explicit defaults, malformed
+legacy values, stale review, direct edit failure and rollback of a
+third-field write. The [M160 panel](../../tests/ci/test_desktop_restore_panel.py)
+shows present menu values while excluding missing fields; the
+[M167 visit probe](../../tests/ci/test_quick_menu_catalog_visit.py)
+checks retained and stale selectors and refused edits. The [mixed codec
+probe](../../tests/ci/test_mixed_managed_backup.py) checks 896 new
+menu-bearing masks × all seven ordinary projections (in addition to
+the prior 127-mask suite), fixed version bytes, strict invalid values,
+envelope substitutions, maximum record and shelf round trips. The
+[Notes envelope probe](../../tests/ci/test_managed_notes_envelope.py)
+also exercises both new mixed envelopes with Notes on the private
+path and prevents re-labeling as older versions. Actual installed
+M167 animation/labels, retained native Android windows, storage
+across real device process death and paired official 2.7.6 remain
+**NOT_RUN**.
+
 ### Combined managed copies
 
 Home, Settings and Wallpaper can be saved together with one name in the private

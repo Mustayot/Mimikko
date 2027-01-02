@@ -90,12 +90,62 @@ public class MixedManagedBackupProbe {
                 packet(new byte[]{0x4d,0x4d,0x44,2,2,2,0,0,0})));
         System.out.println("127 field masks x 7 projections; v5-v8 wire, envelope and shelf controls passed");
     }
+    static void testMenuOptions(File dir, DesktopSnapshot image) throws Exception {
+        int[] values={125,75,5,8,1,0,1,0,2,0};
+        for (int mask=128;mask<=1023;mask++) {
+            DesktopSnapshot.Options options=DesktopSnapshot.Options.EMPTY;
+            for(int i=0;i<10;i++) if ((mask & (1<<i))!=0) options=options.with(1<<i,values[i]);
+            DesktopSnapshot full=new DesktopSnapshot(0,false,options);
+            full.add(new DesktopSnapshot.Spot("synthetic/Main",1,2,3));
+            DesktopSnapshot mixed=DesktopSnapshot.combine(full,image);
+            for(int scope=1;scope<=7;scope++){
+                DesktopSnapshot selected=mixed.select(scope);
+                byte[] bytes=selected.encode();
+                check(bytes[3]==new int[]{0,2,12,12,3,4,13,13}[scope]);
+                check(DesktopSnapshot.declaredSections(new ByteArrayInputStream(bytes),bytes.length)==scope);
+                DesktopSnapshot decoded=parse(bytes);
+                check(Arrays.equals(decoded.encode(),bytes));
+                check(decoded.options.mask==((scope&2)==0?0:mask));
+                for(int i=0;i<10;i++) check(decoded.options.value(1<<i,-1)
+                        ==(((scope&2)!=0&&(mask&(1<<i))!=0)?values[i]:-1));
+                if(mask==896 || mask==1023) {
+                    LocalBackupShelf shelf=new LocalBackupShelf(dir);
+                    LocalBackupRequest request=new LocalBackupRequest("menu"+mask+"_"+scope,scope);
+                    shelf.save(request,selected);
+                    check(Arrays.equals(bytes,shelf.read(request.documentTitle).encode()));
+                }
+            }
+        }
+        byte[] exact=packet(new byte[]{0x4d,0x4d,0x44,12,2,3,(byte)128,0,2,0,0,0,0,0});
+        check(Arrays.equals(parse(exact).encode(),exact));
+        for(int[] field:new int[][]{{0,0},{1,100},{32,1},{128,2},{256,3},{512,2},{1024,0}}) {
+            byte[] malformed=packet(new byte[]{0x4d,0x4d,0x44,12,2,(byte)(field[0]>>8),
+                    (byte)field[0],(byte)field[1],0,0,0,0});
+            reject(()->parse(malformed));
+        }
+        byte[] newMixed=DesktopSnapshot.combine(parse(exact),image).encode();
+        for(int old:new int[]{4,6,8,11,14}) {
+            byte[] wrong=Arrays.copyOf(newMixed,newMixed.length-32); wrong[3]=(byte)old;
+            reject(()->parse(packet(wrong)));
+        }
+        DesktopSnapshot old=new DesktopSnapshot(0,false,DesktopSnapshot.Options.EMPTY.with(32,1));
+        byte[] body=Arrays.copyOf(DesktopSnapshot.combine(old,image).encode(),DesktopSnapshot.combine(old,image).encode().length-32);
+        body[3]=13;reject(()->parse(packet(body)));
+        DesktopSnapshot max=new DesktopSnapshot(255,true,DesktopSnapshot.Options.EMPTY
+                .with(1,125).with(2,75).with(4,5).with(8,8).with(16,1).with(32,0).with(64,1)
+                .with(128,0).with(256,2).with(512,0));
+        for(int i=0;i<512;i++)max.add(new DesktopSnapshot.Spot("synthetic/"+i,i/16,i%16,0));
+        check(Arrays.equals(max.encode(),parse(max.encode()).encode()));
+        System.out.println("896 menu-bearing masks x 7 projections, canonical v12/v13 and max records PASS");
+    }
+
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);
         DesktopSnapshot desktop = new DesktopSnapshot(135, true);
         desktop.add(new DesktopSnapshot.Spot("app", 1, 2, 3));
         DesktopSnapshot image = DesktopSnapshot.wallpaper(new byte[]{-1,-40,17,18,-1,-39});
         testNativeOptions(dir, image);
+        testMenuOptions(dir,image);
         DesktopSnapshot all = DesktopSnapshot.combine(desktop, image);
         for (int mask = 1; mask <= 7; mask++) {
             DesktopSnapshot copy = all.select(mask);

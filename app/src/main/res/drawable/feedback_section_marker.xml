@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L3 m8: section marker, not text or unrelated action accent. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <size android:height="21dp" android:width="3dp" />
+    <solid android:color="#FFF7657C" />
+</shape>

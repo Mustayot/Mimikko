@@ -52,7 +52,7 @@ final class HomeMenuSettings {
             Function<HomeMenuVersion, BaseAdapter> previewSource) {
         this.context = context;
         this.changed = changed;
-        prefs = new HomeMenuPreferences(Utilities.getPrefs(context));
+        prefs = new HomeMenuPreferences(context);
         preview = previewSource == null ? null : new HomeMenuPreview(context, previewSource);
         labels = new Switch(context);
         labels.setText(R.string.home_menu_app_labels);
@@ -108,8 +108,8 @@ final class HomeMenuSettings {
                 return;
             }
             if (prefs.showsLabels() != checked) {
-                prefs.setLabels(checked);
-                refresh();
+                if (prefs.setLabels(checked)) refresh();
+                else bind();
             }
         });
         bind();

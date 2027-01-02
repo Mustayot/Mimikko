@@ -225,6 +225,18 @@ final class DesktopRestorePanel {
             option(options, DesktopSnapshot.Options.COMPANION_SCROLL, R.string.scroll_companion);
             option(options, DesktopSnapshot.Options.WALLPAPER_SCROLL, R.string.desktop_wallpaper_scroll);
             option(options, DesktopSnapshot.Options.LIGHT_WALLPAPER, R.string.desktop_wallpaper_adapt);
+            int menu = options.value(DesktopSnapshot.Options.MENU_VERSION, -1);
+            if (menu >= 0) text(owner.getString(R.string.snapshot_menu_choice,
+                    owner.getText(R.string.home_menu_version), owner.getText(menu == 0
+                            ? R.string.home_menu_old : R.string.home_menu_new)));
+            int speed = options.value(DesktopSnapshot.Options.MENU_SPEED, -1);
+            if (speed >= 0) {
+                int[] names = {R.string.home_menu_speed_default, R.string.home_menu_speed_middle,
+                        R.string.home_menu_speed_high};
+                text(owner.getString(R.string.snapshot_menu_choice,
+                        owner.getText(R.string.home_menu_speed), owner.getText(names[speed])));
+            }
+            option(options, DesktopSnapshot.Options.MENU_LABELS, R.string.home_menu_app_labels);
         }
     }
 

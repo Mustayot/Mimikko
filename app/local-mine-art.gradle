@@ -25,4 +25,18 @@ new File(images, 'mine_header_art.png').bytes = frozen('drawable-xxhdpi/a28.png'
         '7dba4cfc0d08a1be5c17c7aa357a2fbf9b2e4dc0498a795bcdb8cd4dcccf9c03')
 new File(vectors, 'mine_profile_icon.xml').bytes = frozen('drawable/hy.xml',
         '6f6f4642f272683cbb71f0df89739d4a6f46b0806da721b51684c48d5fc5f426')
+// L3 c0: only locally reachable profile fields, never remote title/registration state.
+[
+    profile_name_icon: ['gv', 'e6bbb4eb46c5a29571f216395364db9187652ae76b5c32627cfb7be477b8b105'],
+    profile_gender_icon: ['gx', 'a92c8bd968b1998015b1392d37d387b2b81c3e2a3df4784488ac1954e67a4f9c'],
+    profile_region_icon: ['h1', 'a4b6f2c9d55c4d494e8e84f84ff32bb7cd0da843a64f407fce12139ba7c422b5'],
+    profile_career_icon: ['gu', 'dd883b384a563cc00278f1cffacc098762007b10c3b39ae22f2a6cffdd4e62cd'],
+    profile_birthday_icon: ['gs', '417f18e0437cc0227bba7743958894dc0efb7d60fd489b2add48d5ceead6d7cd'],
+    profile_introduction_icon: ['jj', 'e9cb9b44283a5d9731febba152e88600fd730cb4e1e268c53f304a5627e5efe9'],
+].each { String name, List pin ->
+    new File(vectors, name + '.xml').bytes = frozen('drawable/' + pin[0] + '.xml', pin[1])
+}
+def values = new File(root, 'values')
+values.mkdir()
+new File(values, 'private_skin_icons.xml').text = '<resources><bool name="private_skin_original_icons">true</bool></resources>'
 android.sourceSets.debug.res.srcDir(root)

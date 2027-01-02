@@ -92,6 +92,9 @@ public final class DesktopStore {
             case Options.COMPANION_SCROLL: return "workspace.scroll.companion";
             case Options.WALLPAPER_SCROLL: return "settings_key_enable_scroll_wallpaper";
             case Options.LIGHT_WALLPAPER: return "settings_key_enable_adaptation_light_wallpaper";
+            case Options.MENU_VERSION: return "home.menu.version.v1";
+            case Options.MENU_SPEED: return "home.menu.speed.v1";
+            case Options.MENU_LABELS: return "home.menu.labels.v1";
             default: throw new IllegalArgumentException("Unknown desktop option");
         }
     }
@@ -125,9 +128,13 @@ public final class DesktopStore {
                 if (!prefs.contains(key)) continue;
                 try {
                     boolean toggle = bit == Options.COMPANION_SCROLL
-                            || bit == Options.WALLPAPER_SCROLL || bit == Options.LIGHT_WALLPAPER;
+                            || bit == Options.WALLPAPER_SCROLL || bit == Options.LIGHT_WALLPAPER
+                            || bit == Options.MENU_LABELS;
                     int value = toggle
                             ? (prefs.getBoolean(key, false) ? 1 : 0) : prefs.getInt(key, -1);
+                    // Historical menu renderer treats a non-one integer as Old.
+                    // Keep that local rendering fallback but refuse to export it.
+                    if (renderOnly && bit == Options.MENU_VERSION && value != 1) value = 0;
                     result = result.with(bit, value);
                 } catch (ClassCastException | IllegalArgumentException invalid) {
                     if (!renderOnly) throw invalid; // Do not export a guessed value.
@@ -229,6 +236,36 @@ public final class DesktopStore {
         }
         invalidateOptions();
         store.retireLegacy(changes.mask);
+    }
+
+    /** A menu dialog may have outlived a reviewed Settings restore or version change. */
+    static boolean changeMenuOption(Context context, int field, int before, int value) {
+        if (field != Options.MENU_VERSION && field != Options.MENU_SPEED
+                && field != Options.MENU_LABELS) return false;
+        try {
+            DesktopStore store = new DesktopStore(context);
+            int changed;
+            store.db.beginTransaction();
+            try {
+                Options now = store.readOptions(Options.MENU, true);
+                int actual = now.value(field, field == Options.MENU_SPEED ? 0 : 1);
+                if (actual != before || actual == value || (field != Options.MENU_VERSION
+                        && now.value(Options.MENU_VERSION, 1) != 1)) return false;
+                changed = store.writeOptions(Options.EMPTY.with(field, value), now);
+                store.db.setTransactionSuccessful();
+            } finally {
+                store.db.endTransaction();
+            }
+            if (changed != 0) {
+                invalidateOptions();
+                store.retireLegacy(changed);
+            }
+            return changed != 0;
+        } catch (IOException | RuntimeException failure) {
+            // Re-read on failure; do not present a speculative or ambiguous commit.
+            invalidateOptions();
+            return false;
+        }
     }
 
     /** Read/write the drawer's single shared width; never read Home grid dimensions here. */

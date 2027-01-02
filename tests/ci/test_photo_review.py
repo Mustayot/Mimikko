@@ -12,8 +12,8 @@ from xml.etree import ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/src/main/java/com/android/launcher3"
 SOURCES = ("PhotoActivity", "PhotoSession", "PhotoReviewDialog", "PhotoReviewLoad",
-           "PhotoAlbumPager", "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation",
-           "PhotoAlbumSelection", "CameraProvider", "CaptureFile")
+           "PhotoAlbumPager", "PhotoReviewPager", "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation",
+           "PhotoAlbumSelection", "CameraProvider", "CaptureFile", "FeedbackMediaReview")
 DOUBLES = {
     "MotionEvent": """package android.view;
         public class MotionEvent {
@@ -398,6 +398,7 @@ DOUBLES = {
             public void deliverPostedTap() { if (pendingTap) { pendingTap = false; tap(); } }
             public void cancelPendingInputEvents() { pendingTap = false; }
             public void setPressed(boolean pressed) {}
+            public boolean post(Runnable event){ ((android.app.Activity)context).runOnUiThread(event); return true; }
             public View(Context context) { this.context = context; }
             public static View inflate(Context context, int id, ViewGroup parent) {
                 return com.android.launcher3.PhotoReviewProbe.inflate(context, id);
@@ -603,6 +604,11 @@ DOUBLES = {
             public Context getContext() { return context; }
             public void setCanceledOnTouchOutside(boolean value) { cancelOutside = value; }
             public Window getWindow() { return window; }
+            public void setContentView(int layout) {
+                if ((window.flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) throw new AssertionError("private review inflated before FLAG_SECURE");
+                setContentView(View.inflate(context, layout, null), new ViewGroup.LayoutParams(-1,-1));
+            }
+            public <T extends View> T findViewById(int id) { return root.findViewById(id); }
             public void setContentView(View content, ViewGroup.LayoutParams params) {
                 root = content;
                 contentParams = params;
@@ -747,6 +753,20 @@ DOUBLES = {
                 return !item.equals(revoked);
             }
         }""",
+    "FeedbackDraftActivity": """package com.android.launcher3;
+        import android.app.Activity;
+        import android.net.Uri;
+        final class FeedbackDraftActivity extends Activity {
+            FeedbackMediaReview active;
+            Uri revoked, offeredCapture;
+            boolean ownsReview(FeedbackMediaReview review) {
+                return review==active && !isFinishing() && !isDestroyed();
+            }
+            boolean attachmentAvailable(Uri item) {
+                return item!=null && (item.equals(offeredCapture)
+                        || ("content".equals(item.getScheme()) && !item.equals(revoked)));
+            }
+        }""",
     "PhotoAlbumDialog": """package com.android.launcher3;
         final class PhotoAlbumDialog {
             final java.util.List<android.net.Uri> items;
@@ -829,6 +849,11 @@ class PhotoReview(unittest.TestCase):
         if java is None:
             self.skipTest("Photo review probe NOT_RUN: install a JDK 17+")
         sources = {name: (APP / f"{name}.java").read_text(encoding="utf-8") for name in SOURCES}
+        # The mixed-poster codec is exercised separately; compile its actual pure
+        # formatter here without opening a media descriptor or starting playback.
+        poster = (APP / "FeedbackVideoPoster.java").read_text(encoding="utf-8")
+        sources["FeedbackVideoPoster"] = ("package com.android.launcher3; import java.util.Locale; "
+                "final class FeedbackVideoPoster {" + poster[poster.index("    static String time("):])
         probe = ROOT / "tests/analysis/PhotoReviewProbe.java.in"
         input_source = "\n".join([*sources.values(), probe.read_text(encoding="utf-8")])
         ids = "package com.android.launcher3; public final class R {"
@@ -857,6 +882,8 @@ class PhotoReview(unittest.TestCase):
             self.assertIn("M301 pinch from zoom through fit and rebound passed", result.stdout)
             self.assertIn("M301 native pager adapter/edge, selection and revoked-neighbour controls passed", result.stdout)
             self.assertIn("M301 revoked neighbour resumes opposite page before native turn", result.stdout)
+            self.assertIn("M207 mixed native pager, transform and exact draft receipt controls passed", result.stdout)
+            self.assertIn("M207 donor offscreen thresholds 3/4/5 retain transforms and securely retire", result.stdout)
 
 
 class GalleryGesturesTest(unittest.TestCase):

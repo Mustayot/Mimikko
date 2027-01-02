@@ -6,8 +6,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.net.Uri;
 import android.support.v4.view.PagerAdapter;
-import android.support.v4.view.ViewPager;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -23,7 +21,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** One focused Album Preview visit. The native pager moves pages; reads never enlarge its grants. */
-final class PhotoAlbumPager extends ViewPager {
+final class PhotoAlbumPager extends PhotoReviewPager {
     private enum State { EMPTY, LOADING, READY, UNAVAILABLE }
 
     private final Activity owner;
@@ -34,7 +32,7 @@ final class PhotoAlbumPager extends ViewPager {
     private final Consumer<PhotoAlbumPager> changed;
     private final Map<Integer, Page> pages = new HashMap<>();
     private int position;
-    private boolean active, mounting, cancelGesture;
+    private boolean active, mounting;
     private Flight flight;
 
     PhotoAlbumPager(Context context, Activity owner, PhotoAlbumSelection.Preview<Uri> selection,
@@ -92,7 +90,7 @@ final class PhotoAlbumPager extends ViewPager {
         return selection.available(page.source) && PhotoAlbumInfo.granted(owner, page.source);
     }
 
-    private boolean ownsWindow() {
+    @Override boolean ownsWindow() {
         return active && hasWindowFocus() && !owner.isFinishing() && !owner.isDestroyed();
     }
 
@@ -212,41 +210,6 @@ final class PhotoAlbumPager extends ViewPager {
             refreshGrants();
             pump();
         }
-    }
-
-    void rebaseAtPhotoEdge(MotionEvent event) {
-        if (!ownsWindow() || cancelGesture) return;
-        MotionEvent down = MotionEvent.obtain(event);
-        down.setAction(MotionEvent.ACTION_DOWN);
-        try { super.onInterceptTouchEvent(down); }
-        catch (IllegalArgumentException invalidPointer) { /* Original FixViewPager guard. */ }
-        finally { down.recycle(); }
-    }
-
-    @Override public boolean onInterceptTouchEvent(MotionEvent event) {
-        if (!ownsWindow()) return false;
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) cancelGesture = false;
-        if (event.getPointerCount() > 1) return false;
-        // The album's original FixViewPager protects pointer-index failures in intercept.
-        try {
-            return !cancelGesture && super.onInterceptTouchEvent(event);
-        } catch (IllegalArgumentException invalidPointer) {
-            return false;
-        }
-    }
-
-    @Override public boolean onTouchEvent(MotionEvent event) {
-        if (!ownsWindow()) return false;
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) cancelGesture = false;
-        // If the pager already owns a drag when the second finger arrives, cancel
-        // that drag back to its selected page instead of promoting a pinch to a turn.
-        if (!cancelGesture && event.getPointerCount() > 1) {
-            MotionEvent cancel = MotionEvent.obtain(event);
-            cancel.setAction(MotionEvent.ACTION_CANCEL);
-            try { super.onTouchEvent(cancel); } finally { cancel.recycle(); }
-            cancelGesture = true;
-        }
-        return cancelGesture || super.onTouchEvent(event);
     }
 
     private final class Page {

@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 
 public final class SettingsBackupProbe extends Instrumentation {
     static final String PKG="org.mimikko.launcher", CLS="com.android.launcher3.DesktopTools", NAME="Synthetic settings snapshot.mmd";
-    Activity root; Bundle opts; String stage="target"; int checks;
+    Activity root; Bundle opts; String stage="target", diagnostic="none", snapshotSha="none"; int checks;
     @Override public void onCreate(Bundle args){super.onCreate(args);opts=args;start();}
     @Override public void onStart(){
         Bundle result=new Bundle();
@@ -28,10 +28,10 @@ public final class SettingsBackupProbe extends Instrumentation {
             stage="cleanup";check(ctx.getContentResolver().getPersistedUriPermissions().isEmpty());
             ui(()->{root.finish();return true;});
             result.putString("probe","PASS_"+phase);
-            result.putInt("checks",checks);finish(Activity.RESULT_OK,result);
+            result.putInt("checks",checks);result.putString("diagnostic",diagnostic);result.putString("snapshot_sha",snapshotSha);finish(Activity.RESULT_OK,result);
         }catch(Throwable failure){
             result.putString("probe","FAIL_"+stage);
-            result.putInt("checks",checks);
+            result.putInt("checks",checks);result.putString("diagnostic",diagnostic);result.putString("snapshot_sha",snapshotSha);
             finish(Activity.RESULT_CANCELED,result);
         }
     }
@@ -191,8 +191,13 @@ public final class SettingsBackupProbe extends Instrumentation {
         CheckBox wallpaper=(CheckBox)await(in(form),category("snapshot_wallpaper"));
         CheckBox notes=(CheckBox)await(in(form),category("snapshot_notes"));
         check(ui(()->!wallpaper.isChecked()&&!notes.isChecked()));
+        stage="save-precondition";
+        check(ui(()->NAME.contentEquals(name.getText())));
+        java.io.File target=snapshotFile();
+        check(!target.exists());
         click(form,btn(str("snapshot_save_device")));
-        stage="saved-shelf";expect(shelf,savedRow());back(shelf);
+        stage="saved-shelf";
+        shelf=observeSave(form,shelf,target);back(shelf);
         stage="modify-settings";a=menu();version(a,"home_menu_new");speed(a,"home_menu_speed_default");setLabels(a,true);
         newState(a,"home_menu_speed_default",true);back(a);
         stage="restore-review";shelf=shelf();click(shelf,savedRow());options(shelf);review(shelf);
@@ -205,6 +210,89 @@ public final class SettingsBackupProbe extends Instrumentation {
         click(shelf,btn(root.getString(android.R.string.ok)));expect(shelf,savedRow());back(shelf);
         stage="restored-dormant";a=menu();oldState(a);version(a,"home_menu_new");
         newState(a,"home_menu_speed_high",false);version(a,"home_menu_old");oldState(a);back(a);
+    }
+    private java.io.File snapshotFile(){
+        return new java.io.File(new java.io.File(getTargetContext().getFilesDir(),"local_backups"),NAME);
+    }
+    private boolean present(Activity a,Match match){
+        return !find(tree(a),match).isEmpty();
+    }
+    private String formStatus(Activity form,String key)throws Exception{
+        return ui(()->present(form,text(str(key)))?key:"");
+    }
+    private String observedForm(Activity form)throws Exception{
+        return ui(()->{
+            if(form.isFinishing()||form.isDestroyed())return "finished";
+            EditText name=(EditText)form.findViewById(id("snapshot_new_name","id"));
+            if(name!=null&&str("snapshot_new_invalid_name").contentEquals(name.getError()==null?"":name.getError()))return "invalid-name";
+            String[] keys={"snapshot_new_empty","tool_failed","snapshot_device_duplicate","snapshot_new_writing"};
+            String[] labels={"empty-scope","tool-failed","duplicate","writing"};
+            for(int i=0;i<keys.length;i++)if(present(form,text(str(keys[i]))))return labels[i];
+            return "open";
+        });
+    }
+    private String observedShelf(Activity shelf)throws Exception{
+        return ui(()->{
+            if(!tree(shelf).hasWindowFocus())return "not-focused";
+            if(present(shelf,savedRow()))return "exact-row";
+            if(present(shelf,btn(NAME)))return "filename-only";
+            String[] keys={"snapshot_device_loading","snapshot_device_empty","snapshot_device_failed"};
+            String[] labels={"loading","empty","failed"};
+            for(int i=0;i<keys.length;i++)if(present(shelf,text(str(keys[i]))))return labels[i];
+            return "no-row";
+        });
+    }
+    private String fileStatus(java.io.File target){
+        try{
+            if(!target.exists())return "absent";
+            if(!target.isFile()||target.length()<=0||target.length()>65536)return "not-bounded";
+            // Read only this exact synthetic file. Use the real bounded snapshot
+            // decoder for section and dormant option classification; no raw bytes logged.
+            Class<?> type=Class.forName("com.android.launcher3.DesktopSnapshot",true,root.getClassLoader());
+            java.lang.reflect.Method read=type.getDeclaredMethod("read",java.io.InputStream.class);
+            read.setAccessible(true);Object decoded;
+            try(java.io.InputStream in=new java.io.FileInputStream(target)){decoded=read.invoke(null,in);}
+            if((Integer)field(decoded,"sections")!=2)return "wrong-scope";
+            Object options=field(decoded,"options");
+            java.lang.reflect.Method value=options.getClass().getDeclaredMethod("value",int.class,int.class);
+            value.setAccessible(true);
+            if((Integer)value.invoke(options,128,-1)!=0||(Integer)value.invoke(options,256,-1)!=2
+                ||(Integer)value.invoke(options,512,-1)!=0)return "wrong-values";
+            java.security.MessageDigest sha=java.security.MessageDigest.getInstance("SHA-256");
+            try(java.io.InputStream in=new java.io.FileInputStream(target)){
+                byte[] buffer=new byte[1024];int n,total=0;
+                while((n=in.read(buffer))!=-1){total+=n;if(total>65536)return "not-bounded";sha.update(buffer,0,n);}
+            }
+            StringBuilder hex=new StringBuilder();for(byte b:sha.digest())hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+            snapshotSha=hex.toString();
+            return "valid-settings";
+        }catch(Exception bad){return "unreadable";}
+    }
+    private Activity observeSave(Activity form,Activity shelf,java.io.File target)throws Exception{
+        long end=SystemClock.uptimeMillis()+12000;
+        String seenForm="open",seenShelf="not-focused";boolean sawWriting=false;
+        while(SystemClock.uptimeMillis()<end){
+            seenForm=observedForm(form);seenShelf=observedShelf(shelf);
+            if(seenForm.equals("writing"))sawWriting=true;
+            if(seenForm.equals("tool-failed")||seenForm.equals("invalid-name")
+                    ||seenForm.equals("empty-scope")||seenForm.equals("duplicate")||seenShelf.equals("exact-row"))break;
+            SystemClock.sleep(80);
+        }
+        String file=fileStatus(target);
+        diagnostic=(sawWriting?"writing-seen":"writing-not-seen")+"-"+seenForm+"-"+seenShelf+"-file-"+file;
+        if(seenShelf.equals("exact-row")&&file.equals("valid-settings")){
+            checks++;return shelf;
+        }
+        // Reopen exactly once only if real, correctly scoped and valued file
+        // has already been published and the old shelf belongs to foreground.
+        if(file.equals("valid-settings")&&seenForm.equals("finished")
+                &&!seenShelf.equals("not-focused")){
+            stage="saved-shelf-reopen";
+            back(shelf);Activity fresh=shelf();expect(fresh,savedRow());
+            diagnostic="valid-settings-reopen-exact-row";return fresh;
+        }
+        stage="save-"+seenForm+"-"+seenShelf+"-"+file;
+        throw new AssertionError();
     }
     void cold()throws Exception{
         stage="cold-settings";Activity a=menu();oldState(a);version(a,"home_menu_new");

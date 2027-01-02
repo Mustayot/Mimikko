@@ -17,7 +17,7 @@ run_candidate_fixture() {
         timeout --kill-after=2s 160s adb -s "$ANDROID_SERIAL" shell am instrument -w -r -e phase "$phase" org.mimikko.observation/.SettingsBackupProbe > "$work/$phase.log" || return 2
         # Print only fixed test stages and counts. Never output raw Android logs, DB or hierarchy.
         tr -d '\r' < "$work/$phase.log" > "$work/$phase.result"
-        grep -E '^INSTRUMENTATION_RESULT: (probe=(PASS_(author|cold)|FAIL_[a-z-]+)|checks=[0-9]+)$' "$work/$phase.result" || true
+        grep -E '^INSTRUMENTATION_RESULT: (probe=(PASS_(author|cold)|FAIL_[a-z-]+)|checks=[0-9]+|diagnostic=[a-z-]+|snapshot_sha=([a-f0-9]{64}|none))$' "$work/$phase.result" || true
         grep -Fqx "INSTRUMENTATION_RESULT: probe=PASS_$phase" "$work/$phase.result" &&
             grep -Fqx 'INSTRUMENTATION_CODE: -1' "$work/$phase.result" || return 1
     done

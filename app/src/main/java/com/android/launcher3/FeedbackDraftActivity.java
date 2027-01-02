@@ -444,11 +444,11 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     boolean albumGrants(FeedbackAlbumVisit visit) {
-        return albumVisit == visit && captureUnlocked() && visit.allGranted(this::attachmentAvailable);
+        return visit != null && albumVisit == visit && captureUnlocked() && visit.allGranted(this::attachmentAvailable);
     }
 
     boolean ownsAlbum(FeedbackAlbumDialog sender) {
-        return alive() && albumDialog == sender && albumVisit == sender.visit
+        return sender != null && alive() && albumDialog == sender && albumVisit == sender.visit
                 && dialog == sender.window && sender.window.isShowing() && captureUnlocked();
     }
 
@@ -512,15 +512,16 @@ public final class FeedbackDraftActivity extends Activity {
             if (pickRequest != 0 || capture.pending()) return;
         }
         if (albumVisit == null || albumDialog != null || mediaReview != null || !canShow()) return;
-        FeedbackAlbumDialog next = new FeedbackAlbumDialog(this, albumVisit);
-        albumDialog = next;
-        dialog = next.window;
-        next.window.setOnDismissListener(ignored -> {
-            next.release();
-            if (albumDialog == next) cancelAlbum();
-        });
-        try { next.show(); }
-        catch (RuntimeException unavailable) {
+        try {
+            FeedbackAlbumDialog next = new FeedbackAlbumDialog(this, albumVisit);
+            albumDialog = next;
+            dialog = next.window;
+            next.window.setOnDismissListener(ignored -> {
+                next.release();
+                if (albumDialog == next) cancelAlbum();
+            });
+            next.show();
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
             cancelAlbum();
             message(R.string.feedback_pick_unavailable);
         }

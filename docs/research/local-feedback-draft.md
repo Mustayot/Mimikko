@@ -132,21 +132,40 @@ physics, IME, selection handles, TalkBack and paired 2.7.6 are
 
 ### Attachments
 
-An explicit **Add photos or videos** opens one local image/video document chooser for the
-current draft. When more than one slot is free, the chooser can return a
-group; the last slot still opens the single-document path. Android owns the
-picker, so the app validates the returned count against the budget from the
-moment Add was tapped. An oversized, contradictory, non-content, same-app,
-cross-user, or malformed receipt opens no files. A single ordinary result
-or a ClipData list with a matching leading data URI is accepted. That
-redundant data field does not count as a second selection. If a URI actually
-occurs twice in the selected items, or already belongs to the current
-attachment grid, reject the whole receipt without opening any photo. The
-donor passed existing items separately via `KEY_INPUT_FILTER_LIST`, not as
-checked items to append again. Valid new attachments are staged in the chooser's
-returned order, not a claim about its tap order.
+[Verified, L3 static] The mixed AlbumFragment
+[camera tile and popup](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/b.java#L99-L161)
+open image or video capture only after an explicit choice and within its
+remaining limit. A valid enabled capture is checked and appended to the
+existing selected list (cFY), while
+[e](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/b.java#L452-L473)
+inserts it at the beginning of the current/all album rows, after the camera
+tile. Choice 1 does not complete on capture. Ordinary check/uncheck,
+Preview and Finish operate on the same selected list (cFZ, bQ, aqR).
 
-The actual read runs only for the exact resumed draft using the
+[Provisional] **Add photos or videos** now opens one
+[secure granted-only Album grid](../../app/src/main/java/com/android/launcher3/FeedbackAlbumDialog.java).
+Its [visit state](../../app/src/main/java/com/android/launcher3/FeedbackAlbumVisit.java)
+accumulates explicitly chosen documents and camera image/video posters
+before any draft attachment is committed. The capacity is five minus
+already committed attachments; a staged but unchecked poster still
+occupies memory, so explicit Remove frees its slot. Documents append in
+the chooser receipt's order (not assumed tap order); a newly captured
+image/poster appears directly after the camera tile, and its checked order
+appends after earlier selections. A native camera popup offers the two
+original source branches. No collection enumeration, gallery-wide access,
+or persistent URI grant is needed.
+
+When more than one slot remains, the document chooser accepts a group;
+the last slot uses the single-document path. Count is validated against
+the exact launch's capacity. Oversized, contradictory, non-content,
+same-app, cross-user, malformed and staged/committed duplicate receipts
+open no files. Redundant leading direct data matching the first ClipData
+item is not a duplicate. A failed or canceled source returns to the same
+staged visit, retaining earlier valid frames and choices. The permitted
+private camera output continues to be revoked/deleted by its capture
+owner; only the in-memory still or video poster and duration survive.
+
+The actual read runs only for the exact focused, resumed Album visit using the
 [bounded still decoder](../../app/src/main/java/com/android/launcher3/PhotoActivity.java),
 read-only descriptors, cancellation, and a 768 px preview cap. For videos the API 27+ retriever checks an explicit local descriptor range and video
 track, reads duration and requests one bounded sync-frame poster; an unavailable or
@@ -184,9 +203,15 @@ creates a fresh pager at the retained ordinal and checked state. If any
 offered item's grant is lost, the whole review refuses: clear frames
 before a draw, disable actions, and dismiss safely after native traversal.
 A queued old checkbox, Back or Finish cannot act on a newer page or
-owner. The draft does not change on Back, a revoked grant, retirement of
-the review or all items unchecked. Only explicit Finish sends the chosen
-subset to the existing draft transaction; local camera identity and the
+owner. A tile opens its exact staged page and the Preview button opens the checked
+sequence. Native preview check edits update the same Album visit; Back
+from preview returns to its grid without appending anything. A grant lost
+even outside the currently previewed subset refuses the whole staged
+visit. Back from the Album discards every staged frame. Only explicit
+Finish from the grid or its preview appends the exact checked ordered
+subset to the existing draft transaction; all items unchecked commits
+nothing. The draft does not change on Back, grant refusal or canceled
+source; local camera identity and the
 separate committed M211 still/poster inspection are unchanged. No video
 playback, storage access, attachment persistence, or transmission was added.
 
@@ -201,8 +226,14 @@ continues to test bounded poster read/cancel and copy-only capture
 admission. Real Android event delivery, codec, installed and paired
 official 2.7.6 remain **NOT_RUN**.
 
-Leaving the foreground cancels an outstanding read and retires
-an unpublished offer even if its delivery callback is queued. Rejected or
+Expected local document/camera activity cover retains only that exact
+Album visit in memory, with no visible staged frames. Receipt before
+resume waits for the focused unlocked owner. An unrelated pause cancels
+the outstanding read and retires the unpublished visit even if its
+delivery callback is queued; rotation and destruction always retire it.
+A brief focus cover clears mounted thumbnails/posters and does not permit
+stale controls or decoder publication. No staged media is restored across
+process or Activity recreation. Rejected or
 replaced raw decode buffers and unadmitted previews are explicitly recycled.
 An admitted bitmap, shared thumbnail or visible preview is not recycled by
 the decoder, even on late callback or removal. An old picker result cannot
@@ -211,7 +242,13 @@ only in memory. The three-column grid reserves the
 last used cell for Add, disabled while choosing, decoding, or at
 capacity. Cells can shrink to fit. Hold an attachment or choose Manage attachments
 to show removal controls, then confirm a single removal. Back leaves this
-mode before leaving the draft. Picker cancellation retains every prior row.
+mode before leaving the draft. Picker cancellation retains every prior committed and staged row. The
+actual Activity callback probe reproduces the old separate-commit defect
+and drives two documents plus still and video capture in one bounded
+visit; native grid/popup, selection, removal, shared preview, cap,
+duplicates, grant refusal, canceled/failed sources and late receipt/camera
+callbacks are exercised with synthetic content. Android provider/camera,
+installed and paired official behavior remain NOT_RUN.
 
 Tap to inspect the in-memory still in a full-window, translucent, screen-secure viewer. The M211 minimum is 0.6 times fit; the sequence from fit is 1.75, 3, then 0.6, distinct from the regular gallery's 1.0 minimum. Pinch, double-tap or drag via the
 [shared photo control](photo-review.md). Tap outside the transformed image

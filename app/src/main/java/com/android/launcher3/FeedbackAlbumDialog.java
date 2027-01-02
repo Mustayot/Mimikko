@@ -134,7 +134,7 @@ final class FeedbackAlbumDialog {
         LinearLayout row = new LinearLayout(grid.getContext());
         grid.addView(row);
         Button camera = new Button(row.getContext());
-        camera.setText(R.string.photo_capture);
+        camera.setText(R.string.feedback_album_camera);
         camera.setEnabled(visit.remaining() > 0);
         row.addView(camera, new LinearLayout.LayoutParams(0, dp(130), 1));
         camera.setOnClickListener(v -> { if (control(v, token)) cameraChoices(v); });
@@ -181,6 +181,7 @@ final class FeedbackAlbumDialog {
                 } else if (canPresent()) render();
             });
             Button remove = button(controls, R.string.feedback_album_remove);
+            remove.setContentDescription(owner.getString(R.string.feedback_remove_number, index));
             remove.setOnClickListener(v -> {
                 if (control(v, token) && visit.frame(item) == frame && owner.albumGrants(visit)) {
                     visit.remove(item);

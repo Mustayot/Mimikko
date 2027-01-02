@@ -132,11 +132,14 @@ final class FeedbackInspectionProbe {
     static class PhotoAlbumInfo {static boolean granted(Screen owner,Uri item){return item!=null && "content".equals(item.getScheme()) && owner.revoked!=item;}}
     static class Screen {
         private final Map<Uri,Long> videoDurations = new HashMap<>();
-        Uri revoked, offeredCapture;
+        Uri revoked;
+        static class FeedbackAlbumVisit {boolean captured(Uri item){return false;}}
+        FeedbackAlbumVisit albumVisit;
+        void cancelAlbum(){albumVisit=null;}
         void addDuration(FrameLayout cell,Uri uri) {}
         final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
         final LinearLayout attachments = new LinearLayout();
-        final Button manage = new Button(this), takePhoto = new Button(this), takeVideo = new Button(this);
+        final Button manage = new Button(this);
         final Set<Uri> capturedMedia = new HashSet<>();
         final CaptureStub capture = new CaptureStub();
         static class CaptureStub { boolean pending() { return false; } }
@@ -152,7 +155,7 @@ final class FeedbackInspectionProbe {
         String getString(int id, int... ints) { return "fixture"; }
         boolean isFinishing() { return finishing; }
         boolean isDestroyed() { return destroyed; }
-        void pick() { picks++; }
+        void openAlbum() { picks++; }
         void finishDraft(boolean discard) { exits++; }
         LinearLayout photoRow() {
             LinearLayout row = new LinearLayout();

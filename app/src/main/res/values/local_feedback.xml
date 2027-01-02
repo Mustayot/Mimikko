@@ -54,5 +54,6 @@
         <item>Mission rewards</item>
     </string-array>
     <string name="feedback_capture_video">Record a video</string>
-    <string name="feedback_album_remove">Delete staged attachment</string>
+    <string name="feedback_album_remove">Remove</string>
+    <string name="feedback_album_camera">Camera</string>
 </resources>

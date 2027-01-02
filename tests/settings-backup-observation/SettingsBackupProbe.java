@@ -115,9 +115,17 @@ public final class SettingsBackupProbe extends Instrumentation {
     void version(Activity a,String v)throws Exception{set(a,"home_menu_version",new String[]{"home_menu_old","home_menu_new"},v);}
     void speed(Activity a,String v)throws Exception{set(a,"home_menu_speed",new String[]{"home_menu_speed_default","home_menu_speed_middle","home_menu_speed_high"},v);}
     Match labels(){return v->v instanceof Switch&&text(str("home_menu_app_labels")).test(v);}
+    // CompoundButton.performClick toggles and notifies OnCheckedChangeListener even
+    // when View.performClick reports false (no separate OnClickListener installed).
+    void toggleNative(CompoundButton control)throws Exception{
+        check(ui(()->{
+            if(!control.isAttachedToWindow()||!control.isShown()||!control.isEnabled()||!control.hasWindowFocus())return false;
+            control.performClick();return true;
+        }));
+    }
     void setLabels(Activity a,boolean wanted)throws Exception{
         Switch b=(Switch)await(in(a),labels());
-        if(ui(()->b.isChecked())!=wanted)tap(b);
+        if(ui(()->b.isChecked())!=wanted)toggleNative(b);
         check(ui(()->b.isChecked()==wanted));
     }
     void newState(Activity a,String desired,boolean wanted)throws Exception{
@@ -157,7 +165,7 @@ public final class SettingsBackupProbe extends Instrumentation {
         EditText name=(EditText)await(in(form),key("snapshot_new_name"));
         ui(()->{name.setText(NAME);return true;});
         CheckBox home=(CheckBox)await(in(form),category("snapshot_home"));
-        if(ui(()->home.isChecked()))tap(home);
+        if(ui(()->home.isChecked()))toggleNative(home);
         category(form,"snapshot_home",false,true);
         category(form,"snapshot_settings",true,true);
         CheckBox wallpaper=(CheckBox)await(in(form),category("snapshot_wallpaper"));

@@ -297,6 +297,8 @@ $DESKTOP
     }
     static class Launcher extends Activity {
         final AppsView apps = new AppsView();
+        int keyboardRetires;
+        void retireKeyboardDrawerAdd(){keyboardRetires++;}
         AppsView getAppsView() { return apps; }
     }
     static class HomeMenuDialog {
@@ -420,7 +422,9 @@ $CONTROLS
         check(choice != null && choice.showing, "native Speed choice opened");
         owner.catalog.rows = List.of("Beta");
         long oldRevision = owner.explicitDrawerRevision;
+        int oldRetires = owner.home.keyboardRetires;
         owner.publish();
+        check(owner.home.keyboardRetires == oldRetires + 1, "catalog publication did not retire pending keyboard Add");
         check(owner.explicitDrawerRevision == oldRevision + 1, "catalog publication retires explicit Drawer receipt");
         check(choice.showing, "a Home catalog publication dismissed the active Speed choice");
         check(row(tools.body, R.string.home_menu_speed) == speed && speed.isAttachedToWindow(),

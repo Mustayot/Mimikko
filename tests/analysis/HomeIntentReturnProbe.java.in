@@ -17,6 +17,7 @@ public final class HomeIntentReturnProbe {
         launcher.mWorkspaceMenu.open(modal);
         launcher.onNewIntent(new Intent("OTHER", 0));
         check(modal.isShowing(), "unrelated intent dismissed a launcher modal");
+        check(launcher.keyboardRetires==1,"new Intent failed to retire pending keyboard Add");
         launcher.onNewIntent(home);
         workspace.drain();
         check(!modal.isShowing() && modal.dismisses == 1, "first Home did not close that modal once");
@@ -449,6 +450,8 @@ public final class HomeIntentReturnProbe {
         void dispose() {}
     }
     static class Menu {
+        final Launcher home;
+        Menu(Launcher home){this.home=home;}
         long explicitDrawerRevision;
         final Floating floating = new Floating();
         final MenuAction batchAdd = new MenuAction(), touch = new MenuAction(),
@@ -541,13 +544,14 @@ public final class HomeIntentReturnProbe {
         ManualPinPageLanding.Bind mManualPinLanding;
         State mOnResumeState = State.NONE, mState = State.WORKSPACE;
         Workspace mWorkspace = new Workspace();
-        final Menu mWorkspaceMenu = new Menu();
+        final Menu mWorkspaceMenu = new Menu(this);
         final NotesDrawerTouch mNotesDrawerTouch = new NotesDrawerTouch();
         final Apps mAppsView = new Apps();
         final Widgets mWidgetsView = new Widgets();
         final Callbacks mLauncherCallbacks = new Callbacks();
         AbstractFloatingView top;
-        int shows, pins;
+        int shows, pins, keyboardRetires;
+        void retireKeyboardDrawerAdd(){keyboardRetires++;}
         void interruptOverviewPageDrop() {}
         void cancelCompanionWorkspaceTouch() {}
         void closeNotesDrawer() { mNotesDrawerTouch.close(); }

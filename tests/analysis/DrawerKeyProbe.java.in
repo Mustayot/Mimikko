@@ -35,8 +35,8 @@ public final class DrawerKeyProbe {
         DrawerBatchAdd batch;
         final Object mWorkspace = new Object();
         final StringBuilder mDefaultKeySsb = new StringBuilder();
-        int fallbackSearches;
-
+        int fallbackSearches, keyboardRetires;
+        void retireKeyboardDrawerAdd(){keyboardRetires++;}
         DrawerBatchAdd drawerBatchAdd() { return batch; }
         boolean onSearchRequested() { fallbackSearches++; return true; }
 
@@ -119,6 +119,7 @@ $DRAWER_KEYS
         Launcher earlyHome = new Launcher();
         check(earlyHome.onKeyDown(29, letter) && earlyHome.fallbackSearches == 1,
                 "normal fallback also works with no drawer coordinator yet");
+        check(earlyHome.keyboardRetires == 1, "new native key input did not retire pending keyboard Add");
         System.out.println("DrawerKeyProbe: " + checks + " controls passed");
     }
 }

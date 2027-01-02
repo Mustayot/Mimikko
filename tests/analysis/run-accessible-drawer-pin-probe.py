@@ -26,7 +26,7 @@ def method(source, signature):
 
 
 
-def compile_sdk(work, sdk, launch_methods, methods):
+def compile_sdk(work, sdk, launch_methods, methods, popup):
     """Type-check the changed native admission/return against actual Android View APIs."""
     source = work / "AccessibleDrawerSdkScope.java"
     source.write_text("""
@@ -35,8 +35,13 @@ import android.animation.AnimatorSet;
 import android.os.Handler;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
 import android.widget.PopupMenu;
+import android.widget.PopupMenu.OnMenuItemClickListener;
 import android.content.Context;
 import android.util.Log;
 import java.util.ArrayList;
@@ -71,7 +76,18 @@ final class AccessibleDrawerSdkScope {
     }
     static final class HomePages { static final long COMPANION=0; }
     static final class LauncherSettings { static final class Favorites { static final int CONTAINER_DESKTOP=-100; }}
-    static final class R { static final class string { static final int item_added_to_workspace=1; }}
+    static final class R {
+        static final class string { static final int item_added_to_workspace=1; }
+        static final class id { static final int action_add_to_workspace=1; }
+    }
+    static final class LauncherAccessibilityDelegate {
+        void addSupportedActions(View host,AccessibilityNodeInfo info,boolean keyboard){}
+        boolean performAction(View host,ItemInfo item,int action){return false;}
+    }
+    static final class PopupContainerWithArrow {
+        static PopupContainerWithArrow getOpen(Launcher launcher){return null;}
+        LauncherAccessibilityDelegate getAccessibilityDelegate(){return null;}
+    }
     static class ItemInfo { int spanX=1,spanY=1; }
     static class AppInfo extends ItemInfo { ShortcutInfo makeShortcut(){return null;} }
     static class ShortcutInfo extends ItemInfo {}
@@ -125,6 +141,7 @@ final class AccessibleDrawerSdkScope {
         boolean ownsExplicitDrawerApp(AppInfo app,long revision){return false;}
         DeviceProfile getDeviceProfile(){return null;}
         Workspace getWorkspace(){return mWorkspace;}
+        LauncherAccessibilityDelegate getAccessibilityDelegate(){return null;}
         DragController getDragController(){return mDragController;}
         ModelWriter getModelWriter(){return null;}
         void bindItems(List<ItemInfo> list,boolean animate){}
@@ -143,6 +160,10 @@ final class AccessibleDrawerSdkScope {
     static final String TAG="AccessibleDrawer";
     void announceConfirmation(int which){}
 """ + methods + """
+""" + popup[popup.index("public class CustomActionsPopup"):].replace(
+        "public class CustomActionsPopup", "static class CustomActionsPopup", 1).replace(
+        "    private List<AccessibilityAction> getActionList()",
+        '    @SuppressWarnings({"unchecked", "deprecation"})\n    private List<AccessibilityAction> getActionList()', 1) + """
 }
 """)
     subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8", "-target", "8",
@@ -224,7 +245,11 @@ def main():
         assert "retireKeyboardDrawerAdd()" in method(menu, "void retireExplicitDrawerVisit()")
         popup = (work / NATIVE / "keyboard/CustomActionsPopup.java").read_text()
         popup_methods = "\n".join(method(popup, signature) for signature in (
-            "public boolean show()", "public boolean onMenuItemClick("))
+            "public CustomActionsPopup(", "public boolean show()", "public boolean onMenuItemClick("))
+        keyboard_case = method(launcher, "public boolean onKeyShortcut(")
+        keyboard_case = keyboard_case[keyboard_case.index("                case KeyEvent.KEYCODE_O:"):]
+        keyboard_case = keyboard_case[:keyboard_case.index("                    break;") + len("                    break;")]
+        assert "if (new CustomActionsPopup(this, getCurrentFocus()).show())" in keyboard_case
         # Exact pinned allocation and worker insertion, with a disposable host provider.
         test = work / "AccessibleDrawerPinProbe.java"
         test.write_text(Path(__file__).with_name("AccessibleDrawerPinProbe.java.in").read_text()
@@ -234,7 +259,8 @@ def main():
                         .replace("$PIN_IDS", method(workspace, "public java.util.Set<Long> drawerTargetPinIds("))
                         .replace("$PIN_WRITER", pin_writer)
                         .replace("$PAGE_BEGIN", method(workspace, "protected void onPageBeginTransition()"))
-                        .replace("$POPUP", popup_methods))
+                        .replace("$POPUP", popup_methods)
+                        .replace("$KEYBOARD_CASE", keyboard_case))
         view = work / "ViewParent.java"
         view.write_text("package android.view; public interface ViewParent { ViewParent getParent(); }\n")
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8", "-target", "8",
@@ -244,7 +270,7 @@ def main():
         if options.android_jar:
             # Delegate's native findSpace method is shared and already verified by the host
             # controls; the SDK scope exercises it with actual Android View types.
-            compile_sdk(work, options.android_jar, launch_methods, methods)
+            compile_sdk(work, options.android_jar, launch_methods, methods, popup)
 
 
 if __name__ == "__main__":

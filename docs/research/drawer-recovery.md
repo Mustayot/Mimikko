@@ -506,6 +506,21 @@ or cancellation retires it. Placement then selects a fresh real vacancy on
 the original page or the existing native ordinary fallback, without widening
 the external shortcut/widget or selection/pointer scope.
 
+[Provisional, keyboard] The pinned Ctrl+O path opens the native
+CustomActionsPopup; a focusable platform PopupMenu invokes its item
+action before dismissal. The direct/TalkBack focus gate remains unchanged.
+Before that exact menu opens, a distinct keyboard receipt captures the
+ordinary focused cell, exact menu Add item, catalog, page, profile and local
+pin IDs. The actual selected Add only records a one-use selection. The
+matching dismissal and restored Launcher/anchor focus can arrive in either
+order; after both, one main-queue check requalifies the same attached
+visible icon and settled Drawer and consumes that receipt before invoking
+the ordinary delegate. Cancel, a different menu action, competing input or
+navigation, new popup, recycled/detached anchor, catalog or Home binding
+change, and a later focus loss discard it. An unarmed recycled AppInfo menu
+cannot borrow the widget action. No interval-based retry or global focus
+exception is used.
+
 [Verified, host] The
 [applied native probe](../../tests/analysis/run-accessible-drawer-pin-probe.py)
 reproduced a refused second deliberate Add on the parent. It executes the
@@ -518,8 +533,16 @@ repeats, canceled, stale and posted completions, competing Home/overview,
 focus/page retirement, catalog/profile changes, non-owner cells, contested
 vacancy, new page fallback and unchanged pending widget handoff. Android
 SDK scoped compilation and the neighboring native Drawer/drag/keyboard
-probes provide additional compile and behavior checks. This does not execute
-installed TalkBack, Android provider cold process/reopen, or the paired
+probes provide additional compile and behavior checks. The first candidate
+also failed its actual native Ctrl+O menu selection while the modal owned
+focus (admitted=false, no rows). The forward actual creator, click,
+dismiss/focus ordering and native return probe recovers two independently
+persisted keyboard copies, cancellation and stale/competing menu controls,
+plus same-turn focused dismissal and an unarmed recycled-anchor refusal.
+The final host probe passed 230 controls and scoped actual Android API 35
+compilation, including native PopupMenu source. The eight Standalone
+native probes and adjacent key, folder, transition and catalog checks passed.
+This does not execute installed keyboard/TalkBack, Android provider cold process/reopen, or the paired
 official 2.7.6 run; these remain **NOT_RUN**.
 
 ### P4 rail size and press feedback

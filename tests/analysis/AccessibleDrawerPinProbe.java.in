@@ -181,7 +181,17 @@ $PIN_IDS
         AppInfo catalogApp;
         View focusedView;
         PopupMenu activePopup;
-        Launcher(){mWorkspace.mLauncher=this;}
+        boolean modalPopup=true;
+        final AccessibleDrawerPinProbe receiver;
+        Launcher(AccessibleDrawerPinProbe receiver){this.receiver=receiver;mWorkspace.mLauncher=this;}
+        AccessibleDrawerPinProbe getAccessibilityDelegate(){return receiver;}
+        boolean ctrlO(){
+            retireKeyboardDrawerAdd();
+            switch(KeyEvent.KEYCODE_O){
+$KEYBOARD_CASE
+            }
+            return false;
+        }
         View host(AppInfo app){if(catalogApp==null)catalogApp=app;View v=new View(app);v.parent=mAppsView;focusedView=v;return v;}
         View getCurrentFocus(){return focusedView;}
         boolean ownsCompanionDesktopCell(CellLayout page) {
@@ -224,6 +234,11 @@ $PIN_IDS
         void addPendingItem(PendingAddItemInfo item,int container,long screen,int[] at,int x,int y){pending++;}
 $LAUNCHER
     }
+    static final class KeyEvent{static final int KEYCODE_O=43;}
+    static final class PopupContainerWithArrow{
+        static PopupContainerWithArrow getOpen(Launcher launcher){return null;}
+        AccessibleDrawerPinProbe getAccessibilityDelegate(){return null;}
+    }
     static final class AccessibilityAction {
         final int id; final String label;
         AccessibilityAction(int id,String label){this.id=id;this.label=label;}
@@ -244,10 +259,11 @@ $LAUNCHER
         void setOnMenuItemClickListener(OnMenuItemClickListener listener){click=listener;}
         void setOnDismissListener(java.util.function.Consumer<PopupMenu> listener){dismiss=listener;}
         Menu getMenu(){return menu;}
-        void show(){launcher.activePopup=this;anchor.focus=false;launcher.onWindowFocusChanged(false);}
+        void show(){launcher.activePopup=this;if(launcher.modalPopup){anchor.focus=false;launcher.onWindowFocusChanged(false);}}
         boolean choose(int index){return click.onMenuItemClick(menu.items.get(index));}
         void regain(){anchor.focus=true;launcher.onWindowFocusChanged(true);}
-        void close(boolean focusFirst){if(focusFirst)regain();if(dismiss!=null)dismiss.accept(this);if(!focusFirst)regain();}
+        void dismiss(){if(dismiss!=null)dismiss.accept(this);}
+        void close(boolean focusFirst){if(focusFirst)regain();dismiss();if(!focusFirst)regain();}
     }
     static final class CustomActionsPopup implements OnMenuItemClickListener {
         final Launcher mLauncher;
@@ -256,9 +272,6 @@ $LAUNCHER
         PopupMenu mPopup;
         MenuItem mDrawerAddItem;
         AppInfo mDrawerApp;
-        CustomActionsPopup(AccessibleDrawerPinProbe receiver,View icon){
-            mLauncher=receiver.mLauncher;mDelegate=receiver;mIcon=icon;
-        }
         List<AccessibilityAction> getActionList(){return Arrays.asList(new AccessibilityAction(ADD_TO_WORKSPACE,"Add"),new AccessibilityAction(99,"Other"));}
 $POPUP
     }
@@ -376,7 +389,7 @@ $PIN_WRITER
     }
     static final class DragController { boolean isDragging() { return false; } }
 
-    final Launcher mLauncher = new Launcher();
+    final Launcher mLauncher = new Launcher(this);
     int announced;
     void announceConfirmation(int which) {
         check(which == R.string.item_added_to_workspace, "wrong native announcement");
@@ -394,6 +407,12 @@ $METHODS
     private static void check(boolean result, String label) {
         checks++;
         if (!result) throw new AssertionError(label);
+    }
+
+    PopupMenu openKeyboard(){
+        AppInfo app=new AppInfo("sample");mLauncher.host(app);
+        check(mLauncher.ctrlO(),"Ctrl+O popup not opened");
+        return mLauncher.activePopup;
     }
 
     void addApp() {
@@ -620,8 +639,8 @@ $METHODS
 
         AccessibleDrawerPinProbe keyboard=new AccessibleDrawerPinProbe();
         AppInfo keyboardApp=new AppInfo("sample");
-        CustomActionsPopup actions=new CustomActionsPopup(keyboard,keyboard.mLauncher.host(keyboardApp));
-        check(actions.show(),"ordinary Ctrl+O native custom actions did not show");
+        View keyAnchor=keyboard.mLauncher.host(keyboardApp);
+        check(keyboard.mLauncher.ctrlO(),"ordinary Ctrl+O native custom actions did not show");
         PopupMenu modalMenu=keyboard.mLauncher.activePopup;
         boolean selected=modalMenu.choose(0);
         check(keyboard.mLauncher.written==0,"keyboard Add wrote while modal Menu owned focus");
@@ -631,6 +650,119 @@ $METHODS
         if(returned)keyboard.mLauncher.returnToHome.run();
         check(selected&&returned&&keyboard.mLauncher.written==1,
                 "modal keyboard Add lost after focus restore; admitted="+selected+" rows="+keyboard.mLauncher.written);
+
+        check(keyAnchor.attachments.isEmpty(),"completed keyboard receipt leaked anchor listener");
+        keyboard.mLauncher.openDrawer();
+        check(keyboard.mLauncher.ctrlO(),"second native Ctrl+O did not open");
+        PopupMenu secondMenu=keyboard.mLauncher.activePopup;
+        check(secondMenu.choose(0)&&!secondMenu.choose(0),"one selected keyboard Add was not one-use");
+        secondMenu.regain(); // Focus callback can precede the exact dismissal.
+        keyboard.mLauncher.flush();
+        check(keyboard.mLauncher.written==1&&keyboard.mLauncher.mKeyboardDrawerAdd!=null,
+                "focus alone dispatched before dismissal");
+        secondMenu.dismiss();secondMenu.dismiss();
+        keyboard.mLauncher.flush();
+        keyboard.mLauncher.returnToHome.run();
+        check(keyboard.mLauncher.written==2&&keyboard.announced==2
+                && "[(1, 'sample', 'owner', 22, 0, 0), (2, 'sample', 'owner', 22, 1, 0)]"
+                        .equals(keyboard.mLauncher.writer.mContext.resolver.coldRows()),
+                "second deliberate keyboard visit did not retain two cold native IDs");
+        check(!secondMenu.choose(0),"late duplicate menu callback fell through to direct Add");
+
+        AccessibleDrawerPinProbe alreadyFocused=new AccessibleDrawerPinProbe();
+        alreadyFocused.mLauncher.modalPopup=false;
+        PopupMenu nonModal=alreadyFocused.openKeyboard();
+        check(nonModal.choose(0),"already-focused genuine popup selection denied");
+        nonModal.dismiss();nonModal.dismiss();
+        alreadyFocused.mLauncher.flush();alreadyFocused.mLauncher.returnToHome.run();
+        check(alreadyFocused.mLauncher.written==1,"focused exact dismissal did not converge once");
+
+        AccessibleDrawerPinProbe canceledMenu=new AccessibleDrawerPinProbe();
+        PopupMenu cancelMenu=canceledMenu.openKeyboard();
+        cancelMenu.close(false);canceledMenu.mLauncher.flush();
+        check(canceledMenu.mLauncher.mKeyboardDrawerAdd==null&&canceledMenu.mLauncher.returnToHome==null
+                && !cancelMenu.choose(0),"unselected or late canceled keyboard menu admitted an Add");
+        check(cancelMenu.anchor.attachments.isEmpty(),"canceled popup leaked the anchor listener");
+
+        AccessibleDrawerPinProbe wrongItem=new AccessibleDrawerPinProbe();
+        PopupMenu other=wrongItem.openKeyboard();
+        other.choose(1);other.close(true);wrongItem.mLauncher.flush();
+        check(wrongItem.mLauncher.written==0&&wrongItem.mLauncher.returnToHome==null
+                && !other.choose(0),"another menu item retained Add authority");
+
+        // Other popup or normal navigation after the exact dismissal but before queued dispatch.
+        AccessibleDrawerPinProbe rival=new AccessibleDrawerPinProbe();
+        PopupMenu rivalOld=rival.openKeyboard();
+        check(rivalOld.choose(0),"first popup selection refused");
+        rivalOld.close(false);
+        check(rival.mLauncher.ctrlO(),"new popup could not replace a pending old completion");
+        PopupMenu rivalNew=rival.mLauncher.activePopup;
+        rival.mLauncher.flush();
+        check(rival.mLauncher.returnToHome==null&&!rivalOld.choose(0)&&rivalNew.choose(0),
+                "old popup completion leaked into exact new popup");
+        rivalNew.close(false);rival.mLauncher.flush();rival.mLauncher.returnToHome.run();
+        check(rival.mLauncher.written==1,"new popup selection lost or duplicated");
+
+        for(int mode=0;mode<9;mode++){
+            AccessibleDrawerPinProbe stale=new AccessibleDrawerPinProbe();
+            PopupMenu menu=stale.openKeyboard();
+            check(menu.choose(0),"test selection was not admitted");
+            menu.close(false);
+            switch(mode){
+                case 0: menu.anchor.detach();menu.anchor.attached=true;break;
+                case 1: stale.mLauncher.retireKeyboardDrawerAddForAnchor(menu.anchor);break;
+                case 2: menu.anchor.tag=new AppInfo("sample");break;
+                case 3: stale.mLauncher.profile=new DeviceProfile();break;
+                case 4: stale.mLauncher.revision++;break;
+                case 5: stale.mLauncher.workspace.onPageBeginTransition();break;
+                case 6: stale.mLauncher.focusedView=new View(stale.mLauncher.catalogApp);break;
+                case 7: stale.mLauncher.modal=true;break;
+                case 8: stale.mLauncher.onWindowFocusChanged(false);stale.mLauncher.onWindowFocusChanged(true);break;
+            }
+            stale.mLauncher.flush();
+            check(stale.mLauncher.written==0&&stale.mLauncher.returnToHome==null
+                    &&stale.mLauncher.mKeyboardDrawerAdd==null,
+                    "retired exact keyboard receipt dispatched after anchor/catalog/profile/ownership change: "+mode);
+        }
+
+        AccessibleDrawerPinProbe menuOnPage=new AccessibleDrawerPinProbe();
+        PopupMenu pageMenu=menuOnPage.openKeyboard();
+        check(pageMenu.choose(0),"menu selection lost");
+        pageMenu.dismiss(); // controller not yet focused
+        menuOnPage.mLauncher.workspace.current=0;
+        pageMenu.regain();menuOnPage.mLauncher.flush();
+        check(menuOnPage.mLauncher.returnToHome==null,"page change during focus wait redirected old keyboard pin");
+
+        AccessibleDrawerPinProbe directRival=new AccessibleDrawerPinProbe();
+        PopupMenu directMenu=directRival.openKeyboard();
+        check(directMenu.choose(0),"genuine menu choice refused");
+        directMenu.regain();
+        check(directRival.add(directMenu.anchor,directRival.mLauncher.catalogApp,ADD_TO_WORKSPACE),
+                "focused direct action did not retain ordinary admission");
+        directMenu.dismiss();directRival.mLauncher.flush();directRival.mLauncher.returnToHome.run();
+        check(directRival.mLauncher.written==1&&directRival.announced==1
+                &&directRival.mLauncher.mKeyboardDrawerAdd==null,
+                "competing direct Add and pending keyboard Add both consumed or lost authority");
+
+        AccessibleDrawerPinProbe unarmed=new AccessibleDrawerPinProbe();
+        unarmed.mLauncher.visible=false; // Click list can exist while the current catalog owner is stale.
+        PopupMenu unarmedMenu=unarmed.openKeyboard();
+        PendingAddItemInfo recycled=new PendingAddItemInfo();recycled.itemType=4;
+        unarmedMenu.anchor.tag=recycled;
+        check(!unarmedMenu.choose(0),"unarmed recycled Drawer anchor fell through to widget Add");
+        unarmedMenu.close(false);unarmed.mLauncher.flush();
+        check(unarmed.mLauncher.returnToHome==null&&unarmed.mLauncher.pending==0,
+                "unqualified popup acquired another item type's native authority");
+
+        AccessibleDrawerPinProbe noFocus=new AccessibleDrawerPinProbe();
+        PopupMenu focusMenu=noFocus.openKeyboard();
+        check(focusMenu.choose(0),"focus-wait menu selection lost");
+        focusMenu.dismiss();noFocus.mLauncher.flush();
+        check(noFocus.mLauncher.returnToHome==null&&noFocus.mLauncher.written==0,
+                "dismissal alone bypassed unfocused TalkBack gate");
+        noFocus.mLauncher.retireAccessibleDrawerReturn(); // Pause/rebind/Back use the exact native retirement.
+        focusMenu.regain();noFocus.mLauncher.flush();
+        check(noFocus.mLauncher.returnToHome==null,"unrelated later focus revived a retired receipt");
 
         AccessibleDrawerPinProbe fallback = new AccessibleDrawerPinProbe();
         String[] full = fallback.mLauncher.workspace.getScreenWithId(22L).cells;
